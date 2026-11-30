@@ -14,6 +14,8 @@
     function refreshMachines(){
       const rows=[...report.querySelectorAll('.pr-machine-label b')];
       const names=[...new Set(rows.map(text).filter(Boolean))];
+      const existing=[...select.options].map(option=>option.value);
+      if(existing.length===names.length+1&&existing[0]===''&&existing.slice(1).every((name,index)=>name===names[index]))return;
       const current=select.value;select.replaceChildren(new Option('เลือกจากข้อมูลที่แสดง',''),...names.map(name=>new Option(name,name)));
       if(names.includes(current))select.value=current;
     }
