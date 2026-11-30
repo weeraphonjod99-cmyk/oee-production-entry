@@ -33,8 +33,15 @@
     const setDate=(input,value)=>{if(!input||input.value===value)return;const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;setter?.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
     button.addEventListener('click',async()=>{
       if(!day.value){day.focus();day.reportValidity();return;}
-      const popup=window.open('about:blank','_blank');
-      if(!popup){alert('เบราว์เซอร์บล็อกหน้ารายงาน กรุณาอนุญาตป๊อปอัปสำหรับเว็บนี้');return;}
+      const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.72);padding:2vh 2vw;display:flex;flex-direction:column;gap:8px';
+      const toolbar=document.createElement('div');toolbar.style.cssText='display:flex;justify-content:flex-end;gap:8px;background:#fff;padding:10px;border-radius:8px';
+      const printButton=document.createElement('button');printButton.type='button';printButton.textContent='พิมพ์ / บันทึก PDF';printButton.style.cssText='padding:9px 16px;border:0;border-radius:6px;background:#1468c8;color:#fff;font-weight:700;cursor:pointer';
+      const closeButton=document.createElement('button');closeButton.type='button';closeButton.textContent='ปิดรายงาน';closeButton.style.cssText='padding:9px 16px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer';
+      const frame=document.createElement('iframe');frame.title='รายงานการผลิตประจำวัน';frame.style.cssText='flex:1;width:100%;border:0;border-radius:8px;background:#fff';
+      toolbar.append(printButton,closeButton);overlay.append(toolbar,frame);document.body.append(overlay);
+      closeButton.addEventListener('click',()=>overlay.remove());
+      printButton.addEventListener('click',()=>frame.contentWindow?.print());
+      const popup={document:{open(){},write(html){frame.srcdoc=html;},close(){}},close(){overlay.remove();}};
       try{
         const dateInputs=[...document.querySelectorAll('input[type="date"]')].filter(input=>!input.closest('.production-report')&&!input.closest('[data-production-output-search]'));
         if(dateInputs.length>=3){setDate(dateInputs[0],day.value);setDate(dateInputs[1],day.value);setDate(dateInputs[2],day.value);}
@@ -86,7 +93,7 @@
           <h2>NG breakdown by product / งานเสียแยกตามชิ้นงาน</h2><table class="table"><thead><tr><th>#</th><th>Product / Part · Step</th><th class="n">NG</th><th class="n">%</th></tr></thead><tbody>${ngRows}</tbody></table>
           <div class="page-break"></div><h2>Charts</h2><section class="kpi-grid"><div class="chart"><h3>Output by machine · FG (เขียว) / NG (แดง)</h3>${machineBars}</div><div class="chart"><h3>Product mix · สัดส่วนยอดผลิต</h3><div class="donut-wrap"><div class="donut"></div><div class="legend">${legend}</div></div></div><div class="chart"><h3>Shift breakdown · ผลผลิตแยกกะ</h3>${shiftBars}</div><div class="chart"><h3>Production on ${esc(day.value)}</h3><p>Output ${fmt(total.output)} ชิ้น · Plan ${fmt(total.targetCoverage?total.target:null)} ชิ้น</p><div class="bar"><i style="width:${attainment==null?0:Math.min(100,attainment)}%"></i></div><p class="muted">${pct(attainment)} ของเป้าหมายในรายการที่มีข้อมูลเป้าหมาย</p></div></section>
           <h2>Production detail by machine, shift &amp; product</h2><table class="table"><thead><tr><th>Shift</th><th>Machine</th><th>Product / Part · Step</th><th>Items</th><th>Plan</th><th>FG</th><th>NG</th><th>Test</th><th>Output</th><th>Gap</th><th>%Plan</th><th>Recorded loss / Downtime</th></tr></thead><tbody>${detail}</tbody></table>
-          <p class="missing small"><b>ขอบเขตข้อมูล:</b> รายงานนี้แสดงเฉพาะข้อมูลผลิตที่บันทึกในระบบตามวันที่เลือก · Output = FG + NG + Test · “—” หมายถึงไม่มีข้อมูลเป้าหมายที่ตรวจสอบได้ · ไม่มีการอนุมาน OEE, Job Order, จำนวนพนักงาน หรือสถานะใบซ่อมจากข้อมูลที่ไม่ปรากฏในรายงานการผลิต</p><footer>JRTL Production Management System · ${esc(day.value)}</footer><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),500));</script></body></html>`);
+          <p class="missing small"><b>ขอบเขตข้อมูล:</b> รายงานนี้แสดงเฉพาะข้อมูลผลิตที่บันทึกในระบบตามวันที่เลือก · Output = FG + NG + Test · “—” หมายถึงไม่มีข้อมูลเป้าหมายที่ตรวจสอบได้ · ไม่มีการอนุมาน OEE, Job Order, จำนวนพนักงาน หรือสถานะใบซ่อมจากข้อมูลที่ไม่ปรากฏในรายงานการผลิต</p><footer>JRTL Production Management System · ${esc(day.value)}</footer></body></html>`);
         popup.document.close();
       }catch(error){popup.close();console.error('Daily machine report failed',error);alert('สร้างรายงานไม่สำเร็จ กรุณาลองอีกครั้ง');}
     });
