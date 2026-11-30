@@ -41,7 +41,7 @@
       toolbar.append(printButton,closeButton);overlay.append(toolbar,frame);document.body.append(overlay);
       closeButton.addEventListener('click',()=>overlay.remove());
       printButton.addEventListener('click',()=>frame.contentWindow?.print());
-      const popup={document:{open(){},write(html){frame.srcdoc=html;},close(){}},close(){overlay.remove();}};
+      const popup={document:{open(){},write(html){frame.srcdoc=html;},close(){}},close(){overlay.remove();}};const showError=message=>{frame.srcdoc=`<!doctype html><meta charset="utf-8"><style>body{font:16px Arial,sans-serif;color:#1e293b;padding:32px}h2{color:#b42318}p{line-height:1.6}</style><h2>สร้างรายงานไม่สำเร็จ</h2><p>${esc(message)}</p><p>ตรวจสอบว่าวันที่และเครื่องมีรายการผลิตในรายงาน แล้วลองใหม่อีกครั้ง</p>`;};
       try{
         const dateInputs=[...document.querySelectorAll('input[type="date"]')].filter(input=>!input.closest('.production-report')&&!input.closest('[data-production-output-search]'));
         if(dateInputs.length>=3){setDate(dateInputs[0],day.value);setDate(dateInputs[1],day.value);setDate(dateInputs[2],day.value);}
@@ -55,9 +55,9 @@
         const headers=[...table.querySelectorAll('thead th')].map(text);
         const col=pattern=>headers.findIndex(header=>pattern.test(header));
         const dateCol=col(/DATE|วันที่/i),shiftCol=col(/SHIFT|กะ/i),machineCol=col(/MACHINE|เครื่อง/i),partCol=col(/PART|ชิ้นงาน/i),itemCol=col(/ITEMS|รายการ/i),goodCol=col(/GOOD|งานดี/i),ngCol=col(/NG|งานเสีย/i),testCol=col(/TEST|ทดลอง/i),outputCol=col(/OUTPUT|ยอดผลิต/i),timeCol=col(/TOTAL TIME|เวลารวม/i),lossCol=col(/RECORDED LOSSES|ปัญหาและเวลาหยุด/i),targetCol=headers.findIndex(header=>/เป้าหมาย\s*\/\s*TARGET/i.test(header))>=0?headers.findIndex(header=>/เป้าหมาย\s*\/\s*TARGET/i.test(header)):headers.findIndex(header=>/^TARGET$/i.test(header.trim())),gapCol=col(/GAP|ส่วนต่าง/i),kpiCol=col(/KPI|ตัวชี้วัด/i);
-        if([dateCol,shiftCol,machineCol,partCol,goodCol,ngCol,outputCol].some(index=>index<0))throw new Error('report columns unavailable');
+        if(!table)throw new Error('ไม่พบตารางสรุปรายวัน');if([dateCol,shiftCol,machineCol,partCol,goodCol,ngCol,outputCol].some(index=>index<0))throw new Error('หัวคอลัมน์ในตารางรายวันไม่ครบ');
         const selectedRows=[...table.querySelectorAll('tbody tr')].map(tr=>[...tr.children].map(text)).filter(c=>c.length===headers.length&&c[dateCol]===day.value&&(select.value==='__all__'||c[machineCol]===select.value));
-        if(!selectedRows.length){popup.close();alert(`ไม่พบรายการผลิตของวันที่ ${day.value}${select.value==='__all__'?'':` เครื่อง ${select.value}`} ในข้อมูลระบบ`);return;}
+        if(!selectedRows.length){showError(`ไม่พบรายการผลิตของวันที่ ${day.value}${select.value==='__all__'?'':` เครื่อง ${select.value}`} ในตารางรายวันของระบบ`);return;}
         const rows=selectedRows.map(c=>{
           const timeText=c[timeCol]||'';const runMatch=timeText.match(/(?:เดิน|run)\s*([\d,.]+)/i),stopMatch=timeText.match(/(?:หยุด|stop)\s*([\d,.]+)/i);
           return {date:c[dateCol],shift:c[shiftCol],machine:c[machineCol],part:c[partCol].replace(/\s+/g,' ').trim(),items:number(c[itemCol])||0,good:number(c[goodCol])||0,ng:number(c[ngCol])||0,test:number(c[testCol])||0,output:number(c[outputCol])||0,run:runMatch?number(runMatch[1]):null,down:stopMatch?number(stopMatch[1]):null,loss:c[lossCol]||'—',target:number(c[targetCol]),gap:number(c[gapCol]),attainment:number(c[kpiCol])};
@@ -95,7 +95,7 @@
           <h2>Production detail by machine, shift &amp; product</h2><table class="table"><thead><tr><th>Shift</th><th>Machine</th><th>Product / Part · Step</th><th>Items</th><th>Plan</th><th>FG</th><th>NG</th><th>Test</th><th>Output</th><th>Gap</th><th>%Plan</th><th>Recorded loss / Downtime</th></tr></thead><tbody>${detail}</tbody></table>
           <p class="missing small"><b>ขอบเขตข้อมูล:</b> รายงานนี้แสดงเฉพาะข้อมูลผลิตที่บันทึกในระบบตามวันที่เลือก · Output = FG + NG + Test · “—” หมายถึงไม่มีข้อมูลเป้าหมายที่ตรวจสอบได้ · ไม่มีการอนุมาน OEE, Job Order, จำนวนพนักงาน หรือสถานะใบซ่อมจากข้อมูลที่ไม่ปรากฏในรายงานการผลิต</p><footer>JRTL Production Management System · ${esc(day.value)}</footer></body></html>`);
         popup.document.close();
-      }catch(error){popup.close();console.error('Daily machine report failed',error);alert('สร้างรายงานไม่สำเร็จ กรุณาลองอีกครั้ง');}
+      }catch(error){console.error('Daily machine report failed',error);showError(error?.message||'กรุณาลองอีกครั้ง');}
     });
   }
   const observer=new MutationObserver(enhance);observer.observe(document.documentElement,{childList:true,subtree:true});enhance();
