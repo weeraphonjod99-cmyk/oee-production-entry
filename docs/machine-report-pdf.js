@@ -1,6 +1,6 @@
 (()=>{
   const text=(el)=>String(el?.innerText||el?.textContent||'').trim();
-  const num=(value)=>{const s=String(value||'').replace(/,/g,'').replace(/[^0-9.\-]/g,'');const n=Number(s);return Number.isFinite(n)?n:null;};
+  const num=(value)=>{const s=String(value??'').replace(/,/g,'').replace(/[^0-9.\-]/g,'');if(!s)return null;const n=Number(s);return Number.isFinite(n)?n:null;};
   const fmt=(n)=>n==null?'—':new Intl.NumberFormat('th-TH',{maximumFractionDigits:0}).format(n);
   const esc=(s)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function enhance(){
@@ -13,7 +13,7 @@
     actions.prepend(button);actions.prepend(chooser);
     function refreshMachines(){
       const rows=[...report.querySelectorAll('.pr-machine-label b')];
-      const names=[...new Set(rows.map(text).filter(Boolean))];
+      const names=[...new Set([...rows.map(text),...[...document.querySelectorAll('.machine-card-name')].map(text)].filter(Boolean))];
       const existing=[...select.options].map(option=>option.value);
       if(existing.length===names.length+1&&existing[0]===''&&existing.slice(1).every((name,index)=>name===names[index]))return;
       const current=select.value;select.replaceChildren(new Option('เลือกจากข้อมูลที่แสดง',''),...names.map(name=>new Option(name,name)));
