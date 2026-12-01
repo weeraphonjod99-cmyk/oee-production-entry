@@ -734,7 +734,7 @@
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${content}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
   }
   function footer(month, page) {
-    return shape(99, 0.6, 7.16, 12.1, 0.18, `JRTL-PMS  \xB7  ${month}  \xB7  ${page}`, { size: 850, color: "71849A" });
+    return shape(900000 + page, 0.6, 7.16, 12.1, 0.18, `JRTL-PMS  \xB7  ${month}  \xB7  ${page}`, { size: 850, color: "71849A" });
   }
   function downloadMonthlyPptx(d) {
     let id = 10;
@@ -875,8 +875,8 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       let body = S(0.58, 0.32, 12.2, 0.48, title, { size: 2250, bold: true, color: "123E68" });
       body += S(0.6, 0.84, 12, 0.28, subtitle, { size: 1050, color: "60758B" });
       body += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
-      const isPartTable = title.includes("Output by Part");
-      const x = 0.68, y = 1.52, widths = headers.length === 5 ? [4.4, 1.8, 1.8, 1.8, 1.8] : headers.length === 9 ? (isPartTable ? [1.4, 2.75, 1.1, 0.95, 0.75, 0.8, 1.1, 1.2, 2.05] : [2.6, 1.5, 1.2, 1, 0.95, 1.35, 1.3, 2.2]) : [2.2, 4.8, 1.1, 1.1, 1.1, 1.1, 1.1];
+      const x = 0.68, y = 1.52, widths = headers.length === 5 ? [4.4, 1.8, 1.8, 1.8, 1.8] : headers.length === 9 ? [1.4, 2.75, 1.1, 0.95, 0.75, 0.8, 1.1, 1.2, 2.05] : headers.length === 8 ? [2.6, 1.5, 1.2, 1, 0.95, 1.35, 1.3, 2.2] : [2.2, 4.8, 1.1, 1.1, 1.1, 1.1, 1.1];
+      if (widths.length !== headers.length) throw new Error(`Unsupported monthly report table: ${headers.length} columns`);
       let cx = x;
       headers.forEach((h, i) => {
         body += S(cx, y, widths[i], 0.48, h, { size: 950, bold: true, color: "FFFFFF", fill: "2878D0", line: "FFFFFF", align: i > 1 ? "ctr" : "l" });
