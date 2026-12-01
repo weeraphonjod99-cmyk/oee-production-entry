@@ -912,6 +912,36 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       });
       tableSlide(`\u0E2A\u0E23\u0E38\u0E1B\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19${partPages > 1 ? ` (${page + 1}/${partPages})` : ""} / Output by Part`, `${d.month} \xB7 \u0E41\u0E2A\u0E14\u0E07\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E08\u0E31\u0E01\u0E23 \u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19 \u0E41\u0E25\u0E30\u0E02\u0E31\u0E49\u0E19\u0E15\u0E2D\u0E19 \xB7 ${machineLabel}`, ["\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07 / Machine", "\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19 / Part \xB7 Step", "\u0E40\u0E1B\u0E49\u0E32 / Plan", "\u0E07\u0E32\u0E19\u0E14\u0E35", "\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22", "\u0E17\u0E14\u0E2A\u0E2D\u0E1A", "\u0E23\u0E27\u0E21 / Output", "% \u0E40\u0E1B\u0E49\u0E32", "\u0E1C\u0E25\u0E40\u0E17\u0E35\u0E22\u0E1A\u0E40\u0E1B\u0E49\u0E32"], rows, slides.length + 1);
     }
+    const exceptionRows = [];
+    const addException = (kind, machineName, itemName, v) => {
+      const complete = v.count > 0 && v.targetCount === v.count && v.target > 0;
+      if (complete && v.output >= v.target) return;
+      const gap = complete ? v.output - v.target : null;
+      const status = complete ? "ต่ำกว่าเป้า" : v.targetCount ? `เป้าไม่ครบ (${v.targetCount}/${v.count})` : "ไม่มีเป้าหมาย";
+      exceptionRows.push([
+        kind, machineName, itemName, fmt(v.output), complete ? fmt(v.target) : "—",
+        gap === null ? "—" : fmt(gap),
+        complete ? `${(v.output / v.target * 100).toFixed(1)}%` : "—",
+        { text: status, color: complete ? "B42318" : "9A6700", fill: complete ? "FDECEC" : "FFF5D6", bold: true }
+      ]);
+    };
+    d.machineBreakdown.forEach((v) => addException("เครื่องจักร", v.machine, "—", v));
+    d.partBreakdown.forEach((v) => addException("ชิ้นงาน", v.machine, `${v.part}${v.step ? ` · ${v.step}` : ""}`, v));
+    if (!exceptionRows.length) exceptionRows.push(["ภาพรวม", "ทุกเครื่อง", "—", fmt(d.output), d.targetTotal ? fmt(d.targetTotal) : "—", "—", targetPct === null ? "—" : `${targetPct.toFixed(1)}%`, { text: "ถึงเป้าทุกรายการที่มีข้อมูล", color: "16834A", fill: "E8F5EC", bold: true }]);
+    const exceptionPages = Math.ceil(exceptionRows.length / 13);
+    for (let page = 0; page < exceptionPages; page++) {
+      tableSlide(`รายการติดตาม: ต่ำกว่าเป้าหมายหรือไม่มีเป้า (${page + 1}/${exceptionPages}) / Production Exceptions`, `${d.month} · แสดงทั้งเครื่องจักรและชิ้นงาน · ข้อมูลเป้าไม่ครบจะไม่คำนวณส่วนต่าง`, ["ประเภท", "เครื่องจักร", "ชิ้นงาน · Step", "Output", "เป้าหมาย", "เกิน/ขาด", "%เป้า", "สถานะ"], exceptionRows.slice(page * 13, (page + 1) * 13), slides.length + 1);
+    }
+    const actionRows = d.actions.map((a2) => [
+      a2.date || "—", a2.machine || "ทุกเครื่อง", a2.topic || "—",
+      a2.problem || "ไม่ได้ระบุปัญหา", a2.correction || "ไม่ได้ระบุแนวทางแก้",
+      a2.owner || "ไม่ระบุ", a2.status || "ไม่ระบุ", a2.result || "—"
+    ]);
+    if (!actionRows.length) actionRows.push(["—", "—", "—", "ไม่มีรายการปัญหา/การปรับปรุงที่บันทึกไว้", "—", "—", "—", "—"]);
+    const actionPages = Math.ceil(actionRows.length / 13);
+    for (let page = 0; page < actionPages; page++) {
+      tableSlide(`ปัญหาการผลิตและการแก้ไข (${page + 1}/${actionPages}) / Issues & Actions`, `${d.month} · แสดงรายการที่บันทึกในระบบ · ช่องว่างหมายถึงยังไม่ได้บันทึกข้อมูล`, ["วันที่", "เครื่องจักร", "หัวข้อ", "ปัญหา", "การแก้ไข", "ผู้รับผิดชอบ", "สถานะ", "ผลลัพธ์"], actionRows.slice(page * 13, (page + 1) * 13), slides.length + 1);
+    }
     const files = {
       "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>${slides.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join("")}</Types>`),
       "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>`),
