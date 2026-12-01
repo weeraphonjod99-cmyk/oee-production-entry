@@ -111,3 +111,19 @@ body>header h1{color:#123e69;font-size:24px;font-weight:800}body>header small{co
     display: none !important;
   }
 }
+
+/* Refined JRTL identity: let the supplied JR mark sit cleanly on its own brand tile. */
+.side-nav .brand-mark{
+  display:flex;align-items:center;gap:11px;margin:10px 9px 18px;padding:12px 10px;
+  border:1px solid #c7dced;border-radius:15px;
+  background:linear-gradient(135deg,#ffffff 0%,#f4f9fe 72%,#fff5f4 100%);
+  box-shadow:0 5px 16px rgba(24,75,118,.09),inset 0 1px 0 rgba(255,255,255,.95);
+}
+.side-nav .brand-logo{
+  display:block;flex:0 0 48px;width:48px;height:48px;object-fit:contain;
+  padding:5px;border:1px solid #e3edf5;border-radius:13px;background:#fff;
+  box-shadow:0 2px 7px rgba(17,59,102,.08);
+}
+.side-nav .brand-mark>div{min-width:0;display:grid;gap:3px}
+.side-nav .brand-mark strong{font-size:17px;line-height:1.1;letter-spacing:.015em;color:#113b66}
+.side-nav .brand-mark span{font-size:10px;line-height:1.35;color:#56748f}
