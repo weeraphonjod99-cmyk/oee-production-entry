@@ -745,19 +745,28 @@
     c += S(0.65, 1.05, 12, 0.75, "\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E2A\u0E23\u0E38\u0E1B\u0E1C\u0E25\u0E01\u0E32\u0E23\u0E1C\u0E25\u0E34\u0E15\u0E1B\u0E23\u0E30\u0E08\u0E33\u0E40\u0E14\u0E37\u0E2D\u0E19", { size: 3e3, bold: true, color: "123E68" });
     c += S(0.68, 1.85, 11.8, 0.5, `${monthName(d.month)} (${d.month})  |  ${machineLabel}`, { size: 1900, color: "526B83" });
     c += S(0.68, 2.45, 11.8, 0.35, `\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E16\u0E36\u0E07 ${d.created}  \xB7  \u0E40\u0E1B\u0E49\u0E32\u0E2B\u0E21\u0E32\u0E22 OEE \u0E2D\u0E49\u0E32\u0E07\u0E2D\u0E34\u0E07\u0E2A\u0E39\u0E15\u0E23\u0E23\u0E30\u0E1A\u0E1A`, { size: 1100, color: "73869A" });
+    const targetComplete = d.productionCount > 0 && d.targetMatched === d.productionCount && d.targetTotal > 0;
+    const targetPct = targetComplete ? d.output / d.targetTotal * 100 : null;
+    const targetStatus = (value, count, matched, actual) => {
+      const complete = count > 0 && matched === count && value > 0;
+      return complete ? { text: actual >= value ? "\u0E16\u0E36\u0E07\u0E40\u0E1B\u0E49\u0E32" : "\u0E15\u0E48\u0E33\u0E01\u0E27\u0E48\u0E32\u0E40\u0E1B\u0E49\u0E32", color: actual >= value ? "16834A" : "C62828", fill: actual >= value ? "E8F5EC" : "FDECEC" } : { text: matched ? `\u0E40\u0E1B\u0E49\u0E32\u0E44\u0E21\u0E48\u0E04\u0E23\u0E1A ${matched}/${count}` : "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E40\u0E1B\u0E49\u0E32", color: "C62828", fill: "FDECEC" };
+    };
+    const overallStatus = targetStatus(d.targetTotal, d.productionCount, d.targetMatched, d.output);
     const kpis = [
-      ["OEE \u0E42\u0E14\u0E22\u0E23\u0E27\u0E21", d.oee === null ? "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25" : `${(d.oee * 100).toFixed(1)}%`],
-      ["\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E23\u0E27\u0E21", `${fmt(d.output)} \u0E0A\u0E34\u0E49\u0E19`],
-      ["\u0E07\u0E32\u0E19\u0E14\u0E35 / \u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22", `${fmt(d.good)} / ${fmt(d.ng)} \u0E0A\u0E34\u0E49\u0E19`],
-      ["\u0E40\u0E14\u0E34\u0E19\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07 / \u0E2B\u0E22\u0E38\u0E14", `${fmt(d.run)} / ${fmt(d.downtime)} \u0E19\u0E32\u0E17\u0E35`]
+      ["OEE \u0E42\u0E14\u0E22\u0E23\u0E27\u0E21", d.oee === null ? "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25" : `${(d.oee * 100).toFixed(1)}%`, "123E68"],
+      ["\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E23\u0E27\u0E21", `${fmt(d.output)} \u0E0A\u0E34\u0E49\u0E19`, "123E68"],
+      ["\u0E40\u0E1B\u0E49\u0E32\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15 / Plan", targetComplete ? `${fmt(d.targetTotal)} \u0E0A\u0E34\u0E49\u0E19` : overallStatus.text, targetComplete ? "123E68" : "C62828"],
+      ["\u0E17\u0E33\u0E44\u0E14\u0E49\u0E15\u0E32\u0E21\u0E40\u0E1B\u0E49\u0E32 / Attainment", targetPct === null ? "\u2014" : `${targetPct.toFixed(1)}% ${overallStatus.text}`, overallStatus.color],
+      ["\u0E07\u0E32\u0E19\u0E14\u0E35 / NG", `${fmt(d.good)} / ${fmt(d.ng)}\n\u0E40\u0E14\u0E34\u0E19 ${fmt(d.run)} \xB7 \u0E2B\u0E22\u0E38\u0E14 ${fmt(d.downtime)} \u0E19\u0E32\u0E17\u0E35`, "123E68"]
     ];
-    kpis.forEach(([label, value], i) => {
-      const x = 0.68 + i * 3.08;
-      c += S(x, 3.25, 2.86, 1.35, "", { fill: "F1F7FC", line: "D1E3F2", radius: true });
-      c += S(x + 0.12, 3.42, 2.62, 0.3, label, { size: 1150, color: "526B83" });
-      c += S(x + 0.12, 3.8, 2.62, 0.55, value, { size: 2050, bold: true, color: "123E68" });
+    kpis.forEach(([label, value, valueColor], i) => {
+      const x = 0.68 + i * 2.46;
+      c += S(x, 3.25, 2.3, 1.35, "", { fill: "F1F7FC", line: "D1E3F2", radius: true });
+      c += S(x + 0.12, 3.42, 2.06, 0.3, label, { size: 1050, color: "526B83" });
+      c += S(x + 0.12, 3.8, 2.06, 0.55, value, { size: 1650, bold: true, color: valueColor });
     });
-    c += S(0.68, 5.05, 11.9, 0.75, `\u0E20\u0E32\u0E1E\u0E23\u0E27\u0E21: \u0E1C\u0E25\u0E34\u0E15\u0E44\u0E14\u0E49 ${fmt(d.output)} \u0E0A\u0E34\u0E49\u0E19 (${fmt(d.good)} \u0E07\u0E32\u0E19\u0E14\u0E35, ${fmt(d.ng)} \u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22) \xB7 OEE ${d.oee === null ? "\u0E22\u0E31\u0E07\u0E04\u0E33\u0E19\u0E27\u0E13\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49" : `${(d.oee * 100).toFixed(1)}%`}`, { size: 1600, color: "153C63", fill: "F8FAFC", line: "D7E4F1", radius: true });
+    const targetSummary = targetComplete ? ` · เป้า ${fmt(d.targetTotal)} ชิ้น · ทำได้ ${targetPct.toFixed(1)}% · เกิน/ขาด ${fmt(d.output - d.targetTotal)} ชิ้น · ${overallStatus.text}` : ` · เป้าไม่ครบ (${d.targetMatched}/${d.productionCount} รายการ)`;
+    c += S(0.68, 5.05, 11.9, 0.75, `\u0E20\u0E32\u0E1E\u0E23\u0E27\u0E21: \u0E1C\u0E25\u0E34\u0E15\u0E44\u0E14\u0E49 ${fmt(d.output)} \u0E0A\u0E34\u0E49\u0E19 (${fmt(d.good)} \u0E07\u0E32\u0E19\u0E14\u0E35, ${fmt(d.ng)} \u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22) ${targetSummary} \xB7 OEE ${d.oee === null ? "\u0E22\u0E31\u0E07\u0E04\u0E33\u0E19\u0E27\u0E13\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49" : `${(d.oee * 100).toFixed(1)}%`}`, { size: 1350, color: "153C63", fill: "F8FAFC", line: "D7E4F1", radius: true });
     c += footer(d.month, 1);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E41\u0E19\u0E27\u0E42\u0E19\u0E49\u0E21\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E25\u0E30 OEE / Production Trend", { size: 2250, bold: true, color: "123E68" });
@@ -833,10 +842,11 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       let body = S(0.58, 0.32, 12.2, 0.48, title, { size: 2250, bold: true, color: "123E68" });
       body += S(0.6, 0.84, 12, 0.28, subtitle, { size: 1050, color: "60758B" });
       body += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
-      const x = 0.68, y = 1.52, widths = headers.length === 5 ? [4.4, 1.8, 1.8, 1.8, 1.8] : [2.2, 4.8, 1.1, 1.1, 1.1, 1.1, 1.1];
+      const isPartTable = title.includes("Output by Part");
+      const x = 0.68, y = 1.52, widths = headers.length === 5 ? [4.4, 1.8, 1.8, 1.8, 1.8] : headers.length === 9 ? (isPartTable ? [1.4, 2.75, 1.1, 0.95, 0.75, 0.8, 1.1, 1.2, 2.05] : [2.6, 1.5, 1.2, 1, 0.95, 1.35, 1.3, 2.2]) : [2.2, 4.8, 1.1, 1.1, 1.1, 1.1, 1.1];
       let cx = x;
       headers.forEach((h, i) => {
-        body += S(cx, y, widths[i], 0.48, h, { size: 1e3, bold: true, color: "FFFFFF", fill: "2878D0", line: "FFFFFF", align: i > 1 ? "r" : "l" });
+        body += S(cx, y, widths[i], 0.48, h, { size: 950, bold: true, color: "FFFFFF", fill: "2878D0", line: "FFFFFF", align: i > 1 ? "ctr" : "l" });
         cx += widths[i];
       });
       rows.forEach((row, ri) => {
@@ -844,7 +854,8 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
         const py = y + 0.49 + ri * 0.39;
         const bg = ri % 2 ? "F4F8FC" : "FFFFFF";
         row.forEach((cell, i) => {
-          body += S(px, py, widths[i], 0.38, cell, { size: 900, color: "153C63", fill: bg, line: "E1EAF2", align: i > (headers.length === 5 ? 0 : 1) ? "r" : "l" });
+          const value = cell && typeof cell === "object" ? cell : { text: cell };
+          body += S(px, py, widths[i], 0.38, value.text, { size: 850, color: value.color || "153C63", fill: value.fill || bg, line: "E1EAF2", bold: !!value.bold, align: i > 1 ? "r" : "l" });
           px += widths[i];
         });
       });
@@ -854,13 +865,19 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
     };
     const machinePages = Math.max(1, Math.ceil(d.machineBreakdown.length / 13));
     for (let page = 0; page < machinePages; page++) {
-      const rows = d.machineBreakdown.slice(page * 13, (page + 1) * 13).map((v, i) => [v.machine, fmt(v.good), fmt(v.ng), fmt(v.test), fmt(v.output)]);
-      tableSlide(`\u0E2A\u0E23\u0E38\u0E1B\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E08\u0E31\u0E01\u0E23${machinePages > 1 ? ` (${page + 1}/${machinePages})` : ""} / Output by Machine`, `${d.month} \xB7 ${machineLabel} \xB7 \u0E40\u0E23\u0E35\u0E22\u0E07\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E23\u0E27\u0E21\u0E08\u0E32\u0E01\u0E21\u0E32\u0E01\u0E44\u0E1B\u0E19\u0E49\u0E2D\u0E22`, ["\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E08\u0E31\u0E01\u0E23 / Machine", "\u0E07\u0E32\u0E19\u0E14\u0E35 / Good", "\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22 / NG", "\u0E17\u0E14\u0E2A\u0E2D\u0E1A / Test", "\u0E23\u0E27\u0E21 / Output"], rows, slides.length + 1);
+      const rows = d.machineBreakdown.slice(page * 13, (page + 1) * 13).map((v) => {
+        const status = targetStatus(v.target, v.count, v.targetCount, v.output), complete = v.count > 0 && v.targetCount === v.count && v.target > 0, gap = v.output - v.target;
+        return [v.machine, complete ? fmt(v.target) : "—", fmt(v.good), fmt(v.ng), fmt(v.test), fmt(v.output), complete ? `${(v.output / v.target * 100).toFixed(1)}%` : "—", { text: complete ? `${status.text} (${gap >= 0 ? "+" : ""}${fmt(gap)})` : status.text, color: status.color, fill: status.fill, bold: true }];
+      });
+      tableSlide(`\u0E2A\u0E23\u0E38\u0E1B\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E08\u0E31\u0E01\u0E23${machinePages > 1 ? ` (${page + 1}/${machinePages})` : ""} / Output by Machine`, `${d.month} \xB7 ${machineLabel} \xB7 \u0E40\u0E1B\u0E49\u0E32\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15 \xB7 \u0E2A\u0E35\u0E40\u0E02\u0E35\u0E22\u0E27 = \u0E16\u0E36\u0E07/\u0E40\u0E01\u0E34\u0E19\u0E40\u0E1B\u0E49\u0E32; \u0E2A\u0E35\u0E41\u0E14\u0E07 = \u0E15\u0E48\u0E33\u0E01\u0E27\u0E48\u0E32\u0E40\u0E1B\u0E49\u0E32`, ["\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E08\u0E31\u0E01\u0E23 / Machine", "\u0E40\u0E1B\u0E49\u0E32 / Plan", "\u0E07\u0E32\u0E19\u0E14\u0E35", "\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22", "\u0E17\u0E14\u0E2A\u0E2D\u0E1A", "\u0E23\u0E27\u0E21 / Output", "% \u0E40\u0E1B\u0E49\u0E32", "\u0E1C\u0E25\u0E40\u0E17\u0E35\u0E22\u0E1A\u0E40\u0E1B\u0E49\u0E32"], rows, slides.length + 1);
     }
     const partPages = Math.max(1, Math.ceil(d.partBreakdown.length / 13));
     for (let page = 0; page < partPages; page++) {
-      const rows = d.partBreakdown.slice(page * 13, (page + 1) * 13).map((v) => [v.machine, `${v.part}${v.step ? ` \xB7 ${v.step}` : ""}`, fmt(v.good), fmt(v.ng), fmt(v.test), fmt(v.output), v.output > 0 ? `${(v.ng / v.output * 100).toFixed(1)}%` : "\u2014"]);
-      tableSlide(`\u0E2A\u0E23\u0E38\u0E1B\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19${partPages > 1 ? ` (${page + 1}/${partPages})` : ""} / Output by Part`, `${d.month} \xB7 \u0E41\u0E2A\u0E14\u0E07\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E08\u0E31\u0E01\u0E23 \u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19 \u0E41\u0E25\u0E30\u0E02\u0E31\u0E49\u0E19\u0E15\u0E2D\u0E19 \xB7 ${machineLabel}`, ["\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07 / Machine", "\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19 / Part \xB7 Step", "\u0E07\u0E32\u0E19\u0E14\u0E35", "\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22", "\u0E17\u0E14\u0E2A\u0E2D\u0E1A", "\u0E23\u0E27\u0E21", "NG %"], rows, slides.length + 1);
+      const rows = d.partBreakdown.slice(page * 13, (page + 1) * 13).map((v) => {
+        const status = targetStatus(v.target, v.count, v.targetCount, v.output), complete = v.count > 0 && v.targetCount === v.count && v.target > 0, gap = v.output - v.target;
+        return [v.machine, `${v.part}${v.step ? ` \xB7 ${v.step}` : ""}`, complete ? fmt(v.target) : "—", fmt(v.good), fmt(v.ng), fmt(v.test), fmt(v.output), complete ? `${(v.output / v.target * 100).toFixed(1)}%` : "—", { text: complete ? `${status.text} (${gap >= 0 ? "+" : ""}${fmt(gap)})` : status.text, color: status.color, fill: status.fill, bold: true }];
+      });
+      tableSlide(`\u0E2A\u0E23\u0E38\u0E1B\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19${partPages > 1 ? ` (${page + 1}/${partPages})` : ""} / Output by Part`, `${d.month} \xB7 \u0E41\u0E2A\u0E14\u0E07\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07\u0E08\u0E31\u0E01\u0E23 \u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19 \u0E41\u0E25\u0E30\u0E02\u0E31\u0E49\u0E19\u0E15\u0E2D\u0E19 \xB7 ${machineLabel}`, ["\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07 / Machine", "\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19 / Part \xB7 Step", "\u0E40\u0E1B\u0E49\u0E32 / Plan", "\u0E07\u0E32\u0E19\u0E14\u0E35", "\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22", "\u0E17\u0E14\u0E2A\u0E2D\u0E1A", "\u0E23\u0E27\u0E21 / Output", "% \u0E40\u0E1B\u0E49\u0E32", "\u0E1C\u0E25\u0E40\u0E17\u0E35\u0E22\u0E1A\u0E40\u0E1B\u0E49\u0E32"], rows, slides.length + 1);
     }
     const files = {
       "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>${slides.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join("")}</Types>`),
@@ -899,7 +916,79 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
     const [year, index] = month.split("-").map(Number);
     return new Date(Date.UTC(year, index - 1 + delta, 1)).toISOString().slice(0, 7);
   };
-  function findProductionLogs(report) {
+function findProductionCapacity(report) {
+    const fiberKey = Object.keys(report).find((key) => key.startsWith("__reactFiber$"));
+    if (!fiberKey) return null;
+    let node = report[fiberKey];
+    while (node?.return) node = node.return;
+    const stack = [node], seen = new Set();
+    const isCapacity = (value) => value && Array.isArray(value.machines) && value.machines.some((machine) => Array.isArray(machine?.records) && machine.records.some((row) => row && typeof row.partNo === "string" && ("kpi85PerMinute" in row || "target8h" in row)));
+    while (stack.length) {
+      const fiber = stack.pop();
+      if (!fiber || seen.has(fiber)) continue;
+      seen.add(fiber);
+      for (const props of [fiber.memoizedProps, fiber.pendingProps]) {
+        if (isCapacity(props?.data)) return props.data;
+        if (isCapacity(props)) return props;
+      }
+      let hook = fiber.memoizedState;
+      while (hook) {
+        if (isCapacity(hook.memoizedState)) return hook.memoizedState;
+        hook = hook.next;
+      }
+      if (fiber.sibling) stack.push(fiber.sibling);
+      if (fiber.child) stack.push(fiber.child);
+    }
+    return null;
+  }
+  function reportTargetForLog(log, data) {
+    if (!data?.machines?.length || !log?.partNo) return null;
+    const text = (v) => String(v ?? "").trim().replace(/[‐‑‒–—]/g, "-").replace(/\s+/g, " ").toLowerCase();
+    const machineAliases = { "sw#1 spot": "sw1# spot", "sw4 nms/cu box": "sw4 nms", "sw4 nmscu box": "sw4 nms", "sw5 cu cover": "sw5 cu", "sw6 nlc door": "sw6 nlc", "sw7 lc /nlc box": "sw7 lc 600", "sw7 lc/nlc box": "sw7 lc 600", "sw7 lc nlc box": "sw7 lc 600", "sw8 lc door": "sw8 door lc", "tapping lc/nlc box": "tapping", "tapping lcnlc box": "tapping", "13#-110t": "13# 110t", "riveting pdb": "riveting" };
+    const machineKey = (v) => machineAliases[text(v)] || text(v);
+    const partKey = (v) => text(v).replace(/^nms\s*\/\s*(?=bru\d)/, "").replace(/[^a-z0-9]/g, "");
+    const stepKey = (v) => ["-", "—", ""].includes(text(v)) ? "" : text(v).replace(/\s+/g, "");
+    const machine = machineKey(log.machineName || log.machineId), part = partKey(log.partNo), step = stepKey(log.step);
+    let candidates = [];
+    for (const machineData of data.machines) for (const record of machineData.records || []) {
+      const names = [record.machineName, machineData.machineName, record.sheetName, machineData.sheetName].filter(Boolean);
+      if (names.some((name) => machineKey(name) === machine) && partKey(record.partNo) === part) candidates.push(record);
+    }
+    if (!candidates.length) return null;
+    if (step) {
+      const exact = candidates.filter((r) => stepKey(r.step) === step);
+      if (exact.length) candidates = exact;
+      else if (!candidates.every((r) => !stepKey(r.step))) {
+        const ordinal = step.match(/^(\d+)(?:\/\d+)?$/)?.[1];
+        const compatible = ordinal ? candidates.filter((r) => {
+          const value = stepKey(r.step), match = value.match(/^(\d+)(?:\/\d+)?$/);
+          return match && match[1] === ordinal && (!step.includes("/") || !value.includes("/"));
+        }) : [];
+        if (new Set(compatible.map((r) => stepKey(r.step))).size !== 1) return null;
+        candidates = compatible;
+      }
+    } else if (new Set(candidates.map((r) => stepKey(r.step))).size > 1) return null;
+    if (!candidates.length) return null;
+    const rates = candidates.map((r) => {
+      const positive = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
+      if (positive(r.kpi85PerMinute)) return Number(r.kpi85PerMinute);
+      if (positive(r.target8h)) return Number(r.target8h) / 480;
+      if (positive(r.kpi100PerMinute)) return Number(r.kpi100PerMinute) * .85;
+      if (positive(r.target8h100)) return Number(r.target8h100) / 480 * .85;
+      return null;
+    });
+    if (rates.some((rate) => rate === null) || rates.some((rate) => Math.abs(rate - rates[0]) > 1e-8)) return null;
+    const downtimeKeys = ["changeoverMinutes", "inspectionMinutes", "equipmentRepairMinutes", "moldRepairMinutes", "materialChangeMinutes", "emergencyStopMinutes", "meetingMinutes", "plannedStopMinutes", "newModelMinutes"];
+    const manualMeeting = String(log.buttonDetails || "").includes("H ") || String(log.buttonDetails || "").includes("ประชุม/5S") || String(log.buttonDetails || "").includes("Meeting");
+    const downtime = downtimeKeys.reduce((sum, key) => {
+      let value = Number(log[key] || 0);
+      if (key === "meetingMinutes" && !manualMeeting) value = Math.max(value - 130, 0);
+      return sum + value;
+    }, 0);
+    const minutes = Number(log.workMinutes || 0) || Number(log.normalMinutes || 0) + downtime;
+    return minutes > 0 && Number.isFinite(minutes) ? rates[0] * minutes : null;
+  }
+    function findProductionLogs(report) {
     const fiberKey = Object.keys(report).find((key) => key.startsWith("__reactFiber$"));
     if (!fiberKey) return [];
     let node = report[fiberKey];
@@ -972,24 +1061,31 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       const cells = Array.from(row.querySelectorAll("td")).map((cell) => cell.innerText.trim());
       return { date: cells[0]?.split("\n")[0] || "", machine: cells[0]?.split("\n")[1] || "", topic: cells[1]?.split("\n")[0] || "", problem: cells[1]?.split("\n").slice(1).join(" ") || "", correction: cells[2] || "", owner: cells[3]?.split("\n")[0] || "", status: cells[6] || "", result: cells[5] || "" };
     });
+    const capacityData = findProductionCapacity(report);
     const productionLogs = findProductionLogs(report).filter((row) => row.date?.slice(0, 7) === month && row.date <= (report.querySelector(".mr-scope")?.textContent?.match(/(?:ถึง|through)\s*(\d{4}-\d{2}-\d{2})/)?.[1] || "9999-12-31") && (!machine || row.machineName === machine));
     const machineMap = /* @__PURE__ */ new Map();
     const partMap = /* @__PURE__ */ new Map();
+    let targetTotal = 0, targetMatched = 0;
     for (const row of productionLogs) {
       const good2 = Number(row.goodQty) || 0, ngQty = Number(row.ngQty) || 0, test = Number(row.testQty) || 0, output = good2 + ngQty + test;
-      const m = machineMap.get(row.machineName) || { machine: row.machineName, good: 0, ng: 0, test: 0, output: 0 };
+      const target = reportTargetForLog(row, capacityData);
+      const m = machineMap.get(row.machineName) || { machine: row.machineName, good: 0, ng: 0, test: 0, output: 0, target: 0, targetCount: 0, count: 0 };
       m.good += good2;
       m.ng += ngQty;
       m.test += test;
       m.output += output;
+      m.count++;
+      if (target !== null) { m.target += target; m.targetCount++; targetTotal += target; targetMatched++; }
       machineMap.set(row.machineName, m);
       const part = row.partNo || row.productName || "\u0E44\u0E21\u0E48\u0E23\u0E30\u0E1A\u0E38\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19", step = row.step || "";
       const key = `${row.machineId || row.machineName}|${part}|${step}`;
-      const p = partMap.get(key) || { machine: row.machineName, part, step, good: 0, ng: 0, test: 0, output: 0 };
+      const p = partMap.get(key) || { machine: row.machineName, part, step, good: 0, ng: 0, test: 0, output: 0, target: 0, targetCount: 0, count: 0 };
       p.good += good2;
       p.ng += ngQty;
       p.test += test;
       p.output += output;
+      p.count++;
+      if (target !== null) { p.target += target; p.targetCount++; }
       partMap.set(key, p);
     }
     return {
@@ -1004,6 +1100,9 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       downtime: numeric(kpis[3]),
       trend,
       losses,
+      targetTotal,
+      targetMatched,
+      productionCount: productionLogs.length,
       defectTarget,
       defectCategories,
       actions,
