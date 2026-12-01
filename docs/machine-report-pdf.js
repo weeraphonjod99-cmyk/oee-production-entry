@@ -19,8 +19,11 @@
     actions.prepend(button);actions.prepend(dayLabel);actions.prepend(machineLabel);
     function refreshMachines(){
       const machineNames=[...report.querySelectorAll('.pr-machine-label b')].map(text);
+      // The dashboard registry is the authoritative full list; report rows may still be loading.
+      const catalogNames=[...document.querySelectorAll('.machine-multi-options .machine-multi-option span')]
+        .map(text).filter(Boolean);
       const cardNames=[...document.querySelectorAll('.machine-card-name')].map(text);
-      const names=[...new Set([...machineNames,...cardNames].filter(Boolean))];
+      const names=[...new Set([...catalogNames,...machineNames,...cardNames].filter(Boolean))];
       const existing=[...select.options].slice(1).map(option=>option.value);
       if(existing.length===names.length&&existing.every((name,index)=>name===names[index]))return;
       const current=select.value;select.replaceChildren(new Option('ทุกเครื่อง / All machines','__all__'),...names.map(name=>new Option(name,name)));
@@ -29,7 +32,7 @@
     refreshMachines();
     const singleDay=document.querySelector('input[type="date"][aria-label="เลือกวันที่เดียว"]');
     day.value=singleDay?.value||'';
-    const observer=new MutationObserver(refreshMachines);observer.observe(report,{subtree:true,childList:true});
+    const observer=new MutationObserver(refreshMachines);observer.observe(document.body,{subtree:true,childList:true});
     const setDate=(input,value)=>{if(!input||input.value===value)return;const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;setter?.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
     button.addEventListener('click',async()=>{
       if(!day.value){day.focus();day.reportValidity();return;}
