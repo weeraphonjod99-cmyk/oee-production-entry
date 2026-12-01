@@ -860,8 +860,8 @@ ${d.good + d.ng ? `${(d.ng / (d.good + d.ng) * 100).toFixed(2)}%` : "\u2014"}`, 
       c += S(5.25, y, 0.85, 0.28, fmt(loss.minutes), { size: 1e3, align: "r", color: "153C63" });
     });
     if (!d.losses.length) c += S(0.8, 2, 5.2, 0.45, "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E40\u0E27\u0E25\u0E32\u0E2A\u0E39\u0E0D\u0E40\u0E2A\u0E35\u0E22\u0E17\u0E35\u0E48\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E43\u0E19\u0E40\u0E14\u0E37\u0E2D\u0E19\u0E19\u0E35\u0E49", { size: 1100, color: "526B83" });
-    c += S(6.55, 1.45, 5.8, 0.35, `\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E1B\u0E23\u0E31\u0E1A\u0E1B\u0E23\u0E38\u0E07 (${d.actions.length})`, { size: 1450, bold: true, color: "153C63" });
     const acts = d.actions.slice(0, 5);
+    c += S(6.55, 1.45, 5.8, 0.35, `\\u0E23\\u0E32\\u0E22\\u0E01\\u0E32\\u0E23\\u0E1B\\u0E23\\u0E31\\u0E1A\\u0E1B\\u0E23\\u0E38\\u0E07\\u0E15\\u0E31\\u0E27\\u0E2D\\u0E22\\u0E48\\u0E32\\u0E07 (\u0024{acts.length}/\u0024{d.actions.length})`, { size: 1450, bold: true, color: "153C63" });
     acts.forEach((a2, i) => {
       const y = 1.95 + i * 0.88;
       c += S(6.55, y, 5.8, 0.72, `${a2.topic} \xB7 ${a2.status}
