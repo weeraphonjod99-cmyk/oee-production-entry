@@ -770,30 +770,63 @@
     c += footer(d.month, 1);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E41\u0E19\u0E27\u0E42\u0E19\u0E49\u0E21\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E25\u0E30 OEE / Production Trend", { size: 2250, bold: true, color: "123E68" });
-    c += S(0.6, 0.84, 12, 0.28, `\u0E22\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E31\u0E07 6 \u0E40\u0E14\u0E37\u0E2D\u0E19 \xB7 ${machineLabel} \xB7 \u0E41\u0E17\u0E48\u0E07\u0E2A\u0E35\u0E19\u0E49\u0E33\u0E40\u0E07\u0E34\u0E19 = Output, \u0E40\u0E2A\u0E49\u0E19\u0E2A\u0E35\u0E2A\u0E49\u0E21 = OEE`, { size: 1050, color: "60758B" });
+    c += S(0.6, 0.84, 12, 0.28, `\u0E22\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E31\u0E07 6 \u0E40\u0E14\u0E37\u0E2D\u0E19 \xB7 ${machineLabel} \xB7 \u0E40\u0E1B\u0E23\u0E35\u0E22\u0E1A\u0E01\u0E33\u0E25\u0E31\u0E07\u0E1C\u0E25\u0E34\u0E15 100%, \u0E40\u0E1B\u0E49\u0E32 85%, Output \u0E08\u0E23\u0E34\u0E07 \xB7 \u0E40\u0E2A\u0E49\u0E19\u0E2A\u0E49\u0E21 = OEE`, { size: 1050, color: "60758B" });
     c += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
-    const chartX = 1.05, chartY = 1.65, chartW = 10.9, chartH = 4.45;
-    const maxOut = Math.max(1, ...d.trend.map((t) => t.total));
-    [0, 0.25, 0.5, 0.75, 1].forEach((v, i) => {
+    const legend = [
+      { x: 1.1, color: "AAB7C4", label: "\u0E01\u0E33\u0E25\u0E31\u0E07\u0E1C\u0E25\u0E34\u0E15 100%" },
+      { x: 3.55, color: "F2A900", label: "\u0E40\u0E1B\u0E49\u0E32 85%" },
+      { x: 5.35, color: "28A36A", label: "\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15 (\u0E40\u0E02\u0E35\u0E22\u0E27=\u0E16\u0E36\u0E07\u0E40\u0E1B\u0E49\u0E32, \u0E41\u0E14\u0E07=\u0E15\u0E48\u0E33\u0E01\u0E27\u0E48\u0E32)" },
+      { x: 9.0, color: "F28C28", label: "OEE" }
+    ];
+    legend.forEach((item) => {
+      c += S(item.x, 1.28, 0.16, 0.16, "", { fill: item.color, radius: true });
+      c += S(item.x + 0.22, 1.22, item.label.length > 18 ? 3.45 : 1.65, 0.26, item.label, { size: 820, color: "526B83" });
+    });
+    const chartX = 1.18, chartY = 1.75, chartW = 10.7, chartH = 4.25;
+    const maxOut = Math.max(1, ...d.trend.flatMap((t) => [t.total || 0, t.target || 0, t.capacity || 0]));
+    const compact = (value) => {
+      const n = Number(value) || 0;
+      if (n >= 1000000) return (n / 1000000).toFixed(n >= 10000000 ? 0 : 1) + "M";
+      if (n >= 1000) return (n / 1000).toFixed(n >= 100000 ? 0 : 1) + "K";
+      return String(Math.round(n));
+    };
+    [0, 0.25, 0.5, 0.75, 1].forEach((v) => {
       const y = chartY + chartH * (1 - v);
       c += line(id++, chartX, y, chartW, 0, "E3EBF3");
-      c += S(0.58, y - 0.1, 0.4, 0.2, fmt(maxOut * v), { size: 800, align: "r", color: "6F8398" });
+      c += S(0.38, y - 0.1, 0.68, 0.2, compact(maxOut * v), { size: 800, align: "r", color: "6F8398" });
     });
     const points = [];
     d.trend.forEach((t, i) => {
-      const cx = chartX + (i + 0.5) * chartW / Math.max(d.trend.length, 1);
-      const bh = t.total / maxOut * (chartH * 0.82);
-      c += S(cx - 0.28, chartY + chartH - bh, 0.56, bh, "", { fill: "4C91D6", radius: true });
+      const slot = chartW / Math.max(d.trend.length, 1);
+      const cx = chartX + (i + 0.5) * slot;
+      const barW = 0.3, gap = 0.035;
+      const series = [
+        { value: t.capacity, dx: -(barW + gap), color: "AAB7C4" },
+        { value: t.target, dx: 0, color: "F2A900" },
+        { value: t.total, dx: barW + gap, color: t.target === null ? "8795A3" : t.total >= t.target ? "28A36A" : "D94A4A" }
+      ];
+      series.forEach((item) => {
+        if (item.value === null || item.value === undefined) return;
+        const height = Math.max(item.value > 0 ? 0.025 : 0, item.value / maxOut * (chartH * 0.84));
+        const x = cx + item.dx - barW / 2, y = chartY + chartH - height;
+        c += S(x, y, barW, height, "", { fill: item.color, radius: true });
+        if (item.dx === barW + gap) c += S(x - 0.2, y - 0.2, barW + 0.4, 0.17, compact(item.value), { size: 700, bold: true, align: "ctr", color: item.color === "D94A4A" ? "B52D2D" : "38536D" });
+      });
       c += S(cx - 0.55, chartY + chartH + 0.08, 1.1, 0.28, t.month.slice(5) + "/" + t.month.slice(0, 4), { size: 850, align: "ctr", color: "526B83" });
-      c += S(cx - 0.65, chartY + chartH - bh - 0.28, 1.3, 0.22, fmt(t.total), { size: 850, bold: true, align: "ctr", color: "123E68" });
-      if (t.oee !== null) points.push([cx, chartY + chartH * (1 - Math.min(1, Math.max(0, t.oee)))]);
+      if (t.oee !== null) points.push({ x: cx, y: chartY + chartH * (1 - Math.min(1, Math.max(0, t.oee))), value: t.oee });
     });
-    points.forEach(([x, y], i) => {
-      c += S(x - 0.07, y - 0.07, 0.14, 0.14, "", { fill: "F28C28", radius: true });
-      if (i) c += line(id++, points[i - 1][0], points[i - 1][1], x - points[i - 1][0], y - points[i - 1][1], "F28C28");
-      c += S(x - 0.4, y - 0.32, 0.8, 0.18, `${(d.trend.filter((t) => t.oee !== null)[i]?.oee || 0) * 100 | 0}%`, { size: 800, align: "ctr", color: "B86612" });
+    points.forEach((point, i) => {
+      c += S(point.x - 0.07, point.y - 0.07, 0.14, 0.14, "", { fill: "F28C28", radius: true });
+      if (i) c += line(id++, points[i - 1].x, points[i - 1].y, point.x - points[i - 1].x, point.y - points[i - 1].y, "F28C28");
+      c += S(point.x - 0.35, point.y - 0.3, 0.7, 0.18, `${(point.value * 100 | 0)}%`, { size: 780, align: "ctr", color: "B86612" });
     });
-    c += S(0.7, 6.45, 11.9, 0.4, `\u0E40\u0E14\u0E37\u0E2D\u0E19\u0E17\u0E35\u0E48\u0E40\u0E25\u0E37\u0E2D\u0E01 ${d.month}: OEE ${d.oee === null ? "\u2014" : `${(d.oee * 100).toFixed(1)}%`}  \xB7  \u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15 ${fmt(d.output)} \u0E0A\u0E34\u0E49\u0E19  \xB7  \u0E07\u0E32\u0E19\u0E14\u0E35 ${fmt(d.good)}  \xB7  \u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22 ${fmt(d.ng)}`, { size: 1200, bold: true, color: "153C63" });
+    const focus = d.trend[d.trend.length - 1];
+    const delta = focus?.target == null ? null : focus.total - focus.target;
+    const deltaPct = delta === null || !focus.target ? null : delta / focus.target * 100;
+    const comparison = delta === null
+      ? "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E40\u0E1B\u0E49\u0E32\u0E04\u0E23\u0E1A\u0E16\u0E49\u0E27\u0E19"
+      : `${delta >= 0 ? "\u0E40\u0E01\u0E34\u0E19" : "\u0E02\u0E32\u0E14"} ${fmt(Math.abs(delta))} \u0E0A\u0E34\u0E49\u0E19 (${Math.abs(deltaPct).toFixed(1)}%)`;
+    c += S(0.7, 6.45, 11.9, 0.4, `\u0E40\u0E14\u0E37\u0E2D\u0E19 ${d.month}: \u0E01\u0E33\u0E25\u0E31\u0E07\u0E1C\u0E25\u0E34\u0E15 100% ${focus?.capacity == null ? "\u2014" : fmt(focus.capacity)}  \xB7  \u0E40\u0E1B\u0E49\u0E32 85% ${focus?.target == null ? "\u2014" : fmt(focus.target)}  \xB7  Output ${fmt(focus?.total ?? d.output)}  \xB7  ${comparison}  \xB7  OEE ${d.oee === null ? "\u2014" : `${(d.oee * 100).toFixed(1)}%`}`, { size: 970, bold: true, color: "153C63" });
     c += footer(d.month, 2);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E04\u0E38\u0E13\u0E20\u0E32\u0E1E\u0E41\u0E25\u0E30\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22 / Quality & Defects", { size: 2250, bold: true, color: "123E68" });
@@ -941,7 +974,7 @@ function findProductionCapacity(report) {
     }
     return null;
   }
-  function reportTargetForLog(log, data) {
+  function reportTargetForLog(log, data, factor = .85) {
     if (!data?.machines?.length || !log?.partNo) return null;
     const text = (v) => String(v ?? "").trim().replace(/[‐‑‒–—]/g, "-").replace(/\s+/g, " ").toLowerCase();
     const machineAliases = { "sw#1 spot": "sw1# spot", "sw4 nms/cu box": "sw4 nms", "sw4 nmscu box": "sw4 nms", "sw5 cu cover": "sw5 cu", "sw6 nlc door": "sw6 nlc", "sw7 lc /nlc box": "sw7 lc 600", "sw7 lc/nlc box": "sw7 lc 600", "sw7 lc nlc box": "sw7 lc 600", "sw8 lc door": "sw8 door lc", "tapping lc/nlc box": "tapping", "tapping lcnlc box": "tapping", "13#-110t": "13# 110t", "riveting pdb": "riveting" };
@@ -971,10 +1004,10 @@ function findProductionCapacity(report) {
     if (!candidates.length) return null;
     const rates = candidates.map((r) => {
       const positive = (v) => Number.isFinite(Number(v)) && Number(v) > 0;
-      if (positive(r.kpi85PerMinute)) return Number(r.kpi85PerMinute);
-      if (positive(r.target8h)) return Number(r.target8h) / 480;
-      if (positive(r.kpi100PerMinute)) return Number(r.kpi100PerMinute) * .85;
-      if (positive(r.target8h100)) return Number(r.target8h100) / 480 * .85;
+      if (positive(r.kpi85PerMinute)) return Number(r.kpi85PerMinute) / .85 * factor;
+      if (positive(r.target8h)) return Number(r.target8h) / 480 / .85 * factor;
+      if (positive(r.kpi100PerMinute)) return Number(r.kpi100PerMinute) * factor;
+      if (positive(r.target8h100)) return Number(r.target8h100) / 480 * factor;
       return null;
     });
     if (rates.some((rate) => rate === null) || rates.some((rate) => Math.abs(rate - rates[0]) > 1e-8)) return null;
@@ -1052,7 +1085,7 @@ function findProductionCapacity(report) {
       const percent = Number(value.replace("%", "")) / 100;
       if (key && Number.isFinite(percent)) oeeTrend.set(key, percent);
     });
-    const trend = Array.from({ length: 6 }, (_, i) => monthAt(month, i - 5)).map((key) => ({ month: key, oee: oeeTrend.get(key) ?? null, total: monthlyTotals.get(key) || 0 }));
+    let trend = Array.from({ length: 6 }, (_, i) => monthAt(month, i - 5)).map((key) => ({ month: key, oee: oeeTrend.get(key) ?? null, total: monthlyTotals.get(key) || 0, target: null, capacity: null, targetComplete: false }));
     const losses = Array.from(report.querySelectorAll(".mr-charts > section:first-child .mr-bar")).map((el) => ({
       label: el.querySelector("span")?.textContent?.trim() || "\u0E44\u0E21\u0E48\u0E23\u0E30\u0E1A\u0E38",
       minutes: numeric(el.querySelector("b")?.textContent)
@@ -1062,7 +1095,31 @@ function findProductionCapacity(report) {
       return { date: cells[0]?.split("\n")[0] || "", machine: cells[0]?.split("\n")[1] || "", topic: cells[1]?.split("\n")[0] || "", problem: cells[1]?.split("\n").slice(1).join(" ") || "", correction: cells[2] || "", owner: cells[3]?.split("\n")[0] || "", status: cells[6] || "", result: cells[5] || "" };
     });
     const capacityData = findProductionCapacity(report);
-    const productionLogs = findProductionLogs(report).filter((row) => row.date?.slice(0, 7) === month && row.date <= (report.querySelector(".mr-scope")?.textContent?.match(/(?:ถึง|through)\s*(\d{4}-\d{2}-\d{2})/)?.[1] || "9999-12-31") && (!machine || row.machineName === machine));
+    const cutoff = report.querySelector(".mr-scope")?.textContent?.match(/(?:ถึง|through)\s*(\d{4}-\d{2}-\d{2})/)?.[1] || "9999-12-31";
+    const allProductionLogs = findProductionLogs(report).filter((row) => row.date && row.date <= cutoff && (!machine || row.machineName === machine));
+    const productionLogs = allProductionLogs.filter((row) => row.date.slice(0, 7) === month);
+    const trendByMonth = new Map(trend.map((entry) => [entry.month, { total: 0, target: 0, capacity: 0, count: 0, targetCount: 0, capacityCount: 0 }]));
+    for (const row of allProductionLogs) {
+      const bucket = trendByMonth.get(row.date.slice(0, 7));
+      if (!bucket) continue;
+      bucket.total += (Number(row.goodQty) || 0) + (Number(row.ngQty) || 0) + (Number(row.testQty) || 0);
+      bucket.count++;
+      const target = reportTargetForLog(row, capacityData);
+      const capacity = reportTargetForLog(row, capacityData, 1);
+      if (target !== null) { bucket.target += target; bucket.targetCount++; }
+      if (capacity !== null) { bucket.capacity += capacity; bucket.capacityCount++; }
+    }
+    trend = trend.map((entry) => {
+      const bucket = trendByMonth.get(entry.month);
+      if (!bucket || !bucket.count) return entry;
+      return {
+        ...entry,
+        total: bucket.total,
+        target: bucket.targetCount === bucket.count ? bucket.target : null,
+        capacity: bucket.capacityCount === bucket.count ? bucket.capacity : null,
+        targetComplete: bucket.targetCount === bucket.count
+      };
+    });
     const machineMap = /* @__PURE__ */ new Map();
     const partMap = /* @__PURE__ */ new Map();
     let targetTotal = 0, targetMatched = 0;
