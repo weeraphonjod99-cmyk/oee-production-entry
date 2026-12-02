@@ -34,6 +34,14 @@
     day.value=singleDay?.value||'';
     const observer=new MutationObserver(refreshMachines);observer.observe(document.body,{subtree:true,childList:true});
     const setDate=(input,value)=>{if(!input||input.value===value)return;const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;setter?.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};
+    const syncReportDates=()=>{
+      const outsideDates=[...document.querySelectorAll('input[type="date"]')].filter(input=>!input.closest('.production-report'));
+      outsideDates.forEach(input=>setDate(input,day.value));
+      const reportDates=[...report.querySelectorAll('input[type="date"]')].filter(input=>input!==day&&!input.closest('.production-output-search'));
+      reportDates.forEach(input=>setDate(input,day.value));
+      report.querySelector('.production-output-search')?.querySelectorAll('input[type="date"]').forEach(input=>setDate(input,day.value));
+    };
+    day.addEventListener('change',syncReportDates);
     button.addEventListener('click',async()=>{
       if(!day.value){day.focus();day.reportValidity();return;}
       const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.72);padding:2vh 2vw;display:flex;flex-direction:column;gap:8px';
@@ -46,14 +54,8 @@
       printButton.addEventListener('click',()=>frame.contentWindow?.print());
       const popup={document:{open(){},write(html){frame.srcdoc=html;},close(){}},close(){overlay.remove();}};const showError=message=>{frame.srcdoc=`<!doctype html><meta charset="utf-8"><style>body{font:16px Arial,sans-serif;color:#1e293b;padding:32px}h2{color:#b42318}p{line-height:1.6}</style><h2>สร้างรายงานไม่สำเร็จ</h2><p>${esc(message)}</p><p>ตรวจสอบว่าวันที่และเครื่องมีรายการผลิตในรายงาน แล้วลองใหม่อีกครั้ง</p>`;};
       try{
-        // Make the chosen production day authoritative across dashboard, report, and output-search filters.
-        // This prevents stale internal report ranges from hiding rows after the user changes the report date.
-        const outsideDates=[...document.querySelectorAll('input[type="date"]')].filter(input=>!input.closest('.production-report'));
-        outsideDates.forEach(input=>setDate(input,day.value));
-        const reportDates=[...report.querySelectorAll('input[type="date"]')].filter(input=>input!==day&&!input.closest('.production-output-search'));
-        reportDates.forEach(input=>setDate(input,day.value));
-        const outputSearch=report.querySelector('.production-output-search');
-        outputSearch?.querySelectorAll('input[type="date"]').forEach(input=>setDate(input,day.value));
+        // Sync again before rendering to cover browsers that commit date input after change.
+        syncReportDates();
         const dayTab=[...report.querySelectorAll('.pr-tabs button')].find(item=>/By Day|รายวัน/.test(text(item)));
         if(dayTab&&dayTab.getAttribute('aria-pressed')!=='true')dayTab.click();
         let table;
