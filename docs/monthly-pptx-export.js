@@ -833,63 +833,73 @@
     c += S(0.7, 6.45, 11.9, 0.4, `\u0E40\u0E14\u0E37\u0E2D\u0E19 ${d.month}: \u0E01\u0E33\u0E25\u0E31\u0E07\u0E1C\u0E25\u0E34\u0E15 100% ${focus?.capacity == null ? "\u2014" : fmt(focus.capacity)}  \xB7  \u0E40\u0E1B\u0E49\u0E32 85% ${focus?.target == null ? "\u2014" : fmt(focus.target)}  \xB7  Output ${fmt(focus?.total ?? d.output)}  \xB7  ${comparison}  \xB7  OEE ${d.oee === null ? "\u2014" : `${(d.oee * 100).toFixed(1)}%`}`, { size: 970, bold: true, color: "153C63" });
     c += footer(d.month, 2);
     slides.push(slideXml(c));
-    c = S(0.58, 0.32, 12.2, 0.48, "งานเสียแยกประเภทและสัดส่วนรายเดือน / Monthly NG Mix", { size: 2250, bold: true, color: "123E68" });
-    c += S(0.6, 0.84, 12, 0.28, "แยก Auto Part, Electronics, Box และ Unmatched · % คำนวณจาก NG หมวดนั้น ÷ (Good + NG) ของเดือน · ยอดรวมรายเดือนแสดงเหนือกราฟ", { size: 930, color: "60758B" });
+    c = S(0.58, 0.32, 12.2, 0.48, "งานเสียแยกตามกลุ่มชิ้นงาน / Monthly Quality Mix", { size: 2250, bold: true, color: "123E68" });
+    c += S(0.6, 0.84, 12, 0.28, "ภาพรวม 6 เดือน: ยอดผลิตรายเดือน · จำนวน NG แยกกลุ่ม · อัตรา NG ของแต่ละกลุ่มเทียบกับยอดผลิตเดือนนั้น", { size: 980, color: "60758B" });
     c += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
     const categoryMonths = (d.categoryTrend || []).filter((entry) => entry.month <= d.month && entry.total > 0).slice(-6);
     const categoryKeys = d.categorySpecs || [
-      { key: "AUTO PART", label: "Auto Part", color: "2878D0" },
-      { key: "ELECTRONICS", label: "Electronics", color: "ED8B32" },
+      { key: "AUTO PART", label: "ยานยนต์", color: "2878D0" },
+      { key: "ELECTRONICS", label: "อิเล็กทรอนิกส์", color: "ED8B32" },
       { key: "BOX", label: "Box", color: "20A36B" },
-      { key: "UNMATCHED", label: "Unmatched", color: "98A5B3" }
+      { key: "UNMATCHED", label: "ไม่จัดกลุ่ม", color: "98A5B3" }
     ];
-    categoryKeys.forEach((item, i) => {
-      const x = 0.85 + i * 2.65;
-      c += S(x, 1.32, 0.15, 0.15, "", { fill: item.color, radius: true });
-      c += S(x + 0.22, 1.26, 2.25, 0.25, item.label, { size: 950, color: "526B83" });
-    });
     if (!d.categoryDataAvailable) {
-      c += S(0.85, 2.05, 11.7, 1.0, "ยังไม่มีข้อมูลจับคู่หมวดชิ้นงานครบ จึงยังแยก Auto Part / Electronics / Box ได้ · ตรวจสอบการโหลด Part List แล้วดาวน์โหลดรายงานใหม่", { size: 1450, bold: true, color: "9A6700", fill: "FFF5D6", line: "F2D28B", radius: true });
+      c += S(0.85, 2.05, 11.7, 1.0, "ยังไม่มีข้อมูลหมวดชิ้นงานครบ จึงคำนวณสัดส่วนแยกกลุ่มไม่ได้ · ตรวจสอบ Part List แล้วดาวน์โหลดรายงานใหม่", { size: 1450, bold: true, color: "9A6700", fill: "FFF5D6", line: "F2D28B", radius: true });
     } else if (!categoryMonths.length) {
       c += S(0.85, 2.05, 11.7, 1.0, "ไม่มีผลผลิตในช่วงเดือนที่เลือก", { size: 1450, color: "60758B", fill: "F4F8FC", line: "D7E4F1", radius: true });
     } else {
-      const chartX = 0.92, chartY = 2.05, chartW = 11.55, chartH = 2.55;
-      const slot = chartW / categoryMonths.length;
       const ngTotal = (entry) => categoryKeys.reduce((sum, spec) => sum + (entry.categories[spec.key] || 0), 0);
+      const monthCount = categoryMonths.length;
+      const rowY = 2.05, rowH = 0.54, rowGap = 0.08;
       const maxNg = Math.max(1, ...categoryMonths.map(ngTotal));
-      [0, 0.5, 1].forEach((fraction) => {
-        const y = chartY + chartH * (1 - fraction);
-        c += line(id++, chartX, y, chartW, 0, "E3EBF3");
-        c += S(0.28, y - 0.1, 0.55, 0.2, fmt(maxNg * fraction), { size: 800, align: "r", color: "71849A" });
-      });
-      categoryMonths.forEach((entry, i) => {
-        const cx = chartX + slot * (i + 0.5), totalNg = ngTotal(entry);
-        c += S(cx - slot * 0.48, 1.62, slot * 0.96, 0.25, "ผลิต " + fmt(entry.total), { size: 900, bold: true, align: "ctr", color: "153C63" });
-        const barW = Math.min(0.62, slot * 0.42);
-        let yBottom = chartY + chartH;
-        for (const spec of categoryKeys) {
-          const value = entry.categories[spec.key] || 0;
-          if (!value) continue;
-          const height = Math.max(0.025, value / maxNg * chartH);
-          yBottom -= height;
-          c += S(cx - barW / 2, yBottom, barW, height, "", { fill: spec.color, line: "FFFFFF" });
-        }
-        c += S(cx - slot * 0.43, Math.max(chartY - 0.03, yBottom - 0.22), slot * 0.86, 0.18, "NG " + fmt(totalNg), { size: 780, bold: true, align: "ctr", color: "153C63" });
-        c += S(cx - slot * 0.45, 4.66, slot * 0.9, 0.24, entry.month.slice(5) + "/" + entry.month.slice(0, 4), { size: 850, align: "ctr", color: "526B83" });
-        categoryKeys.forEach((spec, j) => {
-          const value = entry.categories[spec.key] || 0;
-          const pct = entry.total > 0 ? value / entry.total * 100 : null;
-          const pctLabel = pct === null ? "—" : pct > 0 && pct < 0.01 ? "<0.01%" : pct.toFixed(2) + "%";
-          const y = 5.02 + j * 0.25;
-          c += S(cx - slot * 0.46, y + 0.045, 0.1, 0.1, "", { fill: spec.color, radius: true });
-          c += S(cx - slot * 0.46 + 0.14, y, slot * 0.82, 0.2, spec.label + ": " + pctLabel, { size: 820, color: "526B83" });
-        });
-      });
       const selectedTotal = categoryMonths.reduce((sum, entry) => sum + entry.total, 0);
       const selectedNg = categoryMonths.reduce((sum, entry) => sum + ngTotal(entry), 0);
       const overallRate = selectedTotal ? (selectedNg / selectedTotal * 100).toFixed(2) + "%" : "—";
-      c += S(0.85, 6.18, 11.7, 0.55, "ยอดผลผลิตรวมในกราฟ " + fmt(selectedTotal) + " ชิ้น · งานเสีย " + fmt(selectedNg) + " ชิ้น · อัตรา NG รวม " + overallRate, { size: 1250, bold: true, color: "153C63", fill: "F1F7FC", line: "D1E3F2", radius: true });
-      c += S(0.85, 6.82, 11.7, 0.18, "สัดส่วนแต่ละสีเทียบกับผลผลิต (Good + NG) ของเดือนเดียวกัน · แท่งแสดงจำนวน NG ซ้อนตามหมวด · ไม่รวม Test", { size: 800, color: "71849A" });
+      const fmtRate = (value, total) => {
+        if (!total) return "—";
+        const pct = value / total * 100;
+        return pct > 0 && pct < 0.01 ? "<0.01%" : pct.toFixed(2) + "%";
+      };
+      c += S(0.72, 1.48, 1.25, 0.22, "เดือน", { size: 850, bold: true, color: "60758B" });
+      c += S(2.02, 1.48, 1.58, 0.22, "ผลิต / NG รวม", { size: 850, bold: true, color: "60758B", align: "ctr" });
+      c += S(3.72, 1.48, 3.78, 0.22, "สัดส่วนจำนวน NG ในเดือน (แท่ง)", { size: 850, bold: true, color: "60758B", align: "ctr" });
+      categoryKeys.forEach((spec, i) => {
+        const x = 7.63 + i * 1.27;
+        c += S(x, 1.43, 1.22, 0.3, spec.label, { size: 780, bold: true, color: spec.color, align: "ctr" });
+      });
+      categoryMonths.forEach((entry, i) => {
+        const y = rowY + i * (rowH + rowGap);
+        const totalNg = ngTotal(entry);
+        const bg = i % 2 ? "F5F8FC" : "FFFFFF";
+        c += S(0.68, y, 12.0, rowH, "", { fill: bg, line: "E2EAF2", radius: true });
+        c += S(0.82, y + 0.11, 1.05, 0.3, entry.month.slice(5) + "/" + entry.month.slice(0, 4), { size: 1020, bold: true, color: "153C63" });
+        c += S(1.9, y + 0.1, 1.72, 0.22, fmt(entry.total), { size: 1030, bold: true, color: "153C63", align: "ctr" });
+        c += S(1.9, y + 0.36, 1.72, 0.18, "ผลิตชิ้น", { size: 730, color: "71849A", align: "ctr" });
+        c += S(3.7, y + 0.1, 1.78, 0.22, fmt(totalNg), { size: 1030, bold: true, color: totalNg ? "C24143" : "526B83", align: "ctr" });
+        c += S(3.7, y + 0.36, 1.78, 0.18, "NG ชิ้น", { size: 730, color: "71849A", align: "ctr" });
+        const barX = 5.55, barY = y + 0.24, barW = 1.9, barH = 0.17;
+        c += S(barX, barY, barW, barH, "", { fill: "E9EFF5", radius: true });
+        let offset = 0;
+        categoryKeys.forEach((spec) => {
+          const value = entry.categories[spec.key] || 0;
+          const width = maxNg ? barW * value / maxNg : 0;
+          if (width > 0.005) {
+            c += S(barX + offset, barY, width, barH, "", { fill: spec.color });
+            offset += width;
+          }
+        });
+        categoryKeys.forEach((spec, j) => {
+          const value = entry.categories[spec.key] || 0;
+          const x = 7.63 + j * 1.27;
+          c += S(x, y + 0.09, 1.22, 0.25, fmtRate(value, entry.total), { size: 950, bold: true, color: spec.color, align: "ctr" });
+          c += S(x, y + 0.37, 1.22, 0.18, fmt(value) + " NG", { size: 760, color: "71849A", align: "ctr" });
+        });
+      });
+      const summaryY = rowY + monthCount * (rowH + rowGap) + 0.1;
+      c += S(0.72, summaryY, 3.8, 0.56, "ยอดผลิตรวม\n" + fmt(selectedTotal) + " ชิ้น", { size: 1120, bold: true, color: "153C63", fill: "EFF6FC", line: "D5E4F1", radius: true });
+      c += S(4.68, summaryY, 3.8, 0.56, "งานเสียรวม\n" + fmt(selectedNg) + " ชิ้น", { size: 1120, bold: true, color: "A8393B", fill: "FFF3F1", line: "F1D8D4", radius: true });
+      c += S(8.64, summaryY, 3.8, 0.56, "อัตรา NG รวม\n" + overallRate, { size: 1120, bold: true, color: "153C63", fill: "EFF6FC", line: "D5E4F1", radius: true });
+      c += S(0.78, 6.78, 11.5, 0.18, "เปอร์เซ็นต์ = NG ของกลุ่ม ÷ (Good + NG) ของเดือนเดียวกัน · แท่งกลางเปรียบเทียบจำนวน NG รายเดือน · ไม่รวม Test", { size: 800, color: "71849A" });
     }
     c += footer(d.month, 3);
     slides.push(slideXml(c));
