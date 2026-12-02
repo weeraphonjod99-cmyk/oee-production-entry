@@ -918,19 +918,27 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       if (complete && v.output >= v.target) return;
       const gap = complete ? v.output - v.target : null;
       const status = complete ? "ต่ำกว่าเป้า" : v.targetCount ? `เป้าไม่ครบ (${v.targetCount}/${v.count})` : "ไม่มีเป้าหมาย";
+      const normalizeMachine = (value) => String(value || "").trim().toLocaleLowerCase();
+      const relatedActions = d.actions.filter((a2) => normalizeMachine(a2.machine) === normalizeMachine(machineName));
+      const evidence = !complete
+        ? "ไม่มีเป้าครบ จึงยังวิเคราะห์สาเหตุเทียบเป้าไม่ได้"
+        : relatedActions.length
+          ? relatedActions.slice(0, 2).map((a2) => `${a2.topic || "ปัญหา"}: ${a2.problem || a2.correction || "มีบันทึกในระบบ"}`).join(" | ")
+          : "ยังไม่ได้ระบุสาเหตุที่เชื่อมกับเครื่องนี้";
       exceptionRows.push([
         kind, machineName, itemName, fmt(v.output), complete ? fmt(v.target) : "—",
         gap === null ? "—" : fmt(gap),
         complete ? `${(v.output / v.target * 100).toFixed(1)}%` : "—",
-        { text: status, color: complete ? "B42318" : "9A6700", fill: complete ? "FDECEC" : "FFF5D6", bold: true }
+        { text: status, color: complete ? "B42318" : "9A6700", fill: complete ? "FDECEC" : "FFF5D6", bold: true },
+        evidence
       ]);
     };
     d.machineBreakdown.forEach((v) => addException("เครื่องจักร", v.machine, "—", v));
     d.partBreakdown.forEach((v) => addException("ชิ้นงาน", v.machine, `${v.part}${v.step ? ` · ${v.step}` : ""}`, v));
-    if (!exceptionRows.length) exceptionRows.push(["ภาพรวม", "ทุกเครื่อง", "—", fmt(d.output), d.targetTotal ? fmt(d.targetTotal) : "—", "—", targetPct === null ? "—" : `${targetPct.toFixed(1)}%`, { text: "ถึงเป้าทุกรายการที่มีข้อมูล", color: "16834A", fill: "E8F5EC", bold: true }]);
+    if (!exceptionRows.length) exceptionRows.push(["ภาพรวม", "ทุกเครื่อง", "—", fmt(d.output), d.targetTotal ? fmt(d.targetTotal) : "—", "—", targetPct === null ? "—" : `${targetPct.toFixed(1)}%`, { text: "ถึงเป้าทุกรายการที่มีข้อมูล", color: "16834A", fill: "E8F5EC", bold: true }, "ไม่มีรายการต่ำกว่าเป้าหมาย"]);
     const exceptionPages = Math.ceil(exceptionRows.length / 13);
     for (let page = 0; page < exceptionPages; page++) {
-      tableSlide(`รายการติดตาม: ต่ำกว่าเป้าหมายหรือไม่มีเป้า (${page + 1}/${exceptionPages}) / Production Exceptions`, `${d.month} · แสดงทั้งเครื่องจักรและชิ้นงาน · ข้อมูลเป้าไม่ครบจะไม่คำนวณส่วนต่าง`, ["ประเภท", "เครื่องจักร", "ชิ้นงาน · Step", "Output", "เป้าหมาย", "เกิน/ขาด", "%เป้า", "สถานะ"], exceptionRows.slice(page * 13, (page + 1) * 13), slides.length + 1);
+      tableSlide(`รายการติดตาม: ต่ำกว่าเป้าหมายหรือไม่มีเป้า (${page + 1}/${exceptionPages}) / Production Exceptions`, `${d.month} · แสดงเครื่อง/ชิ้นงานที่ต่ำกว่าเป้าหรือไม่มีเป้า · ปัญหาที่แสดงเป็นบันทึกของเครื่องเดียวกัน ไม่ใช่สาเหตุยืนยัน`, ["ประเภท", "เครื่องจักร", "ชิ้นงาน · Step", "Output", "เป้าหมาย", "เกิน/ขาด", "%เป้า", "สถานะ", "ปัญหา/บันทึกที่เกี่ยวข้อง"], exceptionRows.slice(page * 13, (page + 1) * 13), slides.length + 1);
     }
     const actionRows = d.actions.map((a2) => [
       a2.date || "—", a2.machine || "ทุกเครื่อง", a2.topic || "—",
