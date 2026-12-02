@@ -46,8 +46,14 @@
       printButton.addEventListener('click',()=>frame.contentWindow?.print());
       const popup={document:{open(){},write(html){frame.srcdoc=html;},close(){}},close(){overlay.remove();}};const showError=message=>{frame.srcdoc=`<!doctype html><meta charset="utf-8"><style>body{font:16px Arial,sans-serif;color:#1e293b;padding:32px}h2{color:#b42318}p{line-height:1.6}</style><h2>สร้างรายงานไม่สำเร็จ</h2><p>${esc(message)}</p><p>ตรวจสอบว่าวันที่และเครื่องมีรายการผลิตในรายงาน แล้วลองใหม่อีกครั้ง</p>`;};
       try{
-        const dateInputs=[...document.querySelectorAll('input[type="date"]')].filter(input=>!input.closest('.production-report')&&!input.closest('[data-production-output-search]'));
-        if(dateInputs.length>=3){setDate(dateInputs[0],day.value);setDate(dateInputs[1],day.value);setDate(dateInputs[2],day.value);}
+        // Make the chosen production day authoritative across dashboard, report, and output-search filters.
+        // This prevents stale internal report ranges from hiding rows after the user changes the report date.
+        const outsideDates=[...document.querySelectorAll('input[type="date"]')].filter(input=>!input.closest('.production-report'));
+        outsideDates.forEach(input=>setDate(input,day.value));
+        const reportDates=[...report.querySelectorAll('input[type="date"]')].filter(input=>input!==day&&!input.closest('.production-output-search'));
+        reportDates.forEach(input=>setDate(input,day.value));
+        const outputSearch=report.querySelector('.production-output-search');
+        outputSearch?.querySelectorAll('input[type="date"]').forEach(input=>setDate(input,day.value));
         const dayTab=[...report.querySelectorAll('.pr-tabs button')].find(item=>/By Day|รายวัน/.test(text(item)));
         if(dayTab&&dayTab.getAttribute('aria-pressed')!=='true')dayTab.click();
         let table;
@@ -59,8 +65,15 @@
         const col=pattern=>headers.findIndex(header=>pattern.test(header));
         const dateCol=col(/DATE|วันที่/i),shiftCol=col(/SHIFT|กะ/i),machineCol=col(/MACHINE|เครื่อง/i),partCol=col(/PART|ชิ้นงาน/i),itemCol=col(/ITEMS|รายการ/i),goodCol=col(/GOOD|งานดี/i),ngCol=col(/NG|งานเสีย/i),testCol=col(/TEST|ทดลอง/i),outputCol=col(/OUTPUT|ยอดผลิต/i),timeCol=col(/TOTAL TIME|เวลารวม/i),lossCol=col(/RECORDED LOSSES|ปัญหาและเวลาหยุด/i),targetCol=headers.findIndex(header=>/เป้าหมาย\s*\/\s*TARGET/i.test(header))>=0?headers.findIndex(header=>/เป้าหมาย\s*\/\s*TARGET/i.test(header)):headers.findIndex(header=>/^TARGET$/i.test(header.trim())),gapCol=col(/GAP|ส่วนต่าง/i),kpiCol=col(/KPI|ตัวชี้วัด/i);
         if(!table)throw new Error('ไม่พบตารางสรุปรายวัน');if([dateCol,shiftCol,machineCol,partCol,goodCol,ngCol,outputCol].some(index=>index<0))throw new Error('หัวคอลัมน์ในตารางรายวันไม่ครบ');
-        const selectedRows=[...table.querySelectorAll('tbody tr')].map(tr=>[...tr.children].map(text)).filter(c=>c.length===headers.length&&c[dateCol]===day.value&&(select.value==='__all__'||c[machineCol]===select.value));
-        if(!selectedRows.length){showError(`ไม่พบรายการผลิตของวันที่ ${day.value}${select.value==='__all__'?'':` เครื่อง ${select.value}`} ในตารางรายวันของระบบ`);return;}
+        const dayRows=[...table.querySelectorAll('tbody tr')].map(tr=>[...tr.children].map(text)).filter(c=>c.length===headers.length&&c[dateCol]===day.value);
+        const selectedRows=dayRows.filter(c=>select.value==='__all__'||c[machineCol]===select.value);
+        if(!selectedRows.length){
+          const machineNames=[...new Set(dayRows.map(c=>c[machineCol]).filter(Boolean))];
+          const detail=machineNames.length
+            ? `วันที่ ${day.value} มีข้อมูล ${machineNames.length} เครื่อง แต่ไม่มีรายการของ ${select.value} · เครื่องที่มีรายการ: ${machineNames.slice(0,12).join(', ')}${machineNames.length>12?' …':''} · เลือก “ทุกเครื่อง” หรือเครื่องที่มีรายการเพื่อออกรายงาน`
+            : `ไม่พบข้อมูลการผลิตวันที่ ${day.value} ในช่วงวันที่ที่โหลดอยู่ · ลองเลือกวันที่มีรายการผลิต หรือเลือกทุกเครื่อง`;
+          showError(detail);return;
+        }
         const rows=selectedRows.map(c=>{
           const timeText=c[timeCol]||'';const runMatch=timeText.match(/(?:เดิน|run)\s*([\d,.]+)/i),stopMatch=timeText.match(/(?:หยุด|stop)\s*([\d,.]+)/i);
           return {date:c[dateCol],shift:c[shiftCol],machine:c[machineCol],part:c[partCol].replace(/\s+/g,' ').trim(),items:number(c[itemCol])||0,good:number(c[goodCol])||0,ng:number(c[ngCol])||0,test:number(c[testCol])||0,output:number(c[outputCol])||0,run:runMatch?number(runMatch[1]):null,down:stopMatch?number(stopMatch[1]):null,loss:c[lossCol]||'—',target:number(c[targetCol]),gap:number(c[gapCol]),attainment:number(c[kpiCol])};
