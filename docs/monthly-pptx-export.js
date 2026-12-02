@@ -752,21 +752,25 @@
       return complete ? { text: actual >= value ? "\u0E16\u0E36\u0E07\u0E40\u0E1B\u0E49\u0E32" : "\u0E15\u0E48\u0E33\u0E01\u0E27\u0E48\u0E32\u0E40\u0E1B\u0E49\u0E32", color: actual >= value ? "16834A" : "C62828", fill: actual >= value ? "E8F5EC" : "FDECEC" } : { text: matched ? `\u0E40\u0E1B\u0E49\u0E32\u0E44\u0E21\u0E48\u0E04\u0E23\u0E1A ${matched}/${count}` : "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E40\u0E1B\u0E49\u0E32", color: "C62828", fill: "FDECEC" };
     };
     const overallStatus = targetStatus(d.targetTotal, d.productionCount, d.targetMatched, d.output);
+    const missingTargets = Math.max(0, d.productionCount - d.targetMatched);
     const kpis = [
-      ["OEE \u0E42\u0E14\u0E22\u0E23\u0E27\u0E21", d.oee === null ? "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25" : `${(d.oee * 100).toFixed(1)}%`, "123E68"],
-      ["\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E23\u0E27\u0E21", `${fmt(d.output)} \u0E0A\u0E34\u0E49\u0E19`, "123E68"],
-      ["\u0E40\u0E1B\u0E49\u0E32\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15 / Plan", targetComplete ? `${fmt(d.targetTotal)} \u0E0A\u0E34\u0E49\u0E19` : overallStatus.text, targetComplete ? "123E68" : "C62828"],
-      ["\u0E17\u0E33\u0E44\u0E14\u0E49\u0E15\u0E32\u0E21\u0E40\u0E1B\u0E49\u0E32 / Attainment", targetPct === null ? "\u2014" : `${targetPct.toFixed(1)}% ${overallStatus.text}`, overallStatus.color],
-      ["\u0E07\u0E32\u0E19\u0E14\u0E35 / NG", `${fmt(d.good)} / ${fmt(d.ng)}\n\u0E40\u0E14\u0E34\u0E19 ${fmt(d.run)} \xB7 \u0E2B\u0E22\u0E38\u0E14 ${fmt(d.downtime)} \u0E19\u0E32\u0E17\u0E35`, "123E68"]
+      ["OEE โดยรวม", d.oee === null ? "ไม่มีข้อมูล" : `${(d.oee * 100).toFixed(1)}%`, "123E68", 1650],
+      ["ผลผลิตรวม / Total Output", `${fmt(d.output)} ชิ้น`, "123E68", 1450],
+      ["เป้าผลิต / Plan", targetComplete ? `${fmt(d.targetTotal)} ชิ้น` : `ครบ ${fmt(d.targetMatched)}/${fmt(d.productionCount)} รายการ\nขาด ${fmt(missingTargets)} รายการ`, targetComplete ? "123E68" : "C62828", targetComplete ? 1450 : 1150],
+      ["ทำได้ตามเป้า / Attainment", targetPct === null ? "รอข้อมูลเป้าครบ" : `${targetPct.toFixed(1)}% ${overallStatus.text}`, overallStatus.color, 1200],
+      ["งานดี / งานเสีย (Good / NG)", `${fmt(d.good)} / ${fmt(d.ng)} ชิ้น`, "123E68", 1200]
     ];
-    kpis.forEach(([label, value, valueColor], i) => {
+    kpis.forEach(([label, value, valueColor, valueSize], i) => {
       const x = 0.68 + i * 2.46;
       c += S(x, 3.25, 2.3, 1.35, "", { fill: "F1F7FC", line: "D1E3F2", radius: true });
-      c += S(x + 0.12, 3.42, 2.06, 0.3, label, { size: 1050, color: "526B83" });
-      c += S(x + 0.12, 3.8, 2.06, 0.55, value, { size: 1650, bold: true, color: valueColor });
+      c += S(x + 0.12, 3.42, 2.06, 0.3, label, { size: 950, color: "526B83" });
+      c += S(x + 0.12, 3.78, 2.06, 0.68, value, { size: valueSize, bold: true, color: valueColor });
     });
-    const targetSummary = targetComplete ? ` · เป้า ${fmt(d.targetTotal)} ชิ้น · ทำได้ ${targetPct.toFixed(1)}% · เกิน/ขาด ${fmt(d.output - d.targetTotal)} ชิ้น · ${overallStatus.text}` : ` · เป้าไม่ครบ (${d.targetMatched}/${d.productionCount} รายการ)`;
-    c += S(0.68, 5.05, 11.9, 0.75, `\u0E20\u0E32\u0E1E\u0E23\u0E27\u0E21: \u0E1C\u0E25\u0E34\u0E15\u0E44\u0E14\u0E49 ${fmt(d.output)} \u0E0A\u0E34\u0E49\u0E19 (${fmt(d.good)} \u0E07\u0E32\u0E19\u0E14\u0E35, ${fmt(d.ng)} \u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22) ${targetSummary} \xB7 OEE ${d.oee === null ? "\u0E22\u0E31\u0E07\u0E04\u0E33\u0E19\u0E27\u0E13\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49" : `${(d.oee * 100).toFixed(1)}%`}`, { size: 1350, color: "153C63", fill: "F8FAFC", line: "D7E4F1", radius: true });
+    const targetSummary = targetComplete
+      ? `เป้า ${fmt(d.targetTotal)} ชิ้น · ทำได้ ${targetPct.toFixed(1)}% · เกิน/ขาด ${fmt(d.output - d.targetTotal)} ชิ้น · ${overallStatus.text}`
+      : `ข้อมูลเป้าครบ ${fmt(d.targetMatched)}/${fmt(d.productionCount)} รายการ · ขาด ${fmt(missingTargets)} รายการ · ยังสรุป % ถึงเป้ารวมไม่ได้`;
+    const summaryLine = `ภาพรวม: ผลิต ${fmt(d.output)} ชิ้น (ดี ${fmt(d.good)} · เสีย ${fmt(d.ng)}) · เดินเครื่อง ${fmt(d.run)} นาที · หยุด ${fmt(d.downtime)} นาที · OEE ${d.oee === null ? "ยังคำนวณไม่ได้" : `${(d.oee * 100).toFixed(1)}%`}`;
+    c += S(0.68, 5.05, 11.9, 0.95, `${summaryLine}\n${targetSummary}`, { size: 1050, color: "153C63", fill: "F8FAFC", line: "D7E4F1", radius: true });
     c += footer(d.month, 1);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E41\u0E19\u0E27\u0E42\u0E19\u0E49\u0E21\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E25\u0E30 OEE / Production Trend", { size: 2250, bold: true, color: "123E68" });
