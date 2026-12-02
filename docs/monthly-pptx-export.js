@@ -833,6 +833,66 @@
     c += S(0.7, 6.45, 11.9, 0.4, `\u0E40\u0E14\u0E37\u0E2D\u0E19 ${d.month}: \u0E01\u0E33\u0E25\u0E31\u0E07\u0E1C\u0E25\u0E34\u0E15 100% ${focus?.capacity == null ? "\u2014" : fmt(focus.capacity)}  \xB7  \u0E40\u0E1B\u0E49\u0E32 85% ${focus?.target == null ? "\u2014" : fmt(focus.target)}  \xB7  Output ${fmt(focus?.total ?? d.output)}  \xB7  ${comparison}  \xB7  OEE ${d.oee === null ? "\u2014" : `${(d.oee * 100).toFixed(1)}%`}`, { size: 970, bold: true, color: "153C63" });
     c += footer(d.month, 2);
     slides.push(slideXml(c));
+    c = S(0.58, 0.32, 12.2, 0.48, "งานเสียแยกประเภทและสัดส่วนรายเดือน / Monthly NG Mix", { size: 2250, bold: true, color: "123E68" });
+    c += S(0.6, 0.84, 12, 0.28, "แยก Auto Part, Electronics, Box และ Unmatched · % คำนวณจาก NG หมวดนั้น ÷ (Good + NG) ของเดือน · ยอดรวมรายเดือนแสดงเหนือกราฟ", { size: 930, color: "60758B" });
+    c += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
+    const categoryMonths = (d.categoryTrend || []).filter((entry) => entry.month <= d.month && entry.total > 0).slice(-6);
+    const categoryKeys = d.categorySpecs || [
+      { key: "AUTO PART", label: "Auto Part", color: "2878D0" },
+      { key: "ELECTRONICS", label: "Electronics", color: "ED8B32" },
+      { key: "BOX", label: "Box", color: "20A36B" },
+      { key: "UNMATCHED", label: "Unmatched", color: "98A5B3" }
+    ];
+    categoryKeys.forEach((item, i) => {
+      const x = 0.85 + i * 2.65;
+      c += S(x, 1.32, 0.15, 0.15, "", { fill: item.color, radius: true });
+      c += S(x + 0.22, 1.26, 2.25, 0.25, item.label, { size: 950, color: "526B83" });
+    });
+    if (!d.categoryDataAvailable) {
+      c += S(0.85, 2.05, 11.7, 1.0, "ยังไม่มีข้อมูลจับคู่หมวดชิ้นงานครบ จึงยังแยก Auto Part / Electronics / Box ได้ · ตรวจสอบการโหลด Part List แล้วดาวน์โหลดรายงานใหม่", { size: 1450, bold: true, color: "9A6700", fill: "FFF5D6", line: "F2D28B", radius: true });
+    } else if (!categoryMonths.length) {
+      c += S(0.85, 2.05, 11.7, 1.0, "ไม่มีผลผลิตในช่วงเดือนที่เลือก", { size: 1450, color: "60758B", fill: "F4F8FC", line: "D7E4F1", radius: true });
+    } else {
+      const chartX = 0.92, chartY = 2.05, chartW = 11.55, chartH = 2.55;
+      const slot = chartW / categoryMonths.length;
+      const ngTotal = (entry) => categoryKeys.reduce((sum, spec) => sum + (entry.categories[spec.key] || 0), 0);
+      const maxNg = Math.max(1, ...categoryMonths.map(ngTotal));
+      [0, 0.5, 1].forEach((fraction) => {
+        const y = chartY + chartH * (1 - fraction);
+        c += line(id++, chartX, y, chartW, 0, "E3EBF3");
+        c += S(0.28, y - 0.1, 0.55, 0.2, fmt(maxNg * fraction), { size: 800, align: "r", color: "71849A" });
+      });
+      categoryMonths.forEach((entry, i) => {
+        const cx = chartX + slot * (i + 0.5), totalNg = ngTotal(entry);
+        c += S(cx - slot * 0.48, 1.62, slot * 0.96, 0.25, "ผลิต " + fmt(entry.total), { size: 900, bold: true, align: "ctr", color: "153C63" });
+        const barW = Math.min(0.62, slot * 0.42);
+        let yBottom = chartY + chartH;
+        for (const spec of categoryKeys) {
+          const value = entry.categories[spec.key] || 0;
+          if (!value) continue;
+          const height = Math.max(0.025, value / maxNg * chartH);
+          yBottom -= height;
+          c += S(cx - barW / 2, yBottom, barW, height, "", { fill: spec.color, line: "FFFFFF" });
+        }
+        c += S(cx - slot * 0.43, Math.max(chartY - 0.03, yBottom - 0.22), slot * 0.86, 0.18, "NG " + fmt(totalNg), { size: 780, bold: true, align: "ctr", color: "153C63" });
+        c += S(cx - slot * 0.45, 4.66, slot * 0.9, 0.24, entry.month.slice(5) + "/" + entry.month.slice(0, 4), { size: 850, align: "ctr", color: "526B83" });
+        categoryKeys.forEach((spec, j) => {
+          const value = entry.categories[spec.key] || 0;
+          const pct = entry.total > 0 ? value / entry.total * 100 : null;
+          const pctLabel = pct === null ? "—" : pct > 0 && pct < 0.01 ? "<0.01%" : pct.toFixed(2) + "%";
+          const y = 5.02 + j * 0.25;
+          c += S(cx - slot * 0.46, y + 0.045, 0.1, 0.1, "", { fill: spec.color, radius: true });
+          c += S(cx - slot * 0.46 + 0.14, y, slot * 0.82, 0.2, spec.label + ": " + pctLabel, { size: 820, color: "526B83" });
+        });
+      });
+      const selectedTotal = categoryMonths.reduce((sum, entry) => sum + entry.total, 0);
+      const selectedNg = categoryMonths.reduce((sum, entry) => sum + ngTotal(entry), 0);
+      const overallRate = selectedTotal ? (selectedNg / selectedTotal * 100).toFixed(2) + "%" : "—";
+      c += S(0.85, 6.18, 11.7, 0.55, "ยอดผลผลิตรวมในกราฟ " + fmt(selectedTotal) + " ชิ้น · งานเสีย " + fmt(selectedNg) + " ชิ้น · อัตรา NG รวม " + overallRate, { size: 1250, bold: true, color: "153C63", fill: "F1F7FC", line: "D1E3F2", radius: true });
+      c += S(0.85, 6.82, 11.7, 0.18, "สัดส่วนแต่ละสีเทียบกับผลผลิต (Good + NG) ของเดือนเดียวกัน · แท่งแสดงจำนวน NG ซ้อนตามหมวด · ไม่รวม Test", { size: 800, color: "71849A" });
+    }
+    c += footer(d.month, 3);
+    slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E04\u0E38\u0E13\u0E20\u0E32\u0E1E\u0E41\u0E25\u0E30\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22 / Quality & Defects", { size: 2250, bold: true, color: "123E68" });
     c += S(0.6, 0.84, 12, 0.28, `\u0E2A\u0E23\u0E38\u0E1B\u0E2D\u0E31\u0E15\u0E23\u0E32\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22\u0E23\u0E32\u0E22\u0E40\u0E14\u0E37\u0E2D\u0E19\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17 Part \xB7 \u0E40\u0E1B\u0E49\u0E32\u0E2B\u0E21\u0E32\u0E22\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22 ${d.defectTarget === null ? "\u0E44\u0E21\u0E48\u0E23\u0E30\u0E1A\u0E38" : `${d.defectTarget}%`}`, { size: 1050, color: "60758B" });
     c += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
@@ -849,7 +909,7 @@ ${fmt(d.ng)} \u0E0A\u0E34\u0E49\u0E19`, { size: 1800, bold: true, fill: "FFF5F4"
     c += S(6.55, 5.45, 5.5, 0.88, `\u0E2D\u0E31\u0E15\u0E23\u0E32\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22\u0E23\u0E27\u0E21
 ${d.good + d.ng ? `${(d.ng / (d.good + d.ng) * 100).toFixed(2)}%` : "\u2014"}`, { size: 1800, bold: true, fill: "F1F7FC", line: "D1E3F2", radius: true });
     c += S(0.8, 6.5, 11.5, 0.35, "\u0E2B\u0E21\u0E32\u0E22\u0E40\u0E2B\u0E15\u0E38: \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E08\u0E31\u0E1A\u0E04\u0E39\u0E48 Part No. \u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E23\u0E27\u0E21\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E19\u0E2B\u0E21\u0E27\u0E14 \u201C\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E1E\u0E1A\u0E2B\u0E21\u0E27\u0E14\u201D", { size: 950, color: "71849A" });
-    c += footer(d.month, 3);
+    c += footer(d.month, 4);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E40\u0E27\u0E25\u0E32\u0E2A\u0E39\u0E0D\u0E40\u0E2A\u0E35\u0E22\u0E41\u0E25\u0E30\u0E41\u0E1C\u0E19\u0E1B\u0E23\u0E31\u0E1A\u0E1B\u0E23\u0E38\u0E07 / Losses & Actions", { size: 2250, bold: true, color: "123E68" });
     c += S(0.6, 0.84, 12, 0.28, `\u0E2A\u0E32\u0E40\u0E2B\u0E15\u0E38\u0E40\u0E27\u0E25\u0E32\u0E2B\u0E22\u0E38\u0E14\u0E41\u0E25\u0E30\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E1B\u0E23\u0E31\u0E1A\u0E1B\u0E23\u0E38\u0E07\u0E17\u0E35\u0E48\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E43\u0E19\u0E40\u0E14\u0E37\u0E2D\u0E19 ${d.month} \xB7 ${machineLabel}`, { size: 1050, color: "60758B" });
@@ -873,7 +933,7 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
 \u0E1B\u0E31\u0E0D\u0E2B\u0E32: ${a2.problem || "\u2014"}  /  \u0E41\u0E01\u0E49\u0E44\u0E02: ${a2.correction || "\u2014"}`, { size: 950, fill: i % 2 ? "FFFFFF" : "F5F8FB", line: "D7E4F1", valign: "t" });
     });
     if (!acts.length) c += S(6.55, 1.95, 5.8, 0.65, "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E1B\u0E23\u0E31\u0E1A\u0E1B\u0E23\u0E38\u0E07\u0E17\u0E35\u0E48\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E43\u0E19\u0E40\u0E14\u0E37\u0E2D\u0E19\u0E19\u0E35\u0E49", { size: 1100, color: "526B83", fill: "F5F8FB", line: "D7E4F1" });
-    c += footer(d.month, 4);
+    c += footer(d.month, 5);
     slides.push(slideXml(c));
     const tableSlide = (title, subtitle, headers, rows, page) => {
       let body = S(0.58, 0.32, 12.2, 0.48, title, { size: 2250, bold: true, color: "123E68" });
@@ -1119,6 +1179,20 @@ function findProductionCapacity(report) {
         if (i > 0 && Number(head) >= 1 && Number(head) <= 12) monthlyTotals.set(`${defectYear}-${String(Number(head)).padStart(2, "0")}`, numeric(cells[i]?.textContent));
       });
     }
+    const categorySpecs = [
+      { key: "AUTO PART", label: "Auto Part", color: "2878D0" },
+      { key: "ELECTRONICS", label: "Electronics", color: "ED8B32" },
+      { key: "BOX", label: "Box", color: "20A36B" },
+      { key: "UNMATCHED", label: "Unmatched", color: "98A5B3" }
+    ];
+    const categoryRows = categorySpecs.map((spec) => dataRows.find((row) => (row.querySelector("th")?.textContent || "").toLocaleLowerCase().includes(spec.key.toLocaleLowerCase())) || null);
+    const categoryTrend = Array.from({ length: Number(month.slice(5)) || 0 }, (_, i) => {
+      const monthNumber = i + 1, key = `${month.slice(0, 4)}-${String(monthNumber).padStart(2, "0")}`;
+      const column = headerCells.findIndex((value, index) => index > 0 && Number(value) === monthNumber);
+      const categories = Object.fromEntries(categorySpecs.map((spec, j) => [spec.key, column < 0 ? 0 : numeric(categoryRows[j]?.querySelectorAll("th,td")[column]?.textContent)]));
+      return { month: key, total: monthlyTotals.get(key) ?? 0, categories };
+    });
+    const categoryDataAvailable = categoryRows.slice(0, 3).every(Boolean);
     const oeeTrend = /* @__PURE__ */ new Map();
     report.querySelectorAll(".mr-trend > div").forEach((el) => {
       const label = el.querySelector("span")?.textContent?.trim() || "";
@@ -1204,6 +1278,9 @@ function findProductionCapacity(report) {
       productionCount: productionLogs.length,
       defectTarget,
       defectCategories,
+      categoryTrend,
+      categorySpecs,
+      categoryDataAvailable,
       actions,
       machineBreakdown: Array.from(machineMap.values()).sort((a, b) => b.output - a.output),
       partBreakdown: Array.from(partMap.values()).sort((a, b) => a.machine.localeCompare(b.machine, "th") || b.output - a.output)
