@@ -2082,6 +2082,8 @@ function App() {
   const [reportDataError, setReportDataError] = useState("");
   const [reportDataLoading, setReportDataLoading] = useState(false);
   const [reportRefresh, setReportRefresh] = useState(0);
+  const reportRemoteFetchedAtRef = useRef(0);
+  const reportRefreshHandledRef = useRef(0);
   const [status, setStatus] = useState(remoteEnabled ? "พร้อมเชื่อมต่อ Google Sheet" : "โหมดทดลองในเครื่อง");
   const [remoteLoaded, setRemoteLoaded] = useState(!remoteEnabled);
   const [saving, setSaving] = useState(false);
@@ -2743,14 +2745,25 @@ function App() {
   const dashboardLogs = useMemo(() => filterLogsByFilters(allLogs, dashboardFilters), [allLogs, dashboardFilters]);
   useEffect(() => {
     if ((tab !== "reports" && tab !== "productionSearch" && tab !== "defects") || !remoteEnabled) return;
+    const manualRefresh = reportRefresh > reportRefreshHandledRef.current;
+    const cacheIsFresh = Date.now() - reportRemoteFetchedAtRef.current < 60000;
+    if (reportRemoteLogs !== null && !manualRefresh && cacheIsFresh) return;
+    if (manualRefresh) reportRefreshHandledRef.current = reportRefresh;
     let cancelled = false;
-    setReportDataLoading(true); setReportDataError("");
+    setReportDataLoading(reportRemoteLogs === null); setReportDataError("");
     fetchRemoteLogs(100000).then(logs => {
-      if (!cancelled) {setReportRemoteLogs(logs.filter(isVisibleLog)); if (logs.length >= 100000) setReportDataError("รายการถึงขีดจำกัด 100,000 รายการ ประวัติเก่าอาจไม่ครบ");}
-    }).catch(error => {if (!cancelled) setReportDataError(`โหลดประวัติเต็มไม่สำเร็จ แสดงเฉพาะข้อมูลที่มี: ${error instanceof Error ? error.message : String(error)}`);})
-      .finally(() => {if (!cancelled) setReportDataLoading(false);});
-    return () => {cancelled=true;};
-  }, [tab, reportRefresh]);
+      if (!cancelled) {
+        reportRemoteFetchedAtRef.current = Date.now();
+        setReportRemoteLogs(logs.filter(isVisibleLog));
+        if (logs.length >= 100000) setReportDataError("รายการถึงขีดจำกัด 100,000 รายการ ประวัติเก่าอาจไม่ครบ");
+      }
+    }).catch(error => {
+      if (!cancelled) setReportDataError(`โหลดประวัติเต็มไม่สำเร็จ แสดงเฉพาะข้อมูลที่มี: ${error instanceof Error ? error.message : String(error)}`);
+    }).finally(() => {
+      if (!cancelled) setReportDataLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [tab, reportRefresh, reportRemoteLogs]);
   // The full remote response already includes legacy workbook history. Do not
   // append the bundled seed snapshot again: its older IDs can count the same work twice.
   const reportAllLogs = useMemo(() => reportRemoteLogs === null ? allLogs : uniqueLogs([...localLogs, ...reportRemoteLogs].map(log => withCanonicalMachineName(log, machineNameById))), [allLogs,localLogs,reportRemoteLogs,machineNameById]);
