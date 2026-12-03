@@ -163,6 +163,21 @@
       item.append(label, track, value, timeSection, status, tooltip); bars.append(item);
     }
     section.replaceChildren(heading, bars);
+    const registryNames = [
+      ...[...document.querySelectorAll('[data-machine-report-select] option')].slice(1).map(option => text(option)),
+      ...[...document.querySelectorAll('.machine-card-name')].map(text),
+      ...machineOrder,
+    ].filter(Boolean);
+    const seenMachines = new Set(rows.map(row => row.machine.trim().toLocaleLowerCase('en')));
+    const absentMachines = [...new Set(registryNames)].filter(name => !seenMachines.has(name.trim().toLocaleLowerCase('en'))).sort(compareMachineOrder);
+    if (absentMachines.length) {
+      const notice = document.createElement('p');
+      notice.className = 'daily-machine-no-records';
+      notice.setAttribute('role', 'status');
+      const preview = absentMachines.slice(0, 12).join(', ');
+      notice.textContent = `เครื่องที่ไม่มีรายการผลิตตามตัวกรองวันนี้ (${absentMachines.length}): ${preview}${absentMachines.length > 12 ? ' …' : ''}`;
+      section.append(notice);
+    }
     const kpis = root.querySelector('.pr-kpis');
     if (kpis) kpis.after(section);
   };
