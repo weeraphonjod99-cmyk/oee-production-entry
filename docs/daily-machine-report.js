@@ -174,8 +174,11 @@
       const notice = document.createElement('p');
       notice.className = 'daily-machine-no-records';
       notice.setAttribute('role', 'status');
-      const preview = absentMachines.slice(0, 12).join(', ');
-      notice.textContent = `เครื่องที่ไม่มีรายการผลิตตามตัวกรองวันนี้ (${absentMachines.length}): ${preview}${absentMachines.length > 12 ? ' …' : ''}`;
+      const swMachines = absentMachines.filter(name => /^SW(?:\\d|\\s|#)/i.test(name));
+      const otherMachines = absentMachines.filter(name => !swMachines.includes(name));
+      const previewNames = [...swMachines, ...otherMachines].slice(0, 12);
+      const preview = previewNames.join(', ');
+      notice.textContent = `เครื่องที่ไม่มีรายการผลิตช่วงวันที่เลือก ${productionDate} (${absentMachines.length}): ${preview}${absentMachines.length > previewNames.length ? ' …' : ''}`;
       section.append(notice);
     }
     const kpis = root.querySelector('.pr-kpis');
