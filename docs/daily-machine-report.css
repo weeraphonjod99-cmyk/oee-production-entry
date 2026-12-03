@@ -35,3 +35,5 @@
 .daily-machine-status.below{color:#bf2935}
 .daily-machine-status.unknown{color:#8a6200}
 @media(max-width:600px){.daily-machine-summary{padding:12px}.daily-machine-bars{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.daily-machine-row{padding:8px 6px;grid-template-rows:minmax(62px,auto) 120px auto auto auto}.daily-machine-track{height:120px;padding-right:10px}.daily-machine-fill{width:34px}.daily-machine-value{font-size:11px}.daily-machine-status{font-size:10px}.daily-machine-heading h3{font-size:14px}}
+
+.daily-machine-no-records{margin:10px 0 0;padding:9px 12px;border:1px solid #d6e2ec;border-radius:7px;background:#f4f7fa;color:#526679;font-size:11px;line-height:1.6}.daily-machine-no-records::before{content:'ไม่มีรายการ';display:inline-block;margin-right:7px;padding:2px 6px;border-radius:10px;background:#e7edf3;color:#506477;font-size:10px;font-weight:700}@media print{.daily-machine-no-records{break-inside:avoid}}
