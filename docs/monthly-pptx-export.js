@@ -828,14 +828,15 @@
     c += S(0.6, 0.84, 12, 0.28, `\u0E22\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E31\u0E07 12 \u0E40\u0E14\u0E37\u0E2D\u0E19 \xB7 ${machineLabel} \xB7 \u0E41\u0E17\u0E48\u0E07\u0E41\u0E2A\u0E14\u0E07\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E08\u0E23\u0E34\u0E07\u0E23\u0E32\u0E22\u0E40\u0E14\u0E37\u0E2D\u0E19 \xB7 \u0E40\u0E2A\u0E49\u0E19\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E07=\u0E40\u0E1B\u0E49\u0E32 85% \xB7 \u0E40\u0E2A\u0E49\u0E19\u0E2A\u0E49\u0E21=OEE (\u0E41\u0E01\u0E19\u0E02\u0E27\u0E32)`, { size: 1050, color: "60758B" });
     c += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
     const legend = [
-      { x: 1.05, color: "28A36A", label: "Output ถึงเป้า" },
-      { x: 3.05, color: "D94A4A", label: "Output ต่ำกว่าเป้า" },
-      { x: 5.55, color: "F2A900", label: "เป้าหมาย 85%" },
-      { x: 7.55, color: "F28C28", label: "OEE (%) · แกนขวา" }
+      { x: 0.95, color: "28A36A", label: "ถึงเป้า" },
+      { x: 3.25, color: "D94A4A", label: "ต่ำกว่าเป้า" },
+      { x: 5.55, color: "3988D5", label: "เป้าไม่ครบ" },
+      { x: 7.85, color: "F2A900", label: "เป้าหมาย 85%" },
+      { x: 10.15, color: "F28C28", label: "OEE · แกนขวา" }
     ];
     legend.forEach((item) => {
       c += S(item.x, 1.28, 0.16, 0.16, "", { fill: item.color, radius: true });
-      c += S(item.x + 0.22, 1.22, 2.2, 0.26, item.label, { size: 820, color: "526B83" });
+      c += S(item.x + 0.22, 1.22, 1.95, 0.26, item.label, { size: 800, color: "526B83" });
     });
     const chartX = 1.18, chartY = 1.75, chartW = 10.7, chartH = 4.25;
     const maxOut = Math.max(1, ...d.trend.flatMap((t) => [t.total || 0, t.target || 0]));
@@ -861,18 +862,18 @@
       const barColor = t.targetComplete ? (t.total >= t.target ? "28A36A" : "D94A4A") : "3988D5";
       c += S(x, y, barW, height, "", { fill: barColor, radius: true });
       if (t.total > 0) c += S(cx - 0.36, y - 0.21, 0.72, 0.17, compact(t.total), { size: 700, bold: true, align: "ctr", color: "38536D" });
-      if (t.targetComplete && t.target !== null) targetPoints.push({ x: cx, y: chartY + chartH * (1 - t.target / maxOut) });
-      if (t.oee !== null) oeePoints.push({ x: cx, y: chartY + chartH * (1 - Math.min(1, Math.max(0, t.oee))), value: t.oee });
+      if (t.targetComplete && t.target !== null) targetPoints.push({ x: cx, y: chartY + chartH * (1 - t.target / maxOut), index: i });
+      if (t.oee !== null) oeePoints.push({ x: cx, y: chartY + chartH * (1 - Math.min(1, Math.max(0, t.oee))), value: t.oee, index: i });
       c += S(cx - 0.35, chartY + chartH + 0.08, 0.7, 0.28, t.month.slice(5) + "/" + t.month.slice(2, 4), { size: 780, align: "ctr", color: "526B83" });
     });
     for (let i = 0; i < targetPoints.length; i++) {
       const point = targetPoints[i];
       c += S(point.x - 0.055, point.y - 0.055, 0.11, 0.11, "", { fill: "F2A900", radius: true });
-      if (i) c += line(id++, targetPoints[i - 1].x, targetPoints[i - 1].y, point.x - targetPoints[i - 1].x, point.y - targetPoints[i - 1].y, "F2A900");
+      if (i && point.index === targetPoints[i - 1].index + 1) c += line(id++, targetPoints[i - 1].x, targetPoints[i - 1].y, point.x - targetPoints[i - 1].x, point.y - targetPoints[i - 1].y, "F2A900");
     }
     for (let i = 0; i < oeePoints.length; i++) {
       const point = oeePoints[i];
-      if (i) c += line(id++, oeePoints[i - 1].x, oeePoints[i - 1].y, point.x - oeePoints[i - 1].x, point.y - oeePoints[i - 1].y, "F28C28");
+      if (i && point.index === oeePoints[i - 1].index + 1) c += line(id++, oeePoints[i - 1].x, oeePoints[i - 1].y, point.x - oeePoints[i - 1].x, point.y - oeePoints[i - 1].y, "F28C28");
       c += S(point.x - 0.065, point.y - 0.065, 0.13, 0.13, "", { fill: "F28C28", radius: true });
       c += S(point.x - 0.3, point.y - 0.27, 0.6, 0.17, Math.round(point.value * 100) + "%", { size: 760, bold: true, align: "ctr", color: "B86612" });
     }
