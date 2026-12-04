@@ -66,17 +66,29 @@
     let start = root[key]; while (start?.return) start = start.return;
     const queue = [start], seen = new Set(); let capacity = null, logs = [];
     const isCapacity = value => value && Array.isArray(value.machines) && value.machines.some(machine =>
-      Array.isArray(machine?.records) && machine.records.some(row => row && typeof row.partNo === "string" && ("kpi85PerMinute" in row || "target8h" in row)));
+      Array.isArray(machine?.records) && machine.records.some(row => row && (typeof row.partNo === "string" || typeof row.partNumber === "string") && ("kpi85PerMinute" in row || "target8h" in row || "target8h100" in row)));
+    const findCapacity = (value, depth = 0, seen = new Set()) => {
+      if (!value || typeof value !== "object" || seen.has(value)) return null;
+      if (isCapacity(value)) return value;
+      if (depth >= 4) return null;
+      seen.add(value);
+      const entries = Object.entries(value);
+      entries.sort(([a], [b]) => Number(/capacity|target|production|machine/i.test(b)) - Number(/capacity|target|production|machine/i.test(a)));
+      for (const [, child] of entries) {
+        const found = findCapacity(child, depth + 1, seen);
+        if (found) return found;
+      }
+      return null;
+    };
     while (queue.length) {
       const fiber = queue.pop(); if (!fiber || seen.has(fiber)) continue; seen.add(fiber);
       for (const props of [fiber.memoizedProps, fiber.pendingProps]) {
-        if (isCapacity(props?.data)) capacity ||= props.data;
-        if (isCapacity(props)) capacity ||= props;
+        capacity ||= findCapacity(props);
         const rows = props?.logs;
         if (Array.isArray(rows) && rows.length > logs.length && rows.some(row => row && typeof row.date === "string" && typeof row.machineName === "string" && "goodQty" in row)) logs = rows;
       }
       let hook = fiber.memoizedState;
-      while (hook) { if (isCapacity(hook.memoizedState)) capacity ||= hook.memoizedState; hook = hook.next; }
+      while (hook) { capacity ||= findCapacity(hook.memoizedState); hook = hook.next; }
       if (fiber.sibling) queue.push(fiber.sibling); if (fiber.child) queue.push(fiber.child);
     }
     return { capacity, logs };
