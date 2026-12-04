@@ -80,13 +80,13 @@
   };
   const targetFor = (log, data) => {
     if (!data?.machines?.length || !log) return null;
-    const machine = machineKey(log.machineName || log.machineId || log.machine), partValues = [log.partNo, log.partNumber, log.part, log.productNo, log.productCode].filter(Boolean);
+    const machine = machineKey(log.machineName || log.machineId || log.machine), partValues = [log.partNo, log.partNumber, log.part, log.productNo, log.productCode, log.productName, log.partName, log.itemName].filter(Boolean);
     const parts = new Set(partValues.map(partKey).filter(Boolean)), step = stepKey(log.step);
     if (!parts.size) return null;
     let candidates = [];
     for (const machineData of data.machines) for (const row of machineData.records || []) {
       const names = [row.machineName, machineData.machineName, row.sheetName, machineData.sheetName, machineData.name].filter(Boolean);
-      const rowParts = [row.partNo, row.partNumber, row.part, row.productNo, row.productCode].filter(Boolean).map(partKey);
+      const rowParts = [row.partNo, row.partNumber, row.part, row.productNo, row.productCode, row.productName, row.partName, row.itemName].filter(Boolean).map(partKey);
       if (names.some(name => machineKey(name) === machine) && rowParts.some(key => parts.has(key))) candidates.push(row);
     }
     if (!candidates.length) {
