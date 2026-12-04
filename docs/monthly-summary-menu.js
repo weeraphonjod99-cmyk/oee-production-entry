@@ -196,7 +196,7 @@
     report.querySelectorAll(".mr-trend > div").forEach(el=>{
       const key=el.querySelector("span")?.textContent?.trim()||"",raw=el.querySelector("strong")?.textContent?.trim()||"";
       const value=Number(raw.replace("%",""));
-      if(/^\\d{4}-\\d{2}$/.test(key)&&Number.isFinite(value))oeeByMonth.set(key,value);
+      if(/^\d{4}-\d{2}$/.test(key)&&Number.isFinite(value))oeeByMonth.set(key,value);
     });
     const oldOee=report.querySelector(".mr-trend");
     if(oldOee){
