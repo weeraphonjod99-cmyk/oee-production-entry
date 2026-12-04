@@ -38,3 +38,143 @@
   observer.observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener('pageshow', installMonthlySummaryMenu);
 })();
+
+
+(() => {
+  const clean = value => String(value ?? "").trim().replace(/[‐‑‒–—]/g, "-").replace(/\s+/g, " ").toLowerCase();
+  const partKey = value => clean(value).replace(/^nms\s*\/\s*(?=bru\d)/, "").replace(/[^a-z0-9]/g, "");
+  const stepKey = value => ["-", "—", ""].includes(clean(value)) ? "" : clean(value).replace(/\s+/g, "");
+  const aliases = {
+    "sw#1 spot": "sw1# spot", "sw4 nms/cu box": "sw4 nms", "sw4 nmscu box": "sw4 nms",
+    "sw5 cu cover": "sw5 cu", "sw6 nlc door": "sw6 nlc", "sw7 lc /nlc box": "sw7 lc 600",
+    "sw7 lc/nlc box": "sw7 lc 600", "sw7 lc nlc box": "sw7 lc 600",
+    "sw8 lc door": "sw8 door lc", "tapping lc/nlc box": "tapping",
+    "tapping lcnlc box": "tapping", "13#-110t": "13# 110t", "riveting pdb": "riveting"
+  };
+  const machineKey = value => aliases[clean(value)] || clean(value);
+  const reactFiber = node => node && Object.keys(node).find(key => key.startsWith("__reactFiber$"));
+  const findSources = root => {
+    const key = reactFiber(root) || [...root.querySelectorAll("*")].map(reactFiber).find(Boolean);
+    if (!key) return { capacity: null, logs: [] };
+    let start = root[key]; while (start?.return) start = start.return;
+    const queue = [start], seen = new Set(); let capacity = null, logs = [];
+    const isCapacity = value => value && Array.isArray(value.machines) && value.machines.some(machine =>
+      Array.isArray(machine?.records) && machine.records.some(row => row && typeof row.partNo === "string" && ("kpi85PerMinute" in row || "target8h" in row)));
+    while (queue.length) {
+      const fiber = queue.pop(); if (!fiber || seen.has(fiber)) continue; seen.add(fiber);
+      for (const props of [fiber.memoizedProps, fiber.pendingProps]) {
+        if (isCapacity(props?.data)) capacity ||= props.data;
+        if (isCapacity(props)) capacity ||= props;
+        const rows = props?.logs;
+        if (Array.isArray(rows) && rows.length > logs.length && rows.some(row => row && typeof row.date === "string" && typeof row.machineName === "string" && "goodQty" in row)) logs = rows;
+      }
+      let hook = fiber.memoizedState;
+      while (hook) { if (isCapacity(hook.memoizedState)) capacity ||= hook.memoizedState; hook = hook.next; }
+      if (fiber.sibling) queue.push(fiber.sibling); if (fiber.child) queue.push(fiber.child);
+    }
+    return { capacity, logs };
+  };
+  const targetFor = (log, data) => {
+    if (!data?.machines?.length || !log?.partNo) return null;
+    const machine = machineKey(log.machineName || log.machineId), part = partKey(log.partNo), step = stepKey(log.step);
+    let candidates = [];
+    for (const machineData of data.machines) for (const row of machineData.records || []) {
+      const names = [row.machineName, machineData.machineName, row.sheetName, machineData.sheetName].filter(Boolean);
+      if (names.some(name => machineKey(name) === machine) && partKey(row.partNo) === part) candidates.push(row);
+    }
+    if (!candidates.length) return null;
+    if (step) {
+      const exact = candidates.filter(row => stepKey(row.step) === step);
+      if (exact.length) candidates = exact;
+      else if (!candidates.every(row => !stepKey(row.step))) {
+        const ordinal = step.match(/^(\d+)(?:\/\d+)?$/)?.[1];
+        const compatible = ordinal ? candidates.filter(row => {
+          const value = stepKey(row.step), match = value.match(/^(\d+)(?:\/\d+)?$/);
+          return match && match[1] === ordinal && (!step.includes("/") || !value.includes("/"));
+        }) : [];
+        if (new Set(compatible.map(row => stepKey(row.step))).size !== 1) return null;
+        candidates = compatible;
+      }
+    } else if (new Set(candidates.map(row => stepKey(row.step))).size > 1) return null;
+    if (!candidates.length) return null;
+    const rates = candidates.map(row => {
+      const positive = value => Number.isFinite(Number(value)) && Number(value) > 0;
+      if (positive(row.kpi85PerMinute)) return Number(row.kpi85PerMinute);
+      if (positive(row.target8h)) return Number(row.target8h) / 480 * .85;
+      if (positive(row.kpi100PerMinute)) return Number(row.kpi100PerMinute) * .85;
+      if (positive(row.target8h100)) return Number(row.target8h100) / 480 * .85;
+      return null;
+    });
+    if (rates.some(rate => rate === null) || rates.some(rate => Math.abs(rate - rates[0]) > 1e-8)) return null;
+    const downtimeKeys = ["changeoverMinutes", "inspectionMinutes", "equipmentRepairMinutes", "moldRepairMinutes", "materialChangeMinutes", "emergencyStopMinutes", "meetingMinutes", "plannedStopMinutes", "newModelMinutes"];
+    const manualMeeting = String(log.buttonDetails || "").includes(" H ") || String(log.buttonDetails || "").includes("ประชุม/5S") || String(log.buttonDetails || "").includes("Meeting");
+    const downtime = downtimeKeys.reduce((sum, key) => {
+      let value = Number(log[key] || 0);
+      if (key === "meetingMinutes" && !manualMeeting) value = Math.max(value - 130, 0);
+      return sum + value;
+    }, 0);
+    const minutes = Number(log.workMinutes || 0) || Number(log.normalMinutes || 0) + downtime;
+    return minutes > 0 ? rates[0] * minutes : null;
+  };
+  const format = value => Math.round(value).toLocaleString("en-US");
+  const short = value => value >= 1e6 ? (value / 1e6).toFixed(1) + "M" : value >= 1e3 ? (value / 1e3).toFixed(0) + "K" : format(value);
+  const monthRange = end => Array.from({ length: 12 }, (_, index) => {
+    const date = new Date(Date.UTC(Number(end.slice(0,4)), Number(end.slice(5,7)) - 1 - (11 - index), 1));
+    return date.toISOString().slice(0,7);
+  });
+  const svgFor = entries => {
+    const W=1120,H=360,L=76,R=24,T=30,B=62,PH=H-T-B,PW=W-L-R;
+    const max=Math.max(1,...entries.flatMap(e=>[e.output,e.targetComplete?e.target:0]));
+    const ceiling=Math.ceil(max/4/1000)*1000 || 1, scale=ceiling/max;
+    const y=v=>T+PH-(v/max)*PH, group=PW/entries.length, bw=Math.min(24,group*.28);
+    let out='<svg class="moc-svg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="กราฟผลผลิตจริงเทียบเป้าหมายรายเดือน">';
+    for(let n=0;n<=4;n++){const val=max*n/4, yy=y(val);out+='<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" class="moc-grid"/><text x="'+(L-12)+'" y="'+(yy+4)+'" text-anchor="end" class="moc-axis">'+short(val)+'</text>';}
+    let path="",active=false;
+    entries.forEach((e,i)=>{if(e.targetComplete){const x=L+group*i+group/2;path+=(active?" L ":"M ")+x+" "+y(e.target);active=true;}else active=false;});
+    if(path) out+='<path d="'+path+'" class="moc-target-line"/>';
+    entries.forEach((e,i)=>{
+      const center=L+group*i+group/2, actualX=center-bw/2, barY=y(e.output), barH=Math.max(0,T+PH-barY);
+      const color=e.targetComplete?(e.output>=e.target?"#18a66a":"#e23d45"):"#3988d5";
+      const detail=e.month+" · ผลผลิต "+format(e.output)+" · "+(e.targetComplete?"เป้าหมาย "+format(e.target)+" · ส่วนต่าง "+(e.output-e.target>=0?"+":"")+format(e.output-e.target):"เป้าหมายไม่ครบ ("+e.matched+"/"+e.count+" รายการจับคู่)");
+      out+='<g><title>'+detail+'</title><rect x="'+actualX+'" y="'+barY+'" width="'+bw+'" height="'+barH+'" rx="5" fill="'+color+'"/>';
+      if(e.targetComplete) out+='<circle cx="'+center+'" cy="'+y(e.target)+'" r="4.5" class="moc-target-point"/>';
+      out+='<text x="'+center+'" y="'+(H-B+22)+'" text-anchor="middle" class="moc-month">'+e.month.slice(5)+'/'+e.month.slice(2,4)+'</text></g>';
+    });
+    out+='</svg>'; return out;
+  };
+  const render = report => {
+    const controls=report.querySelector(".mr-controls");
+    const month=controls?.querySelector('input[type="month"]')?.value || new Date().toISOString().slice(0,7);
+    const machine=controls?.querySelector("select")?.value || "";
+    const scope=report.querySelector(".mr-scope")?.textContent || "";
+    const cutoff=scope.match(/(?:ถึง|through)\s*(\d{4}-\d{2}-\d{2})/)?.[1] || "9999-12-31";
+    const {capacity,logs}=findSources(report);
+    const months=monthRange(month), buckets=new Map(months.map(key=>[key,{month:key,output:0,target:0,count:0,matched:0}]));
+    for(const row of logs){
+      if(!row?.date || row.date>cutoff || (machine && row.machineName!==machine)) continue;
+      const bucket=buckets.get(row.date.slice(0,7)); if(!bucket) continue;
+      bucket.output+=(Number(row.goodQty)||0)+(Number(row.ngQty)||0)+(Number(row.testQty)||0); bucket.count++;
+      const target=targetFor(row,capacity); if(target!==null){bucket.target+=target;bucket.matched++;}
+    }
+    const entries=[...buckets.values()].map(row=>({...row,targetComplete:row.count>0&&row.matched===row.count}));
+    const total=entries.reduce((sum,row)=>sum+row.output,0), active=entries.filter(row=>row.count>0);
+    const complete=active.filter(row=>row.targetComplete).length, focus=entries[entries.length-1], previous=entries[entries.length-2];
+    const delta=previous.output?((focus.output-previous.output)/previous.output*100):null;
+    const label=machine || "ทุกเครื่อง";
+    const signature=[month,machine,cutoff,logs.length,capacity?.machines?.length,total,complete].join("|");
+    const container=report.querySelector("#monthly-output-comparison");
+    if(container?.dataset.signature===signature) return;
+    const outputText=short(total), status=active.length?complete+"/"+active.length+" เดือนเป้าหมายครบ":"ยังไม่มีข้อมูลผลผลิตในช่วงนี้";
+    const note=complete<active.length?"บางเดือนขาดเป้าหมายจากข้อมูลกำลังผลิต ระบบจึงไม่แสดงเส้นเป้าหมายเดือนนั้น":"เส้นเป้าหมายคำนวณจากอัตรา 85% × เวลาทำงานที่บันทึก";
+    const rows=entries.map(e=>'<tr><th>'+e.month+'</th><td>'+format(e.output)+'</td><td>'+(e.targetComplete?format(e.target):"—")+'</td><td>'+(e.targetComplete?((e.output-e.target>=0?"+":"")+format(e.output-e.target)):"—")+'</td><td>'+(e.count?(e.matched+"/"+e.count):"—")+'</td></tr>').join("");
+    const html='<header class="moc-head"><div><h3>กราฟเปรียบเทียบผลผลิตรายเดือน / Monthly Output Comparison</h3><p>ย้อนหลัง 12 เดือนสิ้นสุด '+month+' · '+label+' · ผลผลิตรวม = งานดี + งานเสีย + งานทดลอง</p></div><span class="moc-period">'+status+'</span></header><div class="moc-kpis"><div><small>ผลผลิตรวม 12 เดือน</small><strong>'+outputText+'</strong></div><div><small>เป้าหมายรายเดือน</small><strong>'+status+'</strong></div><div><small>เทียบเดือนก่อน</small><strong>'+(delta===null?"—":(delta>=0?"+":"")+delta.toFixed(1)+"%")+'</strong></div></div><div class="moc-legend"><span><i class="moc-dot actual"></i> ผลผลิตจริง</span><span><i class="moc-dot target"></i> เป้าหมาย 85% (แสดงเมื่อข้อมูลครบ)</span><span><i class="moc-dot met"></i> ถึงเป้า</span><span><i class="moc-dot low"></i> ต่ำกว่าเป้า</span></div><div class="moc-chart">'+svgFor(entries)+'</div><p class="moc-note">'+note+'</p><details class="moc-details"><summary>ดูตัวเลขรายเดือนและจำนวนรายการที่จับคู่เป้าหมาย</summary><div class="moc-table-wrap"><table><thead><tr><th>เดือน</th><th>ผลผลิตจริง</th><th>เป้าหมาย 85%</th><th>ส่วนต่าง</th><th>จับคู่เป้าหมาย / รายการ</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
+    let host=container;
+    if(!host){host=document.createElement("section");host.id="monthly-output-comparison";host.className="monthly-output-comparison";const anchor=report.querySelector(".mr-kpis")||report.querySelector(".mr-scope")||report.firstElementChild;anchor?.insertAdjacentElement("afterend",host);}
+    if(!host)return; host.dataset.signature=signature; host.innerHTML=html;
+  };
+  const addStyle=()=>{if(document.querySelector("#monthly-output-comparison-style"))return;const style=document.createElement("style");style.id="monthly-output-comparison-style";style.textContent='.monthly-output-comparison{margin:14px 0 20px;padding:20px 22px;border:1px solid #cfe1f4;border-radius:16px;background:linear-gradient(140deg,#fff 0%,#f6faff 100%);box-shadow:0 8px 24px rgba(37,88,136,.08);color:#173b60}.moc-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.moc-head h3{margin:0;font-size:20px;color:#164879}.moc-head p{margin:5px 0 0;color:#60758b;font-size:13px}.moc-period{padding:7px 11px;border-radius:999px;background:#eaf4ff;color:#205b90;font-weight:700;font-size:12px;white-space:nowrap}.moc-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.moc-kpis>div{padding:12px 14px;border:1px solid #d8e7f5;border-radius:11px;background:#fff}.moc-kpis small{display:block;color:#637990;font-size:12px}.moc-kpis strong{display:block;margin-top:4px;color:#123e68;font-size:20px}.moc-legend{display:flex;flex-wrap:wrap;gap:18px;margin:8px 0;color:#526a82;font-size:12px}.moc-legend span{display:flex;align-items:center;gap:6px}.moc-dot{width:11px;height:11px;border-radius:3px;background:#3988d5}.moc-dot.target{background:#f3a800;border-radius:50%}.moc-dot.met{background:#18a66a}.moc-dot.low{background:#e23d45}.moc-chart{width:100%;overflow-x:auto}.moc-svg{display:block;width:100%;min-width:680px;height:auto}.moc-grid{stroke:#dce8f3;stroke-width:1}.moc-axis,.moc-month{fill:#526b84;font:12px system-ui,sans-serif}.moc-target-line{fill:none;stroke:#f3a800;stroke-width:3;stroke-dasharray:8 5}.moc-target-point{fill:#fff;stroke:#e99a00;stroke-width:3}.moc-note{margin:8px 0;color:#6b7e91;font-size:12px}.moc-details summary{cursor:pointer;color:#205b90;font-weight:650}.moc-table-wrap{overflow:auto;margin-top:10px}.moc-table-wrap table{width:100%;border-collapse:collapse;font-size:12px}.moc-table-wrap th,.moc-table-wrap td{padding:8px 10px;border:1px solid #dce7f1;text-align:right;white-space:nowrap}.moc-table-wrap th:first-child,.moc-table-wrap td:first-child{text-align:left}.moc-table-wrap thead{background:#eaf3fb}@media(max-width:700px){.monthly-output-comparison{padding:15px}.moc-head{display:block}.moc-period{display:inline-block;margin-top:8px}.moc-kpis{grid-template-columns:1fr}.moc-kpis strong{font-size:18px}}@media print{.monthly-output-comparison{break-inside:avoid;box-shadow:none}.moc-svg{min-width:0}}';document.head.appendChild(style);};
+  let queued=false;
+  const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;addStyle();document.querySelectorAll(".monthly-report").forEach(render);});};
+  const observer=new MutationObserver(schedule); observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+  schedule(); window.addEventListener("pageshow",schedule);
+})();
