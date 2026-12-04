@@ -1004,9 +1004,12 @@ ${d.good + d.ng ? `${(d.ng / (d.good + d.ng) * 100).toFixed(2)}%` : "\u2014"}`, 
     c += S(0.6, 0.84, 12, 0.28, `\u0E2A\u0E32\u0E40\u0E2B\u0E15\u0E38\u0E40\u0E27\u0E25\u0E32\u0E2B\u0E22\u0E38\u0E14\u0E41\u0E25\u0E30\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E1B\u0E23\u0E31\u0E1A\u0E1B\u0E23\u0E38\u0E07\u0E17\u0E35\u0E48\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E43\u0E19\u0E40\u0E14\u0E37\u0E2D\u0E19 ${d.month} \xB7 ${machineLabel}`, { size: 1050, color: "60758B" });
     c += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
     c += S(0.75, 1.45, 5.4, 0.35, "\u0E40\u0E27\u0E25\u0E32\u0E2B\u0E22\u0E38\u0E14\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21\u0E2A\u0E32\u0E40\u0E2B\u0E15\u0E38 (\u0E19\u0E32\u0E17\u0E35)", { size: 1450, bold: true, color: "153C63" });
+    const leadingLoss = d.losses[0];
+    const leadingShare = leadingLoss && d.downtime > 0 ? (leadingLoss.minutes / d.downtime * 100).toFixed(1) + "%" : "—";
+    c += S(0.8, 1.78, 5.3, 0.26, `หยุดรวม ${fmt(d.downtime)} นาที · ปัญหาหลัก: ${leadingLoss?.label || "ยังไม่มีการบันทึก"} · ${leadingShare} ของ Downtime`, { size: 850, bold: true, color: "A44512", fill: "FFF7E8", line: "F3DFB4", radius: true });
     const lossMax = Math.max(1, ...d.losses.map((v) => v.minutes));
     d.losses.slice(0, 6).forEach((loss, i) => {
-      const y = 1.95 + i * 0.54;
+      const y = 2.18 + i * 0.47;
       c += S(0.8, y, 1.7, 0.28, loss.label, { size: 1e3, color: "526B83" });
       c += S(2.55, y, 2.65, 0.24, "", { fill: "EDF2F7", radius: true });
       c += S(2.55, y, 2.65 * loss.minutes / lossMax, 0.24, "", { fill: "2878D0", radius: true });
@@ -1028,7 +1031,7 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       let body = S(0.58, 0.32, 12.2, 0.48, title, { size: 2250, bold: true, color: "123E68" });
       body += S(0.6, 0.84, 12, 0.28, subtitle, { size: 1050, color: "60758B" });
       body += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
-      const x = 0.68, y = 1.52, widths = headers.length === 5 ? [4.4, 1.8, 1.8, 1.8, 1.8] : headers.length === 9 ? [1.4, 2.75, 1.1, 0.95, 0.75, 0.8, 1.1, 1.2, 2.05] : headers.length === 8 ? [2.6, 1.5, 1.2, 1, 0.95, 1.35, 1.3, 2.2] : [2.2, 4.8, 1.1, 1.1, 1.1, 1.1, 1.1];
+      const x = 0.68, y = 1.52, widths = headers.length === 5 ? [2.65, 1.35, 1.25, 2.3, 3.8] : headers.length === 9 ? [1.4, 2.75, 1.1, 0.95, 0.75, 0.8, 1.1, 1.2, 2.05] : headers.length === 8 ? [2.6, 1.5, 1.2, 1, 0.95, 1.35, 1.3, 2.2] : [2.2, 4.8, 1.1, 1.1, 1.1, 1.1, 1.1];
       if (widths.length !== headers.length) throw new Error(`Unsupported monthly report table: ${headers.length} columns`);
       let cx = x;
       headers.forEach((h, i) => {
@@ -1071,7 +1074,7 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
         const color = complete ? (met ? "16834A" : "C62828") : "72849A";
         const fill = complete ? (met ? "EAF6EE" : "FDEEEE") : "F2F5F8";
         const pct = complete ? (v.output / v.target * 100) : null;
-        body += S(x, y, 5.75, 1.08, "", { fill, line: complete ? color : "D7E2EC", radius: true });
+        body += S(x, y, 5.75, 1.18, "", { fill, line: complete ? color : "D7E2EC", radius: true });
         const photo = machineImages.get(v.machine);
         const textX = photo ? x + 1.08 : x + 0.12, textW = photo ? 4.45 : 5.45;
         if (photo) {
@@ -1085,11 +1088,21 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
         const ratio = complete ? Math.min(1, v.output / Math.max(v.output, v.target)) : 0;
         if (ratio > 0) body += S(textX, y + 0.69, textW * ratio, 0.13, "", { fill: color, radius: true });
         body += S(textX, y + 0.85, textW, 0.16, `ดี ${fmt(v.good)}  ·  NG ${fmt(v.ng)}  ·  ทดลอง ${fmt(v.test)}`, { size: 780, color: "60758B" });
+        body += S(textX, y + 1.01, textW, 0.14, `หยุด ${fmt(v.downtime)} นาที · สาเหตุหลัก: ${v.mainDowntimeCause}${v.mainDowntimeCauseMinutes ? " " + fmt(v.mainDowntimeCauseMinutes) + " นาที" : ""}`, { size: 720, bold: true, color: "A44512" });
       });
       if (!machines.length) body += S(0.85, 2.1, 11.7, 0.7, "ไม่มีข้อมูลการผลิตของเครื่องจักรในเดือนที่เลือก", { size: 1300, color: "60758B", fill: "F4F8FC", line: "D7E4F1", radius: true });
       body += footer(d.month, page + 1);
       slideImageRels[slides.length] = imageRefs;
       slides.push(slideXml(body));
+    }
+    const downtimeRows = d.machineBreakdown.slice().sort((a, b) => b.downtime - a.downtime).map((v) => {
+      const share = d.downtime > 0 ? (v.downtime / d.downtime * 100).toFixed(1) + "%" : "—";
+      const note = v.mainNote ? v.mainNote.replace(/\s+/g, " ").slice(0, 72) : "ไม่มีบันทึกปัญหา";
+      return [v.machine, fmt(v.downtime), share, v.mainDowntimeCause + (v.mainDowntimeCauseMinutes ? " · " + fmt(v.mainDowntimeCauseMinutes) + " นาที" : ""), note];
+    });
+    const downtimePages = Math.max(1, Math.ceil(downtimeRows.length / 13));
+    for (let page = 0; page < downtimePages; page++) {
+      tableSlide(`สรุป Downtime และปัญหาแยกตามเครื่องจักร${downtimePages > 1 ? ` (${page + 1}/${downtimePages})` : ""} / Machine Downtime Summary`, `${d.month} · Downtime รวม ${fmt(d.downtime)} นาที · เรียงตามเวลาหยุดมากไปน้อย · ปัญหาหลักจากสาเหตุที่บันทึก`, ["เครื่องจักร", "หยุด (นาที)", "% ของหยุดรวม", "สาเหตุหลัก", "บันทึกปัญหาหน้างาน"], downtimeRows.slice(page * 13, (page + 1) * 13), slides.length + 1);
     }
     const machinePages = Math.max(1, Math.ceil(d.machineBreakdown.length / 13));
     for (let page = 0; page < machinePages; page++) {
@@ -1348,6 +1361,25 @@ function findProductionCapacity(report) {
     const cutoff = report.querySelector(".mr-scope")?.textContent?.match(/(?:ถึง|through)\s*(\d{4}-\d{2}-\d{2})/)?.[1] || "9999-12-31";
     const allProductionLogs = findProductionLogs(report).filter((row) => row.date && row.date <= cutoff && (!machine || row.machineName === machine));
     const productionLogs = allProductionLogs.filter((row) => row.date.slice(0, 7) === month);
+    const downtimeReasonSpecs = [
+      { key: "changeoverMinutes", label: "เปลี่ยนรุ่น/ตั้งเครื่อง" },
+      { key: "inspectionMinutes", label: "ตรวจสอบงาน" },
+      { key: "equipmentRepairMinutes", label: "ซ่อมเครื่องจักร" },
+      { key: "moldRepairMinutes", label: "ซ่อมแม่พิมพ์" },
+      { key: "materialChangeMinutes", label: "เปลี่ยนวัตถุดิบ" },
+      { key: "emergencyStopMinutes", label: "หยุดไม่ทราบสาเหตุ" },
+      { key: "meetingMinutes", label: "ประชุม/5S/เปลี่ยนกะ" },
+      { key: "plannedStopMinutes", label: "หยุดตามแผน" },
+      { key: "newModelMinutes", label: "ทดลองงานใหม่" }
+    ];
+    const logDowntimeReasons = (row) => {
+      const manualMeeting = String(row.buttonDetails || "").includes("H ") || String(row.buttonDetails || "").includes("ประชุม/5S") || String(row.buttonDetails || "").includes("Meeting");
+      return downtimeReasonSpecs.map((spec) => {
+        let minutes = Number(row[spec.key] || 0);
+        if (spec.key === "meetingMinutes" && !manualMeeting) minutes = Math.max(minutes - 130, 0);
+        return { ...spec, minutes: Number.isFinite(minutes) ? minutes : 0 };
+      });
+    };
     const trendByMonth = new Map(trend.map((entry) => [entry.month, { total: 0, target: 0, capacity: 0, count: 0, targetCount: 0, capacityCount: 0 }]));
     for (const row of allProductionLogs) {
       const bucket = trendByMonth.get(row.date.slice(0, 7));
@@ -1376,12 +1408,20 @@ function findProductionCapacity(report) {
     for (const row of productionLogs) {
       const good2 = Number(row.goodQty) || 0, ngQty = Number(row.ngQty) || 0, test = Number(row.testQty) || 0, output = good2 + ngQty + test;
       const target = reportTargetForLog(row, capacityData);
-      const m = machineMap.get(row.machineName) || { machine: row.machineName, good: 0, ng: 0, test: 0, output: 0, target: 0, targetCount: 0, count: 0 };
+      const m = machineMap.get(row.machineName) || { machine: row.machineName, good: 0, ng: 0, test: 0, output: 0, downtime: 0, downtimeCauses: Object.fromEntries(downtimeReasonSpecs.map((spec) => [spec.key, 0])), issueNotes: {}, target: 0, targetCount: 0, count: 0 };
       m.good += good2;
       m.ng += ngQty;
       m.test += test;
       m.output += output;
       m.count++;
+      const reasonValues = logDowntimeReasons(row);
+      const reasonTotal = reasonValues.reduce((sum, item) => sum + item.minutes, 0);
+      const rawDowntime = row.downtimeMinutes;
+      const downtime = rawDowntime !== undefined && rawDowntime !== null && rawDowntime !== "" && Number.isFinite(Number(rawDowntime)) ? Number(rawDowntime) : reasonTotal;
+      m.downtime += Math.max(0, downtime);
+      reasonValues.forEach((item) => { m.downtimeCauses[item.key] += item.minutes; });
+      const issueNote = String(row.note || row.downtimeReason || row.problem || row.issueDescription || "").trim();
+      if (issueNote) m.issueNotes[issueNote] = (m.issueNotes[issueNote] || 0) + 1;
       if (target !== null) { m.target += target; m.targetCount++; targetTotal += target; targetMatched++; }
       machineMap.set(row.machineName, m);
       const part = row.partNo || row.productName || "\u0E44\u0E21\u0E48\u0E23\u0E30\u0E1A\u0E38\u0E0A\u0E34\u0E49\u0E19\u0E07\u0E32\u0E19", step = row.step || "";
@@ -1416,7 +1456,11 @@ function findProductionCapacity(report) {
       categorySpecs,
       categoryDataAvailable,
       actions,
-      machineBreakdown: Array.from(machineMap.values()).sort((a, b) => b.output - a.output),
+      machineBreakdown: Array.from(machineMap.values()).map((machineRow) => {
+        const topCause = Object.entries(machineRow.downtimeCauses).sort((a, b) => b[1] - a[1])[0];
+        const topNote = Object.entries(machineRow.issueNotes).sort((a, b) => b[1] - a[1])[0];
+        return { ...machineRow, mainDowntimeCause: topCause && topCause[1] > 0 ? downtimeReasonSpecs.find((spec) => spec.key === topCause[0])?.label || "ไม่ระบุสาเหตุ" : "ไม่มีข้อมูลสาเหตุ", mainDowntimeCauseMinutes: topCause?.[1] || 0, mainNote: topNote?.[0] || "" };
+      }).sort((a, b) => b.output - a.output),
       partBreakdown: Array.from(partMap.values()).sort((a, b) => a.machine.localeCompare(b.machine, "th") || b.output - a.output)
     };
   }
