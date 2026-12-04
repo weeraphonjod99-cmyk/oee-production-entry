@@ -760,8 +760,17 @@
       return numbered?.[1] || "";
     };
     const imageCache = new Map();
-    const loadPhoto = async (key) => {
-      const path = photoLookup[key];
+    const normalizedPhotoText = (value) => String(value || "").toLocaleLowerCase().replace(/[^a-z0-9#]+/g, "");
+    const cachedPhotoFor = (machineName) => {
+      const name = normalizedPhotoText(machineName);
+      const photos = globalThis.__JRTL_MACHINE_PHOTOS__ || [];
+      return photos.find((photo) => normalizedPhotoText(photo.label) === name)
+        || photos.find((photo) => normalizedPhotoText(photo.alt).includes(name))
+        || photos.find((photo) => name.length > 5 && normalizedPhotoText(photo.label).length > 5 && name.includes(normalizedPhotoText(photo.label)));
+    };
+    const loadPhoto = async (key, machineName) => {
+      const cachedPhoto = cachedPhotoFor(machineName);
+      const path = cachedPhoto?.src || photoLookup[key];
       if (!path) return null;
       if (!imageCache.has(path)) imageCache.set(path, (async () => {
         try {
@@ -1023,7 +1032,7 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       const imageRefs = [];
       const machineImages = new Map();
       for (const machine of machines) {
-        const bytes = await loadPhoto(photoKey(machine.machine));
+        const bytes = await loadPhoto(photoKey(machine.machine), machine.machine);
         if (bytes) { machineImages.set(machine.machine, bytes); imageRefs.push({ machine: machine.machine, bytes }); }
       }
       const maxValue = Math.max(1, ...machines.flatMap((v) => [v.output || 0, v.targetCount === v.count ? v.target : 0]));
@@ -1383,7 +1392,23 @@ function findProductionCapacity(report) {
       partBreakdown: Array.from(partMap.values()).sort((a, b) => a.machine.localeCompare(b.machine, "th") || b.output - a.output)
     };
   }
+  function captureMachinePhotos() {
+    const saved = globalThis.__JRTL_MACHINE_PHOTOS__ || (globalThis.__JRTL_MACHINE_PHOTOS__ = []);
+    document.querySelectorAll("button").forEach((button) => {
+      const image = button.querySelector("img");
+      if (!image) return;
+      const label = String(button.innerText || button.textContent || "").trim().split(/\\n/)[0].trim();
+      const src = image.currentSrc || image.src;
+      if (!label || !src || !/equipment-images\\//i.test(src)) return;
+      const normalized = label.toLocaleLowerCase().replace(/[^a-z0-9#]+/g, "");
+      const existing = saved.findIndex((item) => item.label.toLocaleLowerCase().replace(/[^a-z0-9#]+/g, "") === normalized);
+      const photo = { label, alt: image.alt || "", src };
+      if (existing >= 0) saved[existing] = photo;
+      else saved.push(photo);
+    });
+  }
   function mount() {
+    captureMachinePhotos();
     document.querySelectorAll(".monthly-report").forEach((report) => {
       const controls = report.querySelector("header .mr-controls");
       if (!controls || controls.querySelector("[data-monthly-pptx-direct]")) return;
@@ -1395,7 +1420,10 @@ function findProductionCapacity(report) {
       button.textContent = oldButton?.textContent?.trim() || "\u0E14\u0E32\u0E27\u0E19\u0E4C\u0E42\u0E2B\u0E25\u0E14 PowerPoint";
       if (oldButton) button.className = oldButton.className;
       button.setAttribute("aria-label", "\u0E14\u0E32\u0E27\u0E19\u0E4C\u0E42\u0E2B\u0E25\u0E14\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E1B\u0E23\u0E30\u0E08\u0E33\u0E40\u0E14\u0E37\u0E2D\u0E19 PowerPoint");
-      button.addEventListener("click", () => downloadMonthlyPptx(readReport(report)));
+      button.addEventListener("click", async () => {
+        try { await downloadMonthlyPptx(readReport(report)); }
+        catch (error) { console.error("Monthly PowerPoint export failed", error); alert("สร้างไฟล์ PowerPoint ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง"); }
+      });
       if (oldButton) oldButton.replaceWith(button);
       else {
         const pdf = Array.from(controls.querySelectorAll("button")).find((b) => b.textContent?.includes("PDF"));
