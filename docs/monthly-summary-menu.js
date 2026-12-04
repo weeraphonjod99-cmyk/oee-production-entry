@@ -43,7 +43,10 @@
 (() => {
   const clean = value => String(value ?? "").trim().replace(/[‐‑‒–—]/g, "-").replace(/\s+/g, " ").toLowerCase();
   const partKey = value => clean(value).replace(/^nms\s*\/\s*(?=bru\d)/, "").replace(/[^a-z0-9]/g, "");
-  const stepKey = value => ["-", "—", ""].includes(clean(value)) ? "" : clean(value).replace(/\s+/g, "");
+  const stepKey = value => {
+    const key = clean(value).replace(/^(?:step|ขั้นตอน)\s*/i, "").replace(/\s+/g, "");
+    return ["-", "—", ""].includes(key) ? "" : key;
+  };
   const aliases = {
     "sw#1 spot": "sw1# spot", "sw4 nms/cu box": "sw4 nms", "sw4 nmscu box": "sw4 nms",
     "sw5 cu cover": "sw5 cu", "sw6 nlc door": "sw6 nlc", "sw7 lc /nlc box": "sw7 lc 600",
