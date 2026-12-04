@@ -104,15 +104,15 @@
     if (!parts.size) return null;
     let candidates = [];
     for (const machineData of data.machines) for (const row of machineData.records || []) {
-      const names = [row.machineName, machineData.machineName, row.sheetName, machineData.sheetName, machineData.name].filter(Boolean);
-      const rowParts = [row.partNo, row.partNumber, row.part, row.productNo, row.productCode, row.productName, row.partName, row.itemName].filter(Boolean).map(partKey);
+      const names = [row.machineName, machineData.machineName, row.sheetName, machineData.sheetName, machineData.name, machineData.machine, machineData.id, machineData.key].filter(Boolean);
+      const rowParts = [row.partNo, row.partNumber, row.part, row.productNo, row.productCode, row.productName, row.partName, row.itemName, row.partNoName, row.product].filter(Boolean).map(partKey);
       if (names.some(name => machineKey(name) === machine) && rowParts.some(key => parts.has(key))) candidates.push(row);
     }
     if (!candidates.length) {
       // Some legacy logs use a different machine label. Cross-sheet fallback remains
       // safe because the rate check below rejects conflicting targets.
       for (const machineData of data.machines) for (const row of machineData.records || []) {
-        const rowParts = [row.partNo, row.partNumber, row.part, row.productNo, row.productCode].filter(Boolean).map(partKey);
+        const rowParts = [row.partNo, row.partNumber, row.part, row.productNo, row.productCode, row.partNoName, row.product].filter(Boolean).map(partKey);
         if (rowParts.some(key => parts.has(key))) candidates.push(row);
       }
     }
@@ -200,9 +200,10 @@
     const complete=active.filter(row=>row.targetComplete).length, focus=entries[entries.length-1], previous=entries[entries.length-2];
     const delta=previous.output?((focus.output-previous.output)/previous.output*100):null;
     const label=machine || "ทุกเครื่อง";
-    const signature=[month,machine,cutoff,logs.length,capacity?.machines?.length,total,complete,window.__JRTL_TARGET_REVISION__||0,typeof window.__JRTL_TARGET_FOR_LOG__==="function"].join("|");
+    const capacityRows=capacity?.machines?.reduce((sum, machineData) => sum + (machineData.records?.length || 0), 0) ?? 0;
+    const signature=[month,machine,cutoff,logs.length,capacity?.machines?.length,capacityRows,total,complete,window.__JRTL_TARGET_REVISION__||0,typeof window.__JRTL_TARGET_FOR_LOG__==="function"].join("|");
     const container=report.querySelector("#monthly-output-comparison");
-    if (container) { container.dataset.capacityMachines = String(capacity?.machines?.length ?? "missing"); container.dataset.capacityRecords = String(capacity?.machines?.reduce((sum, machine) => sum + (machine.records?.length || 0), 0) ?? "missing"); container.dataset.sampleLogFields = Object.keys(logs[0] || {}).join(","); }
+    if (container) { container.dataset.capacityMachines = String(capacity?.machines?.length ?? "missing"); container.dataset.capacityRecords = String(capacityRows || "missing"); container.dataset.sampleLogFields = Object.keys(logs[0] || {}).join(","); }
     if(container?.dataset.signature===signature) return;
     const outputText=short(total), status=active.length?complete+"/"+active.length+" เดือนเป้าหมายครบ":"ยังไม่มีข้อมูลผลผลิตในช่วงนี้";
     const note=complete<active.length?"บางเดือนขาดเป้าหมายจากข้อมูลกำลังผลิต ระบบจึงไม่แสดงเส้นเป้าหมายเดือนนั้น":"เส้นเป้าหมายคำนวณจากอัตรา 85% × เวลาทำงานที่บันทึก";
