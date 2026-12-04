@@ -1397,9 +1397,9 @@ function findProductionCapacity(report) {
     document.querySelectorAll("button").forEach((button) => {
       const image = button.querySelector("img");
       if (!image) return;
-      const label = String(button.innerText || button.textContent || "").trim().split(/\\n/)[0].trim();
+      const label = String(button.innerText || button.textContent || "").trim().split(/\n/)[0].trim();
       const src = image.currentSrc || image.src;
-      if (!label || !src || !/equipment-images\\//i.test(src)) return;
+      if (!label || !src || !/equipment-images\//i.test(src)) return;
       const normalized = label.toLocaleLowerCase().replace(/[^a-z0-9#]+/g, "");
       const existing = saved.findIndex((item) => item.label.toLocaleLowerCase().replace(/[^a-z0-9#]+/g, "") === normalized);
       const photo = { label, alt: image.alt || "", src };
