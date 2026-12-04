@@ -64,7 +64,7 @@
     const key = reactFiber(root) || [...root.querySelectorAll("*")].map(reactFiber).find(Boolean);
     if (!key) return { capacity: null, logs: [] };
     let start = root[key]; while (start?.return) start = start.return;
-    const queue = [start], seen = new Set(); let capacity = window.__JRTL_CAPACITY__ || null, logs = [];
+    const queue = [start], seen = new Set(); let capacity = window.__JRTL_CAPACITY__ || null, logs = window.__JRTL_REPORT_LOGS__ || [];
     const isCapacity = value => value && Array.isArray(value.machines) && value.machines.some(machine =>
       Array.isArray(machine?.records) && machine.records.some(row => row && (typeof row.partNo === "string" || typeof row.partNumber === "string") && ("kpi85PerMinute" in row || "target8h" in row || "target8h100" in row)));
     const findCapacity = (value, depth = 0, seen = new Set()) => {
@@ -96,7 +96,9 @@
     return { capacity, logs };
   };
   const targetFor = (log, data) => {
-    if (!data?.machines?.length || !log) return null;
+    if (!log) return null;
+    if (typeof window.__JRTL_TARGET_FOR_LOG__ === "function") { const result = window.__JRTL_TARGET_FOR_LOG__(log); return result?.matched && Number.isFinite(result.targetQty) ? result.targetQty : null; }
+    if (!data?.machines?.length) return null;
     const machine = machineKey(log.machineName || log.machineId || log.machine), partValues = [log.partNo, log.partNumber, log.part, log.productNo, log.productCode, log.productName, log.partName, log.itemName].filter(Boolean);
     const parts = new Set(partValues.map(partKey).filter(Boolean)), step = stepKey(log.step);
     if (!parts.size) return null;
