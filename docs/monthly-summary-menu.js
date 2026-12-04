@@ -53,7 +53,7 @@
   };
   const machineKey = value => {
     const valueKey = clean(value), alias = aliases[valueKey] || valueKey;
-    const numbered = alias.match(/^(?:#(\\d+)|(\\d+)#)\\s*(.*)$/);
+    const numbered = alias.match(/^(?:#(\d+)|(\d+)#)\s*(.*)$/);
     return numbered ? numbered[3] + "|#" + (numbered[1] || numbered[2]) : alias;
   };
   const reactFiber = node => node && Object.keys(node).find(key => key.startsWith("__reactFiber$"));
@@ -93,15 +93,15 @@
     if (step) {
       const tokens = value => {
         const raw = String(value ?? "").trim();
-        const pairs = raw.match(/\\d+\\s*\\/\\s*\\d+/g) || [];
+        const pairs = raw.match(/\d+\s*\/\s*\d+/g) || [];
         return pairs.length > 1 ? pairs.map(stepKey) : [stepKey(raw)].filter(Boolean);
       };
       const exact = candidates.filter(row => tokens(row.step).includes(step));
       if (exact.length) candidates = exact;
       else if (!candidates.every(row => !stepKey(row.step))) {
-        const ordinal = step.match(/^(\\d+)(?:\\/\\d+)?$/)?.[1];
+        const ordinal = step.match(/^(\d+)(?:\/\d+)?$/)?.[1];
         const compatible = ordinal ? candidates.filter(row => tokens(row.step).some(value => {
-          const match = value.match(/^(\\d+)(?:\\/\\d+)?$/);
+          const match = value.match(/^(\d+)(?:\/\d+)?$/);
           return match && match[1] === ordinal && (!step.includes("/") || !value.includes("/"));
         })) : [];
         if (!compatible.length) return null;
