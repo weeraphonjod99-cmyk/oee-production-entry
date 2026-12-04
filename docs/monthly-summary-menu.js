@@ -79,7 +79,7 @@
     return { capacity, logs };
   };
   const targetFor = (log, data) => {
-    if (!data?.machines?.length || !log?.partNo) return null;
+    if (!data?.machines?.length || !log) return null;
     const machine = machineKey(log.machineName || log.machineId || log.machine), partValues = [log.partNo, log.partNumber, log.part, log.productNo, log.productCode].filter(Boolean);
     const parts = new Set(partValues.map(partKey).filter(Boolean)), step = stepKey(log.step);
     if (!parts.size) return null;
@@ -88,6 +88,14 @@
       const names = [row.machineName, machineData.machineName, row.sheetName, machineData.sheetName, machineData.name].filter(Boolean);
       const rowParts = [row.partNo, row.partNumber, row.part, row.productNo, row.productCode].filter(Boolean).map(partKey);
       if (names.some(name => machineKey(name) === machine) && rowParts.some(key => parts.has(key))) candidates.push(row);
+    }
+    if (!candidates.length) {
+      // Some legacy logs use a different machine label. Cross-sheet fallback remains
+      // safe because the rate check below rejects conflicting targets.
+      for (const machineData of data.machines) for (const row of machineData.records || []) {
+        const rowParts = [row.partNo, row.partNumber, row.part, row.productNo, row.productCode].filter(Boolean).map(partKey);
+        if (rowParts.some(key => parts.has(key))) candidates.push(row);
+      }
     }
     if (!candidates.length) return null;
     if (step) {
