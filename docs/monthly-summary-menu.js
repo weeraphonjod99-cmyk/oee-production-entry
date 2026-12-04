@@ -200,6 +200,7 @@
     const label=machine || "ทุกเครื่อง";
     const signature=[month,machine,cutoff,logs.length,capacity?.machines?.length,total,complete].join("|");
     const container=report.querySelector("#monthly-output-comparison");
+    if (container) { container.dataset.capacityMachines = String(capacity?.machines?.length ?? "missing"); container.dataset.capacityRecords = String(capacity?.machines?.reduce((sum, machine) => sum + (machine.records?.length || 0), 0) ?? "missing"); container.dataset.sampleLogFields = Object.keys(logs[0] || {}).join(","); }
     if(container?.dataset.signature===signature) return;
     const outputText=short(total), status=active.length?complete+"/"+active.length+" เดือนเป้าหมายครบ":"ยังไม่มีข้อมูลผลผลิตในช่วงนี้";
     const note=complete<active.length?"บางเดือนขาดเป้าหมายจากข้อมูลกำลังผลิต ระบบจึงไม่แสดงเส้นเป้าหมายเดือนนั้น":"เส้นเป้าหมายคำนวณจากอัตรา 85% × เวลาทำงานที่บันทึก";
