@@ -825,20 +825,20 @@
     c += footer(d.month, 1);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E41\u0E19\u0E27\u0E42\u0E19\u0E49\u0E21\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E25\u0E30 OEE / Production Trend", { size: 2250, bold: true, color: "123E68" });
-    c += S(0.6, 0.84, 12, 0.28, `\u0E22\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E31\u0E07 6 \u0E40\u0E14\u0E37\u0E2D\u0E19 \xB7 ${machineLabel} \xB7 \u0E40\u0E1B\u0E23\u0E35\u0E22\u0E1A\u0E01\u0E33\u0E25\u0E31\u0E07\u0E1C\u0E25\u0E34\u0E15 100%, \u0E40\u0E1B\u0E49\u0E32 85%, Output \u0E08\u0E23\u0E34\u0E07 \xB7 \u0E40\u0E2A\u0E49\u0E19\u0E2A\u0E49\u0E21 = OEE`, { size: 1050, color: "60758B" });
+    c += S(0.6, 0.84, 12, 0.28, `\u0E22\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E31\u0E07 12 \u0E40\u0E14\u0E37\u0E2D\u0E19 \xB7 ${machineLabel} \xB7 \u0E41\u0E17\u0E48\u0E07\u0E41\u0E2A\u0E14\u0E07\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E08\u0E23\u0E34\u0E07\u0E23\u0E32\u0E22\u0E40\u0E14\u0E37\u0E2D\u0E19 \xB7 \u0E40\u0E2A\u0E49\u0E19\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E07=\u0E40\u0E1B\u0E49\u0E32 85% \xB7 \u0E40\u0E2A\u0E49\u0E19\u0E2A\u0E49\u0E21=OEE (\u0E41\u0E01\u0E19\u0E02\u0E27\u0E32)`, { size: 1050, color: "60758B" });
     c += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
     const legend = [
-      { x: 1.1, color: "AAB7C4", label: "\u0E01\u0E33\u0E25\u0E31\u0E07\u0E1C\u0E25\u0E34\u0E15 100%" },
-      { x: 3.55, color: "F2A900", label: "\u0E40\u0E1B\u0E49\u0E32 85%" },
-      { x: 5.35, color: "28A36A", label: "\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15 (\u0E40\u0E02\u0E35\u0E22\u0E27=\u0E16\u0E36\u0E07\u0E40\u0E1B\u0E49\u0E32, \u0E41\u0E14\u0E07=\u0E15\u0E48\u0E33\u0E01\u0E27\u0E48\u0E32)" },
-      { x: 9.0, color: "F28C28", label: "OEE" }
+      { x: 1.05, color: "28A36A", label: "Output ถึงเป้า" },
+      { x: 3.05, color: "D94A4A", label: "Output ต่ำกว่าเป้า" },
+      { x: 5.55, color: "F2A900", label: "เป้าหมาย 85%" },
+      { x: 7.55, color: "F28C28", label: "OEE (%) · แกนขวา" }
     ];
     legend.forEach((item) => {
       c += S(item.x, 1.28, 0.16, 0.16, "", { fill: item.color, radius: true });
-      c += S(item.x + 0.22, 1.22, item.label.length > 18 ? 3.45 : 1.65, 0.26, item.label, { size: 820, color: "526B83" });
+      c += S(item.x + 0.22, 1.22, 2.2, 0.26, item.label, { size: 820, color: "526B83" });
     });
     const chartX = 1.18, chartY = 1.75, chartW = 10.7, chartH = 4.25;
-    const maxOut = Math.max(1, ...d.trend.flatMap((t) => [t.total || 0, t.target || 0, t.capacity || 0]));
+    const maxOut = Math.max(1, ...d.trend.flatMap((t) => [t.total || 0, t.target || 0]));
     const compact = (value) => {
       const n = Number(value) || 0;
       if (n >= 1000000) return (n / 1000000).toFixed(n >= 10000000 ? 0 : 1) + "M";
@@ -849,32 +849,33 @@
       const y = chartY + chartH * (1 - v);
       c += line(id++, chartX, y, chartW, 0, "E3EBF3");
       c += S(0.38, y - 0.1, 0.68, 0.2, compact(maxOut * v), { size: 800, align: "r", color: "6F8398" });
+      c += S(chartX + chartW + 0.06, y - 0.1, 0.55, 0.2, Math.round(v * 100) + "%", { size: 800, color: "B86612" });
     });
-    const points = [];
+    const targetPoints = [], oeePoints = [];
     d.trend.forEach((t, i) => {
       const slot = chartW / Math.max(d.trend.length, 1);
       const cx = chartX + (i + 0.5) * slot;
-      const barW = 0.3, gap = 0.035;
-      const series = [
-        { value: t.capacity, dx: -(barW + gap), color: "AAB7C4" },
-        { value: t.target, dx: 0, color: "F2A900" },
-        { value: t.total, dx: barW + gap, color: t.target === null ? "8795A3" : t.total >= t.target ? "28A36A" : "D94A4A" }
-      ];
-      series.forEach((item) => {
-        if (item.value === null || item.value === undefined) return;
-        const height = Math.max(item.value > 0 ? 0.025 : 0, item.value / maxOut * (chartH * 0.84));
-        const x = cx + item.dx - barW / 2, y = chartY + chartH - height;
-        c += S(x, y, barW, height, "", { fill: item.color, radius: true });
-        if (item.dx === barW + gap) c += S(x - 0.2, y - 0.2, barW + 0.4, 0.17, compact(item.value), { size: 700, bold: true, align: "ctr", color: item.color === "D94A4A" ? "B52D2D" : "38536D" });
-      });
-      c += S(cx - 0.55, chartY + chartH + 0.08, 1.1, 0.28, t.month.slice(5) + "/" + t.month.slice(0, 4), { size: 850, align: "ctr", color: "526B83" });
-      if (t.oee !== null) points.push({ x: cx, y: chartY + chartH * (1 - Math.min(1, Math.max(0, t.oee))), value: t.oee });
+      const barW = Math.min(0.48, slot * 0.56);
+      const height = Math.max(t.total > 0 ? 0.025 : 0, (t.total || 0) / maxOut * (chartH * 0.88));
+      const x = cx - barW / 2, y = chartY + chartH - height;
+      const barColor = t.targetComplete ? (t.total >= t.target ? "28A36A" : "D94A4A") : "3988D5";
+      c += S(x, y, barW, height, "", { fill: barColor, radius: true });
+      if (t.total > 0) c += S(cx - 0.36, y - 0.21, 0.72, 0.17, compact(t.total), { size: 700, bold: true, align: "ctr", color: "38536D" });
+      if (t.targetComplete && t.target !== null) targetPoints.push({ x: cx, y: chartY + chartH * (1 - t.target / maxOut) });
+      if (t.oee !== null) oeePoints.push({ x: cx, y: chartY + chartH * (1 - Math.min(1, Math.max(0, t.oee))), value: t.oee });
+      c += S(cx - 0.35, chartY + chartH + 0.08, 0.7, 0.28, t.month.slice(5) + "/" + t.month.slice(2, 4), { size: 780, align: "ctr", color: "526B83" });
     });
-    points.forEach((point, i) => {
-      c += S(point.x - 0.07, point.y - 0.07, 0.14, 0.14, "", { fill: "F28C28", radius: true });
-      if (i) c += line(id++, points[i - 1].x, points[i - 1].y, point.x - points[i - 1].x, point.y - points[i - 1].y, "F28C28");
-      c += S(point.x - 0.35, point.y - 0.3, 0.7, 0.18, `${(point.value * 100 | 0)}%`, { size: 780, align: "ctr", color: "B86612" });
-    });
+    for (let i = 0; i < targetPoints.length; i++) {
+      const point = targetPoints[i];
+      c += S(point.x - 0.055, point.y - 0.055, 0.11, 0.11, "", { fill: "F2A900", radius: true });
+      if (i) c += line(id++, targetPoints[i - 1].x, targetPoints[i - 1].y, point.x - targetPoints[i - 1].x, point.y - targetPoints[i - 1].y, "F2A900");
+    }
+    for (let i = 0; i < oeePoints.length; i++) {
+      const point = oeePoints[i];
+      if (i) c += line(id++, oeePoints[i - 1].x, oeePoints[i - 1].y, point.x - oeePoints[i - 1].x, point.y - oeePoints[i - 1].y, "F28C28");
+      c += S(point.x - 0.065, point.y - 0.065, 0.13, 0.13, "", { fill: "F28C28", radius: true });
+      c += S(point.x - 0.3, point.y - 0.27, 0.6, 0.17, Math.round(point.value * 100) + "%", { size: 760, bold: true, align: "ctr", color: "B86612" });
+    }
     const focus = d.trend[d.trend.length - 1];
     const delta = focus?.target == null ? null : focus.total - focus.target;
     const deltaPct = delta === null || !focus.target ? null : delta / focus.target * 100;
@@ -1333,7 +1334,7 @@ function findProductionCapacity(report) {
       const percent = Number(value.replace("%", "")) / 100;
       if (key && Number.isFinite(percent)) oeeTrend.set(key, percent);
     });
-    let trend = Array.from({ length: 6 }, (_, i) => monthAt(month, i - 5)).map((key) => ({ month: key, oee: oeeTrend.get(key) ?? null, total: monthlyTotals.get(key) || 0, target: null, capacity: null, targetComplete: false }));
+    let trend = Array.from({ length: 12 }, (_, i) => monthAt(month, i - 11)).map((key) => ({ month: key, oee: oeeTrend.get(key) ?? null, total: monthlyTotals.get(key) || 0, target: null, capacity: null, targetComplete: false }));
     const losses = Array.from(report.querySelectorAll(".mr-charts > section:first-child .mr-bar")).map((el) => ({
       label: el.querySelector("span")?.textContent?.trim() || "\u0E44\u0E21\u0E48\u0E23\u0E30\u0E1A\u0E38",
       minutes: numeric(el.querySelector("b")?.textContent)
