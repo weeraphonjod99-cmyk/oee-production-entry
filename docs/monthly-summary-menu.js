@@ -200,7 +200,7 @@
     const complete=active.filter(row=>row.targetComplete).length, focus=entries[entries.length-1], previous=entries[entries.length-2];
     const delta=previous.output?((focus.output-previous.output)/previous.output*100):null;
     const label=machine || "ทุกเครื่อง";
-    const signature=[month,machine,cutoff,logs.length,capacity?.machines?.length,total,complete].join("|");
+    const signature=[month,machine,cutoff,logs.length,capacity?.machines?.length,total,complete,window.__JRTL_TARGET_REVISION__||0,typeof window.__JRTL_TARGET_FOR_LOG__==="function"].join("|");
     const container=report.querySelector("#monthly-output-comparison");
     if (container) { container.dataset.capacityMachines = String(capacity?.machines?.length ?? "missing"); container.dataset.capacityRecords = String(capacity?.machines?.reduce((sum, machine) => sum + (machine.records?.length || 0), 0) ?? "missing"); container.dataset.sampleLogFields = Object.keys(logs[0] || {}).join(","); }
     if(container?.dataset.signature===signature) return;
