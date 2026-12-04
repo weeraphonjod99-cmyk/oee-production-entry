@@ -174,8 +174,13 @@
     entries.forEach((e,i)=>{
       const center=L+group*i+group/2, actualX=center-bw/2, barY=y(e.output), barH=Math.max(0,T+PH-barY);
       const color=e.targetComplete?(e.output>=e.target?"#18a66a":"#e23d45"):"#3988d5";
-      const detail=e.month+" · ผลผลิต "+format(e.output)+" · "+(e.targetComplete?"เป้าหมาย "+format(e.target)+" · ส่วนต่าง "+(e.output-e.target>=0?"+":"")+format(e.output-e.target):"เป้าหมายไม่ครบ ("+e.matched+"/"+e.count+" รายการจับคู่)");
+      const previous=entries[i-1];
+      const percent=e.targetComplete&&e.target>0?e.output/e.target*100:previous?.output?e.output/previous.output*100:null;
+      const percentLabel=percent===null?"":Math.round(percent)+"%";
+      const labelY=Math.max(T+13,barY-8);
+      const detail=e.month+" · ผลผลิต "+format(e.output)+" · "+(e.targetComplete?"เป้าหมาย "+format(e.target)+" · ทำได้ "+percentLabel+" · ส่วนต่าง "+(e.output-e.target>=0?"+":"")+format(e.output-e.target):"เทียบเดือนก่อน "+(percent===null?"—":(percent-100>=0?"+":"")+Math.round(percent-100)+"%")+" · เป้าหมายไม่ครบ ("+e.matched+"/"+e.count+" รายการจับคู่)");
       out+='<g><title>'+detail+'</title><rect x="'+actualX+'" y="'+barY+'" width="'+bw+'" height="'+barH+'" rx="5" fill="'+color+'"/>';
+      if(percentLabel) out+='<text x="'+center+'" y="'+labelY+'" text-anchor="middle" class="moc-value-label">'+percentLabel+'</text>';
       if(e.targetComplete) out+='<circle cx="'+center+'" cy="'+y(e.target)+'" r="4.5" class="moc-target-point"/>';
       out+='<text x="'+center+'" y="'+(H-B+22)+'" text-anchor="middle" class="moc-month">'+e.month.slice(5)+'/'+e.month.slice(2,4)+'</text></g>';
     });
