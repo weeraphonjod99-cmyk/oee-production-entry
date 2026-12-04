@@ -64,7 +64,7 @@
     const key = reactFiber(root) || [...root.querySelectorAll("*")].map(reactFiber).find(Boolean);
     if (!key) return { capacity: null, logs: [] };
     let start = root[key]; while (start?.return) start = start.return;
-    const queue = [start], seen = new Set(); let capacity = null, logs = [];
+    const queue = [start], seen = new Set(); let capacity = window.__JRTL_CAPACITY__ || null, logs = [];
     const isCapacity = value => value && Array.isArray(value.machines) && value.machines.some(machine =>
       Array.isArray(machine?.records) && machine.records.some(row => row && (typeof row.partNo === "string" || typeof row.partNumber === "string") && ("kpi85PerMinute" in row || "target8h" in row || "target8h100" in row)));
     const findCapacity = (value, depth = 0, seen = new Set()) => {
