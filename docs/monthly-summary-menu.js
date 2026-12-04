@@ -84,6 +84,8 @@
       const fiber = queue.pop(); if (!fiber || seen.has(fiber)) continue; seen.add(fiber);
       for (const props of [fiber.memoizedProps, fiber.pendingProps]) {
         capacity ||= findCapacity(props);
+        capacity ||= findCapacity(fiber.stateNode?.state);
+        for (let dependency = fiber.dependencies?.firstContext; dependency && !capacity; dependency = dependency.next) capacity ||= findCapacity(dependency.memoizedValue);
         const rows = props?.logs;
         if (Array.isArray(rows) && rows.length > logs.length && rows.some(row => row && typeof row.date === "string" && typeof row.machineName === "string" && "goodQty" in row)) logs = rows;
       }
