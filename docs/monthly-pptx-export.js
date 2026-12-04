@@ -895,7 +895,33 @@
       { key: "UNMATCHED", label: "ไม่จัดกลุ่ม", color: "98A5B3" }
     ];
     if (!d.categoryDataAvailable) {
-      c += S(0.85, 2.05, 11.7, 1.0, "ยังไม่มีข้อมูลหมวดชิ้นงานครบ จึงคำนวณสัดส่วนแยกกลุ่มไม่ได้ · ตรวจสอบ Part List แล้วดาวน์โหลดรายงานใหม่", { size: 1450, bold: true, color: "9A6700", fill: "FFF5D6", line: "F2D28B", radius: true });
+      const machineQuality = (d.machineBreakdown || []).slice().sort((a, b) => b.ng - a.ng || b.output - a.output);
+      const qualityOutput = machineQuality.reduce((sum, item) => sum + item.output, 0);
+      const qualityNg = machineQuality.reduce((sum, item) => sum + item.ng, 0);
+      const qualityRate = qualityOutput ? (qualityNg / qualityOutput * 100).toFixed(2) + "%" : "—";
+      c += S(0.82, 1.88, 11.7, 0.38, "ยังไม่มีหมวด Part List ครบ · แสดงคุณภาพแยกตามเครื่องจากยอดผลิตจริงเพื่อให้ตรวจสอบได้", { size: 1050, bold: true, color: "8A5A00", fill: "FFF5D6", line: "F2D28B", radius: true });
+      const qualityCards = [
+        ["เครื่องที่มีข้อมูล", fmt(machineQuality.length), "2878D0"],
+        ["ยอด NG รวม", fmt(qualityNg), "C62828"],
+        ["อัตรา NG รวม", qualityRate, "ED8B32"]
+      ];
+      qualityCards.forEach(([label, value, color], i) => {
+        const x = 0.82 + i * 3.92;
+        c += S(x, 2.38, 3.72, 0.62, "", { fill: "F4F8FC", line: "D7E4F1", radius: true });
+        c += S(x + 0.12, 2.42, 3.45, 0.18, label, { size: 850, color: "60758B" });
+        c += S(x + 0.12, 2.62, 3.45, 0.28, value, { size: 1500, bold: true, color });
+      });
+      const headers = [["เครื่องจักร / Machine",0.82,4.45],["Output",5.27,2.0],["Good",7.27,1.7],["NG",8.97,1.45],["NG %",10.42,1.42]];
+      headers.forEach(([label,x,w],i)=>{ c += S(x,3.12,w,0.38,label,{size:900,bold:true,color:"FFFFFF",fill:"2878D0",align:i?"ctr":"l"}); });
+      const qualityRows = machineQuality.slice(0, 8);
+      qualityRows.forEach((item, i) => {
+        const y = 3.51 + i * 0.39, bg = i % 2 ? "F4F8FC" : "FFFFFF";
+        const rate = item.output ? item.ng / item.output * 100 : 0;
+        const cells = [[item.machine,0.82,4.45,"l"],[fmt(item.output),5.27,2.0,"r"],[fmt(item.good),7.27,1.7,"r"],[fmt(item.ng),8.97,1.45,"r"],[item.output ? rate.toFixed(2)+"%" : "—",10.42,1.42,"r"]];
+        cells.forEach(([value,x,w,align],j)=>{ c += S(x,y,w,0.37,value,{size:850,color:j===3&&item.ng?"C62828":"153C63",fill:bg,line:"E1EAF2",align}); });
+      });
+      if (!qualityRows.length) c += S(0.82, 3.6, 11.05, 0.48, "ไม่มีรายการผลิตในช่วงเดือนที่เลือก", { size: 1100, color: "60758B", fill: "F4F8FC", line: "D7E4F1", radius: true });
+      if (machineQuality.length > 8) c += S(0.84, 6.72, 11.4, 0.2, `แสดง 8 เครื่องที่มียอด NG สูงสุดจากทั้งหมด ${machineQuality.length} เครื่อง · รายละเอียดทุกเครื่องอยู่ในสไลด์ Machine Performance`, { size: 800, color: "60758B" });
     } else if (!categoryMonths.length) {
       c += S(0.85, 2.05, 11.7, 1.0, "ไม่มีผลผลิตในช่วงเดือนที่เลือก", { size: 1450, color: "60758B", fill: "F4F8FC", line: "D7E4F1", radius: true });
     } else {
