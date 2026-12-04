@@ -51,7 +51,11 @@
     "sw8 lc door": "sw8 door lc", "tapping lc/nlc box": "tapping",
     "tapping lcnlc box": "tapping", "13#-110t": "13# 110t", "riveting pdb": "riveting"
   };
-  const machineKey = value => aliases[clean(value)] || clean(value);
+  const machineKey = value => {
+    const valueKey = clean(value), alias = aliases[valueKey] || valueKey;
+    const numbered = alias.match(/^(?:#(\\d+)|(\\d+)#)\\s*(.*)$/);
+    return numbered ? numbered[3] + "|#" + (numbered[1] || numbered[2]) : alias;
+  };
   const reactFiber = node => node && Object.keys(node).find(key => key.startsWith("__reactFiber$"));
   const findSources = root => {
     const key = reactFiber(root) || [...root.querySelectorAll("*")].map(reactFiber).find(Boolean);
@@ -76,23 +80,31 @@
   };
   const targetFor = (log, data) => {
     if (!data?.machines?.length || !log?.partNo) return null;
-    const machine = machineKey(log.machineName || log.machineId), part = partKey(log.partNo), step = stepKey(log.step);
+    const machine = machineKey(log.machineName || log.machineId || log.machine), partValues = [log.partNo, log.partNumber, log.part, log.productNo, log.productCode].filter(Boolean);
+    const parts = new Set(partValues.map(partKey).filter(Boolean)), step = stepKey(log.step);
+    if (!parts.size) return null;
     let candidates = [];
     for (const machineData of data.machines) for (const row of machineData.records || []) {
-      const names = [row.machineName, machineData.machineName, row.sheetName, machineData.sheetName].filter(Boolean);
-      if (names.some(name => machineKey(name) === machine) && partKey(row.partNo) === part) candidates.push(row);
+      const names = [row.machineName, machineData.machineName, row.sheetName, machineData.sheetName, machineData.name].filter(Boolean);
+      const rowParts = [row.partNo, row.partNumber, row.part, row.productNo, row.productCode].filter(Boolean).map(partKey);
+      if (names.some(name => machineKey(name) === machine) && rowParts.some(key => parts.has(key))) candidates.push(row);
     }
     if (!candidates.length) return null;
     if (step) {
-      const exact = candidates.filter(row => stepKey(row.step) === step);
+      const tokens = value => {
+        const raw = String(value ?? "").trim();
+        const pairs = raw.match(/\\d+\\s*\\/\\s*\\d+/g) || [];
+        return pairs.length > 1 ? pairs.map(stepKey) : [stepKey(raw)].filter(Boolean);
+      };
+      const exact = candidates.filter(row => tokens(row.step).includes(step));
       if (exact.length) candidates = exact;
       else if (!candidates.every(row => !stepKey(row.step))) {
-        const ordinal = step.match(/^(\d+)(?:\/\d+)?$/)?.[1];
-        const compatible = ordinal ? candidates.filter(row => {
-          const value = stepKey(row.step), match = value.match(/^(\d+)(?:\/\d+)?$/);
+        const ordinal = step.match(/^(\\d+)(?:\\/\\d+)?$/)?.[1];
+        const compatible = ordinal ? candidates.filter(row => tokens(row.step).some(value => {
+          const match = value.match(/^(\\d+)(?:\\/\\d+)?$/);
           return match && match[1] === ordinal && (!step.includes("/") || !value.includes("/"));
-        }) : [];
-        if (new Set(compatible.map(row => stepKey(row.step))).size !== 1) return null;
+        })) : [];
+        if (!compatible.length) return null;
         candidates = compatible;
       }
     } else if (new Set(candidates.map(row => stepKey(row.step))).size > 1) return null;
@@ -100,7 +112,7 @@
     const rates = candidates.map(row => {
       const positive = value => Number.isFinite(Number(value)) && Number(value) > 0;
       if (positive(row.kpi85PerMinute)) return Number(row.kpi85PerMinute);
-      if (positive(row.target8h)) return Number(row.target8h) / 480 * .85;
+      if (positive(row.target8h)) return Number(row.target8h) / 480;
       if (positive(row.kpi100PerMinute)) return Number(row.kpi100PerMinute) * .85;
       if (positive(row.target8h100)) return Number(row.target8h100) / 480 * .85;
       return null;
