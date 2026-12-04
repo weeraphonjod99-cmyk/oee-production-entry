@@ -730,16 +730,58 @@
     const flipV = h < 0 ? ' flipV="1"' : "";
     return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Line ${id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm${flipH}${flipV}><a:off x="${Math.round(left * EMU)}" y="${Math.round(top * EMU)}"/><a:ext cx="${Math.max(1, Math.round(width * EMU))}" cy="${Math.max(1, Math.round(height * EMU))}"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="19050"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:ln></p:spPr></p:sp>`;
   }
+  function picture(id, x, y, w, h, relId) {
+    return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="Machine photo ${id}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${relId}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${Math.round(x * EMU)}" y="${Math.round(y * EMU)}"/><a:ext cx="${Math.round(w * EMU)}" cy="${Math.round(h * EMU)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`;
+  }
   function slideXml(content) {
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${content}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
   }
   function footer(month, page) {
     return shape(900000 + page, 0.6, 7.16, 12.1, 0.18, `JRTL-PMS  \xB7  ${month}  \xB7  ${page}`, { size: 850, color: "71849A" });
   }
-  function downloadMonthlyPptx(d) {
+  async function downloadMonthlyPptx(d) {
     let id = 10;
     const S = (x, y, w, h, text, o = {}) => shape(id++, x, y, w, h, text, o);
     const slides = [];
+    const slideImageRels = [];
+    let photoLookup = {};
+    try {
+      const response = await fetch(new URL("./machine-photo-map.json", document.baseURI), { cache: "no-cache" });
+      if (response.ok) photoLookup = await response.json();
+    } catch (error) { console.warn("Machine photo lookup unavailable", error); }
+    const photoKey = (name) => {
+      const value = String(name || "").trim().toUpperCase();
+      const named = value.match(/\\b(SW|RW|RV|BD|TP)\\s*#?\\s*(\\d+)\\b/);
+      if (named) return named[1] + named[2];
+      const bending = value.match(/BENDING\\s*#?\\s*(\\d+)/);
+      if (bending) return "BD" + bending[1];
+      if (/\\bTAPPING\\b/.test(value)) return "TP1";
+      const numbered = value.match(/^\\s*(\\d+#)/);
+      return numbered?.[1] || "";
+    };
+    const imageCache = new Map();
+    const loadPhoto = async (key) => {
+      const path = photoLookup[key];
+      if (!path) return null;
+      if (!imageCache.has(path)) imageCache.set(path, (async () => {
+        try {
+          const response = await fetch(new URL(path, document.baseURI));
+          if (!response.ok) return null;
+          const bitmap = await createImageBitmap(await response.blob());
+          const canvas = document.createElement("canvas");
+          canvas.width = 480; canvas.height = 360;
+          const context = canvas.getContext("2d");
+          context.fillStyle = "#FFFFFF"; context.fillRect(0, 0, canvas.width, canvas.height);
+          const scale = Math.min(canvas.width / bitmap.width, canvas.height / bitmap.height);
+          const width = bitmap.width * scale, height = bitmap.height * scale;
+          context.drawImage(bitmap, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+          bitmap.close?.();
+          const png = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+          return png ? new Uint8Array(await png.arrayBuffer()) : null;
+        } catch { return null; }
+      })());
+      return imageCache.get(path);
+    };
     const machineLabel = d.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07";
     let c = S(0.65, 0.45, 12, 0.4, "JRTL \xB7 PRODUCTION MANAGEMENT", { size: 1200, bold: true, color: "2878D0" });
     c += S(0.65, 1.05, 12, 0.75, "\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E2A\u0E23\u0E38\u0E1B\u0E1C\u0E25\u0E01\u0E32\u0E23\u0E1C\u0E25\u0E34\u0E15\u0E1B\u0E23\u0E30\u0E08\u0E33\u0E40\u0E14\u0E37\u0E2D\u0E19", { size: 3e3, bold: true, color: "123E68" });
@@ -978,6 +1020,12 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       body += S(0.65, 0.95, 12, 0.55, "ประสิทธิภาพการผลิตแยกตามเครื่องจักร / Machine Performance", { size: 2400, bold: true, color: "123E68" });
       body += S(0.68, 1.5, 11.8, 0.28, `${d.month} · ผลผลิตจริงเทียบเป้ารายเครื่อง · สีเขียว = ถึงเป้า · สีแดง = ต่ำกว่าเป้า`, { size: 1050, color: "60758B" });
       const machines = d.machineBreakdown.slice(page * performancePageSize, (page + 1) * performancePageSize);
+      const imageRefs = [];
+      const machineImages = new Map();
+      for (const machine of machines) {
+        const bytes = await loadPhoto(photoKey(machine.machine));
+        if (bytes) { machineImages.set(machine.machine, bytes); imageRefs.push({ machine: machine.machine, bytes }); }
+      }
       const maxValue = Math.max(1, ...machines.flatMap((v) => [v.output || 0, v.targetCount === v.count ? v.target : 0]));
       machines.forEach((v, i) => {
         const col = i % 2, row = Math.floor(i / 2), x = 0.72 + col * 6.05, y = 1.95 + row * 1.22;
@@ -987,16 +1035,23 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
         const fill = complete ? (met ? "EAF6EE" : "FDEEEE") : "F2F5F8";
         const pct = complete ? (v.output / v.target * 100) : null;
         body += S(x, y, 5.75, 1.08, "", { fill, line: complete ? color : "D7E2EC", radius: true });
-        body += S(x + 0.12, y + 0.08, 3.0, 0.25, v.machine, { size: 1150, bold: true, color: "153C63" });
-        body += S(x + 3.15, y + 0.08, 2.42, 0.25, complete ? (met ? "ถึงเป้าหมาย" : "ต่ำกว่าเป้าหมาย") : "ไม่มีเป้าหมายครบ", { size: 950, bold: true, color, align: "r" });
-        body += S(x + 0.12, y + 0.38, 5.45, 0.22, `ผลผลิต ${fmt(v.output)}  |  เป้า ${complete ? fmt(v.target) : "—"}  |  ${complete ? `${pct.toFixed(1)}% ของเป้า` : "ยังประเมินเทียบเป้าไม่ได้"}`, { size: 950, color: "526B83" });
-        body += S(x + 0.12, y + 0.69, 5.45, 0.13, "", { fill: "DCE5ED", radius: true });
+        const photo = machineImages.get(v.machine);
+        const textX = photo ? x + 1.08 : x + 0.12, textW = photo ? 4.45 : 5.45;
+        if (photo) {
+          const relId = `rId${imageRefs.findIndex((entry) => entry.machine === v.machine) + 2}`;
+          body += picture(id++, x + 0.12, y + 0.14, 0.82, 0.72, relId);
+        }
+        body += S(textX, y + 0.08, 2.55, 0.25, v.machine, { size: 1100, bold: true, color: "153C63" });
+        body += S(textX + 2.6, y + 0.08, textW - 2.72, 0.25, complete ? (met ? "ถึงเป้าหมาย" : "ต่ำกว่าเป้าหมาย") : "ไม่มีเป้าหมายครบ", { size: 900, bold: true, color, align: "r" });
+        body += S(textX, y + 0.38, textW, 0.22, `ผลผลิต ${fmt(v.output)}  |  เป้า ${complete ? fmt(v.target) : "—"}  |  ${complete ? `${pct.toFixed(1)}% ของเป้า` : "ยังประเมินเทียบเป้าไม่ได้"}`, { size: 900, color: "526B83" });
+        body += S(textX, y + 0.69, textW, 0.13, "", { fill: "DCE5ED", radius: true });
         const ratio = complete ? Math.min(1, v.output / Math.max(v.output, v.target)) : 0;
-        if (ratio > 0) body += S(x + 0.12, y + 0.69, 5.45 * ratio, 0.13, "", { fill: color, radius: true });
-        body += S(x + 0.12, y + 0.85, 5.45, 0.16, `ดี ${fmt(v.good)}  ·  NG ${fmt(v.ng)}  ·  ทดลอง ${fmt(v.test)}`, { size: 800, color: "60758B" });
+        if (ratio > 0) body += S(textX, y + 0.69, textW * ratio, 0.13, "", { fill: color, radius: true });
+        body += S(textX, y + 0.85, textW, 0.16, `ดี ${fmt(v.good)}  ·  NG ${fmt(v.ng)}  ·  ทดลอง ${fmt(v.test)}`, { size: 780, color: "60758B" });
       });
       if (!machines.length) body += S(0.85, 2.1, 11.7, 0.7, "ไม่มีข้อมูลการผลิตของเครื่องจักรในเดือนที่เลือก", { size: 1300, color: "60758B", fill: "F4F8FC", line: "D7E4F1", radius: true });
       body += footer(d.month, page + 1);
+      slideImageRels[slides.length] = imageRefs;
       slides.push(slideXml(body));
     }
     const machinePages = Math.max(1, Math.ceil(d.machineBreakdown.length / 13));
@@ -1054,7 +1109,7 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       tableSlide(`ปัญหาการผลิตและการแก้ไข (${page + 1}/${actionPages}) / Issues & Actions`, `${d.month} · แสดงรายการที่บันทึกในระบบ · ช่องว่างหมายถึงยังไม่ได้บันทึกข้อมูล`, ["วันที่", "เครื่องจักร", "หัวข้อ", "ปัญหา", "การแก้ไข", "ผู้รับผิดชอบ", "สถานะ", "ผลลัพธ์"], actionRows.slice(page * 13, (page + 1) * 13), slides.length + 1);
     }
     const files = {
-      "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>${slides.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join("")}</Types>`),
+      "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>${slides.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join("")}</Types>`),
       "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>`),
       "ppt/presentation.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 2}"/>`).join("")}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000" type="screen16x9"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle><a:defPPr><a:defRPr lang="th-TH"/></a:defPPr></p:defaultTextStyle></p:presentation>`),
       "ppt/_rels/presentation.xml.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>${slides.map((_, i) => `<Relationship Id="rId${i + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i + 1}.xml"/>`).join("")}</Relationships>`),
@@ -1066,7 +1121,10 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
     };
     slides.forEach((xml, i) => {
       files[`ppt/slides/slide${i + 1}.xml`] = strToU8(xml);
-      files[`ppt/slides/_rels/slide${i + 1}.xml.rels`] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`);
+      const imageRels = slideImageRels[i] || [];
+      const relXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>${imageRels.map((entry, j) => `<Relationship Id="rId${j + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/machine-${i + 1}-${j + 1}.png"/>`).join("")}</Relationships>`;
+      files[`ppt/slides/_rels/slide${i + 1}.xml.rels`] = strToU8(relXml);
+      imageRels.forEach((entry, j) => { files[`ppt/media/machine-${i + 1}-${j + 1}.png`] = entry.bytes; });
     });
     const packed = zipSync(files, { level: 6 });
     const buffer = new ArrayBuffer(packed.byteLength);
