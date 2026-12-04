@@ -970,6 +970,35 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       body += footer(d.month, page);
       slides.push(slideXml(body));
     };
+    // Per-machine target attainment visual summary. Keep this independent of Part List grouping so the slide remains useful when category mapping is incomplete.
+    const performancePageSize = 8;
+    const performancePages = Math.max(1, Math.ceil(d.machineBreakdown.length / performancePageSize));
+    for (let page = 0; page < performancePages; page++) {
+      let body = S(0.65, 0.45, 12, 0.4, "JRTL · PRODUCTION MANAGEMENT", { size: 1200, bold: true, color: "2878D0" });
+      body += S(0.65, 0.95, 12, 0.55, "ประสิทธิภาพการผลิตแยกตามเครื่องจักร / Machine Performance", { size: 2400, bold: true, color: "123E68" });
+      body += S(0.68, 1.5, 11.8, 0.28, `${d.month} · ผลผลิตจริงเทียบเป้ารายเครื่อง · สีเขียว = ถึงเป้า · สีแดง = ต่ำกว่าเป้า`, { size: 1050, color: "60758B" });
+      const machines = d.machineBreakdown.slice(page * performancePageSize, (page + 1) * performancePageSize);
+      const maxValue = Math.max(1, ...machines.flatMap((v) => [v.output || 0, v.targetCount === v.count ? v.target : 0]));
+      machines.forEach((v, i) => {
+        const col = i % 2, row = Math.floor(i / 2), x = 0.72 + col * 6.05, y = 1.95 + row * 1.22;
+        const complete = v.count > 0 && v.targetCount === v.count && v.target > 0;
+        const met = complete && v.output >= v.target;
+        const color = complete ? (met ? "16834A" : "C62828") : "72849A";
+        const fill = complete ? (met ? "EAF6EE" : "FDEEEE") : "F2F5F8";
+        const pct = complete ? (v.output / v.target * 100) : null;
+        body += S(x, y, 5.75, 1.08, "", { fill, line: complete ? color : "D7E2EC", radius: true });
+        body += S(x + 0.12, y + 0.08, 3.0, 0.25, v.machine, { size: 1150, bold: true, color: "153C63" });
+        body += S(x + 3.15, y + 0.08, 2.42, 0.25, complete ? (met ? "ถึงเป้าหมาย" : "ต่ำกว่าเป้าหมาย") : "ไม่มีเป้าหมายครบ", { size: 950, bold: true, color, align: "r" });
+        body += S(x + 0.12, y + 0.38, 5.45, 0.22, `ผลผลิต ${fmt(v.output)}  |  เป้า ${complete ? fmt(v.target) : "—"}  |  ${complete ? `${pct.toFixed(1)}% ของเป้า` : "ยังประเมินเทียบเป้าไม่ได้"}`, { size: 950, color: "526B83" });
+        body += S(x + 0.12, y + 0.69, 5.45, 0.13, "", { fill: "DCE5ED", radius: true });
+        const ratio = complete ? Math.min(1, v.output / Math.max(v.output, v.target)) : 0;
+        if (ratio > 0) body += S(x + 0.12, y + 0.69, 5.45 * ratio, 0.13, "", { fill: color, radius: true });
+        body += S(x + 0.12, y + 0.85, 5.45, 0.16, `ดี ${fmt(v.good)}  ·  NG ${fmt(v.ng)}  ·  ทดลอง ${fmt(v.test)}`, { size: 800, color: "60758B" });
+      });
+      if (!machines.length) body += S(0.85, 2.1, 11.7, 0.7, "ไม่มีข้อมูลการผลิตของเครื่องจักรในเดือนที่เลือก", { size: 1300, color: "60758B", fill: "F4F8FC", line: "D7E4F1", radius: true });
+      body += footer(d.month, page + 1);
+      slides.push(slideXml(body));
+    }
     const machinePages = Math.max(1, Math.ceil(d.machineBreakdown.length / 13));
     for (let page = 0; page < machinePages; page++) {
       const rows = d.machineBreakdown.slice(page * 13, (page + 1) * 13).map((v) => {
