@@ -1052,6 +1052,67 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
       body += footer(d.month, page);
       slides.push(slideXml(body));
     };
+    // Twelve-month downtime trend, cause summary, and machine rollup.
+    const downtimeHistory = d.downtimeTrend || [];
+    const historicalDowntimeTotal = downtimeHistory.reduce((sum, item) => sum + (Number(item.minutes) || 0), 0);
+    const peakDowntimeMonth = downtimeHistory.reduce((best, item) => (Number(item.minutes) || 0) > (Number(best?.minutes) || 0) ? item : best, null);
+    const shortMinutes = (value) => {
+      const n = Number(value) || 0;
+      if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
+      if (n >= 1000) return (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "K";
+      return String(Math.round(n));
+    };
+    let downtimeBody = S(0.58, 0.32, 12.2, 0.48, "แนวโน้ม Downtime รายเดือนย้อนหลัง 12 เดือน / Monthly Downtime Trend", { size: 2250, bold: true, color: "123E68" });
+    downtimeBody += S(0.6, 0.84, 12, 0.28, `ตั้งแต่ ${downtimeHistory[0]?.month || "—"} ถึง ${d.month} · ${machineLabel} · รวม ${fmt(historicalDowntimeTotal)} นาที`, { size: 1050, color: "60758B" });
+    downtimeBody += line(id++, 0.6, 1.22, 12.1, 0, "2878D0");
+    const trendChartX = 1.05, trendChartY = 1.82, trendChartW = 11.35, trendChartH = 3.95;
+    const maxDowntime = Math.max(1, ...downtimeHistory.map((item) => Number(item.minutes) || 0));
+    [0, 0.25, 0.5, 0.75, 1].forEach((ratio) => {
+      const y = trendChartY + trendChartH * (1 - ratio);
+      downtimeBody += line(id++, trendChartX, y, trendChartW, 0, "E3EBF3");
+      downtimeBody += S(0.24, y - 0.1, 0.7, 0.2, shortMinutes(maxDowntime * ratio), { size: 800, align: "r", color: "6F8398" });
+    });
+    const downtimeSlot = trendChartW / Math.max(1, downtimeHistory.length);
+    downtimeHistory.forEach((item, i) => {
+      const minutes = Number(item.minutes) || 0;
+      const barW = Math.min(0.48, downtimeSlot * 0.56);
+      const height = minutes > 0 ? Math.max(0.03, minutes / maxDowntime * (trendChartH * 0.9)) : 0;
+      const x = trendChartX + i * downtimeSlot + (downtimeSlot - barW) / 2;
+      const y = trendChartY + trendChartH - height;
+      if (height > 0) {
+        const color = peakDowntimeMonth?.month === item.month && minutes > 0 ? "C94B45" : "EF8B32";
+        downtimeBody += S(x, y, barW, height, "", { fill: color, radius: true });
+        downtimeBody += S(x - 0.2, Math.max(1.48, y - 0.26), barW + 0.4, 0.2, shortMinutes(minutes), { size: 780, bold: true, color: "8A4A18", align: "ctr" });
+      } else {
+        downtimeBody += S(x, trendChartY + trendChartH - 0.035, barW, 0.035, "", { fill: "D8E1E9" });
+        downtimeBody += S(x - 0.2, trendChartY + trendChartH - 0.28, barW + 0.4, 0.2, "0", { size: 780, color: "73869A", align: "ctr" });
+      }
+      downtimeBody += S(trendChartX + i * downtimeSlot - 0.05, trendChartY + trendChartH + 0.08, downtimeSlot + 0.1, 0.25, item.month ? item.month.slice(5) + "/" + item.month.slice(2, 4) : "—", { size: 800, color: "526B83", align: "ctr" });
+    });
+    const peakLabel = peakDowntimeMonth && Number(peakDowntimeMonth.minutes) > 0 ? `${peakDowntimeMonth.month} · ${fmt(peakDowntimeMonth.minutes)} นาที · ${peakDowntimeMonth.mainDowntimeCause || "ไม่ระบุสาเหตุ"}` : "ยังไม่มีข้อมูล Downtime";
+    downtimeBody += S(0.72, 6.35, 11.85, 0.62, `สรุป 12 เดือน: Downtime รวม ${fmt(historicalDowntimeTotal)} นาที · เดือนที่หยุดสูงสุด: ${peakLabel}\nดูตารางถัดไปเพื่อเทียบสาเหตุหลักของแต่ละเดือนและ Downtime สะสมแยกเครื่องจักร`, { size: 1000, bold: true, color: "153C63", fill: "F8FAFC", line: "D7E4F1", radius: true });
+    downtimeBody += footer(d.month, slides.length + 1);
+    slides.push(slideXml(downtimeBody));
+
+    const monthlyDowntimeCauseRows = downtimeHistory.map((item) => {
+      const minutes = Number(item.minutes) || 0;
+      const causeMinutes = Number(item.mainDowntimeCauseMinutes) || 0;
+      return [item.month || "—", fmt(minutes), item.mainDowntimeCause || "ไม่มีข้อมูลสาเหตุ", fmt(causeMinutes), minutes > 0 ? `${(causeMinutes / minutes * 100).toFixed(1)}%` : "—"];
+    });
+    tableSlide("Downtime รายเดือนและสาเหตุหลัก / Monthly Downtime Causes", `ย้อนหลัง 12 เดือนสิ้นสุด ${d.month} · สาเหตุหลักและนาทีที่ระบุจากบันทึกการผลิต · ${machineLabel}`, ["เดือน", "Downtime (นาที)", "สาเหตุหลัก", "นาที", "% ของ Downtime"], monthlyDowntimeCauseRows, slides.length + 1);
+
+    const historicalMachineRows = d.machineDowntimeHistory || [];
+    const machineHistoryDowntimeTotal = historicalMachineRows.reduce((sum, item) => sum + (Number(item.downtime) || 0), 0);
+    const historicalMachinePages = Math.max(1, Math.ceil(historicalMachineRows.length / 13));
+    for (let page = 0; page < historicalMachinePages; page++) {
+      const rows = historicalMachineRows.slice(page * 13, (page + 1) * 13).map((v) => {
+        const minutes = Number(v.downtime) || 0;
+        const share = machineHistoryDowntimeTotal > 0 ? (minutes / machineHistoryDowntimeTotal * 100).toFixed(1) + "%" : "—";
+        const note = v.mainNote ? v.mainNote.replace(/\\s+/g, " ").slice(0, 72) : "ไม่มีบันทึกปัญหา";
+        return [v.machine, fmt(minutes), share, v.mainDowntimeCause + (v.mainDowntimeCauseMinutes ? " · " + fmt(v.mainDowntimeCauseMinutes) + " นาที" : ""), note];
+      });
+      tableSlide(`Downtime สะสม 12 เดือนแยกตามเครื่องจักร${historicalMachinePages > 1 ? ` (${page + 1}/${historicalMachinePages})` : ""} / 12-Month Machine Downtime`, `ย้อนหลัง 12 เดือนสิ้นสุด ${d.month} · รวม ${fmt(machineHistoryDowntimeTotal)} นาที · เรียงจากเวลาหยุดมากไปน้อย · ${machineLabel}`, ["เครื่องจักร", "หยุด (นาที)", "% รวม", "สาเหตุหลัก", "ปัญหาที่บันทึกบ่อย"], rows, slides.length + 1);
+    }
     // Per-machine target attainment visual summary. Keep this independent of Part List grouping so the slide remains useful when category mapping is incomplete.
     const performancePageSize = 8;
     const performancePages = Math.max(1, Math.ceil(d.machineBreakdown.length / performancePageSize));
@@ -1102,7 +1163,7 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
     });
     const downtimePages = Math.max(1, Math.ceil(downtimeRows.length / 13));
     for (let page = 0; page < downtimePages; page++) {
-      tableSlide(`สรุป Downtime และปัญหาแยกตามเครื่องจักร${downtimePages > 1 ? ` (${page + 1}/${downtimePages})` : ""} / Machine Downtime Summary`, `${d.month} · Downtime รวม ${fmt(d.downtime)} นาที · เรียงตามเวลาหยุดมากไปน้อย · ปัญหาหลักจากสาเหตุที่บันทึก`, ["เครื่องจักร", "หยุด (นาที)", "% ของหยุดรวม", "สาเหตุหลัก", "บันทึกปัญหาหน้างาน"], downtimeRows.slice(page * 13, (page + 1) * 13), slides.length + 1);
+      tableSlide(`สรุป Downtime และปัญหาแยกตามเครื่องจักรเดือนที่เลือก${downtimePages > 1 ? ` (${page + 1}/${downtimePages})` : ""} / Selected-Month Machine Downtime`, `${d.month} · Downtime รวม ${fmt(d.downtime)} นาที · เรียงตามเวลาหยุดมากไปน้อย · ปัญหาหลักจากสาเหตุที่บันทึก`, ["เครื่องจักร", "หยุด (นาที)", "% ของหยุดรวม", "สาเหตุหลัก", "บันทึกปัญหาหน้างาน"], downtimeRows.slice(page * 13, (page + 1) * 13), slides.length + 1);
     }
     const machinePages = Math.max(1, Math.ceil(d.machineBreakdown.length / 13));
     for (let page = 0; page < machinePages; page++) {
