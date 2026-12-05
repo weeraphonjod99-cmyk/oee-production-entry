@@ -800,7 +800,7 @@
     const targetPct = targetComplete ? d.output / d.targetTotal * 100 : null;
     const targetStatus = (value, count, matched, actual) => {
       const complete = count > 0 && matched === count && value > 0;
-      return complete ? { text: actual >= value ? "\u0E16\u0E36\u0E07\u0E40\u0E1B\u0E49\u0E32" : "\u0E15\u0E48\u0E33\u0E01\u0E27\u0E48\u0E32\u0E40\u0E1B\u0E49\u0E32", color: actual >= value ? "16834A" : "C62828", fill: actual >= value ? "E8F5EC" : "FDECEC" } : { text: matched ? `\u0E40\u0E1B\u0E49\u0E32\u0E44\u0E21\u0E48\u0E04\u0E23\u0E1A ${matched}/${count}` : "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E40\u0E1B\u0E49\u0E32", color: "C62828", fill: "FDECEC" };
+      return complete ? { text: actual >= value ? "\u0E16\u0E36\u0E07\u0E40\u0E1B\u0E49\u0E32" : "\u0E15\u0E48\u0E33\u0E01\u0E27\u0E48\u0E32\u0E40\u0E1B\u0E49\u0E32", color: actual >= value ? "16834A" : "805B00", fill: actual >= value ? "E8F5EC" : "FFF4CC" } : { text: matched ? `\u0E40\u0E1B\u0E49\u0E32\u0E44\u0E21\u0E48\u0E04\u0E23\u0E1A ${matched}/${count}` : "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E40\u0E1B\u0E49\u0E32", color: "C62828", fill: "FDECEC" };
     };
     const overallStatus = targetStatus(d.targetTotal, d.productionCount, d.targetMatched, d.output);
     const missingTargets = Math.max(0, d.productionCount - d.targetMatched);
@@ -829,8 +829,8 @@
     c += line(4, 0.6, 1.22, 12.1, 0, "2878D0");
     const legend = [
       { x: 0.95, color: "28A36A", label: "ถึงเป้า" },
-      { x: 3.25, color: "D94A4A", label: "ต่ำกว่าเป้า" },
-      { x: 5.55, color: "3988D5", label: "เป้าไม่ครบ" },
+      { x: 3.25, color: "F2C230", label: "ต่ำกว่าเป้า" },
+      { x: 5.55, color: "D92D20", label: "เป้าไม่ครบ" },
       { x: 7.85, color: "F2A900", label: "เป้าหมาย 85%" },
       { x: 10.15, color: "F28C28", label: "OEE · แกนขวา" }
     ];
@@ -859,7 +859,7 @@
       const barW = Math.min(0.48, slot * 0.56);
       const height = Math.max(t.total > 0 ? 0.025 : 0, (t.total || 0) / maxOut * (chartH * 0.88));
       const x = cx - barW / 2, y = chartY + chartH - height;
-      const barColor = t.targetComplete ? (t.total >= t.target ? "28A36A" : "D94A4A") : "3988D5";
+      const barColor = t.targetComplete ? (t.total >= t.target ? "28A36A" : "F2C230") : "D92D20";
       c += S(x, y, barW, height, "", { fill: barColor, radius: true });
       if (t.total > 0) c += S(cx - 0.36, y - 0.21, 0.72, 0.17, compact(t.total), { size: 700, bold: true, align: "ctr", color: "38536D" });
       if (t.targetComplete && t.target !== null) targetPoints.push({ x: cx, y: chartY + chartH * (1 - t.target / maxOut), index: i });
