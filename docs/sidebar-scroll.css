@@ -1,0 +1,31 @@
+/* Independent, draggable sidebar scroll area for the full production menu. */
+.app-shell > .side-nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100vh;
+  max-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #7aa0c8 #e5eef7;
+  touch-action: pan-y;
+}
+.app-shell > .side-nav::-webkit-scrollbar {
+  width: 10px;
+}
+.app-shell > .side-nav::-webkit-scrollbar-track {
+  background: #e5eef7;
+  border-radius: 8px;
+}
+.app-shell > .side-nav::-webkit-scrollbar-thumb {
+  background: #7aa0c8;
+  border: 2px solid #e5eef7;
+  border-radius: 8px;
+}
+.app-shell > .side-nav::-webkit-scrollbar-thumb:hover {
+  background: #416f9e;
+}
