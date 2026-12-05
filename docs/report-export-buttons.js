@@ -57,7 +57,7 @@
     const makeSheet = (data, withChart=false) => {
       const statusColumn=data[0]?.findIndex(value=>String(value).toLowerCase().includes('status'))??-1;
       const sheetRows=data.map((row,ri)=>`<row r="${ri+1}" ht="${ri===0?34:24}" customHeight="1">${row.map((value,ci)=>{
-        const style=ri===0?1:ci===statusColumn?(/ถึงเป้า/.test(String(value))?3:/ต่ำกว่าเป้า/.test(String(value))?2:4):0;
+        const style=ri===0?1:ci===statusColumn?(/ต่ำกว่าเป้า/.test(String(value))?4:/ถึงเป้า|เกินเป้า/.test(String(value))?3:/ไม่มีเป้า|ไม่ครบ|ขาดเป้า|ไม่พบเป้า|จับคู่ไม่ได้/.test(String(value))?2:0):0;
         const cell=typeof value==='number'&&Number.isFinite(value)?`<c r="${column(ci)}${ri+1}" s="${style}" t="n"><v>${value}</v></c>`:`<c r="${column(ci)}${ri+1}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${esc(value)}</t></is></c>`;
         return cell;
       }).join('')}</row>`).join('');
