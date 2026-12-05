@@ -1,12 +1,8 @@
-/* Independent, draggable sidebar scroll area for the full production menu. */
-.app-shell > .side-nav {
-  position: sticky;
-  top: 0;
-  align-self: start;
-  height: 100vh;
-  height: 100dvh;
+/* Keep scrolling isolated to the navigation list; report content and account panels stay in place. */
+.app-shell > .side-nav > nav {
   max-height: 100vh;
   max-height: 100dvh;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -14,18 +10,18 @@
   scrollbar-color: #7aa0c8 #e5eef7;
   touch-action: pan-y;
 }
-.app-shell > .side-nav::-webkit-scrollbar {
+.app-shell > .side-nav > nav::-webkit-scrollbar {
   width: 10px;
 }
-.app-shell > .side-nav::-webkit-scrollbar-track {
+.app-shell > .side-nav > nav::-webkit-scrollbar-track {
   background: #e5eef7;
   border-radius: 8px;
 }
-.app-shell > .side-nav::-webkit-scrollbar-thumb {
+.app-shell > .side-nav > nav::-webkit-scrollbar-thumb {
   background: #7aa0c8;
   border: 2px solid #e5eef7;
   border-radius: 8px;
 }
-.app-shell > .side-nav::-webkit-scrollbar-thumb:hover {
+.app-shell > .side-nav > nav::-webkit-scrollbar-thumb:hover {
   background: #416f9e;
 }
