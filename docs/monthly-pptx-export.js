@@ -1380,12 +1380,27 @@ function findProductionCapacity(report) {
         return { ...spec, minutes: Number.isFinite(minutes) ? minutes : 0 };
       });
     };
-    const trendByMonth = new Map(trend.map((entry) => [entry.month, { total: 0, target: 0, capacity: 0, count: 0, targetCount: 0, capacityCount: 0 }]));
+    const logDowntimeTotal = (row, reasons) => {
+      const raw = row.downtimeMinutes;
+      return Math.max(0, raw !== undefined && raw !== null && raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : reasons.reduce((sum, item) => sum + item.minutes, 0));
+    };
+    const trendByMonth = new Map(trend.map((entry) => [entry.month, { total: 0, target: 0, capacity: 0, count: 0, targetCount: 0, capacityCount: 0, downtime: 0, downtimeCauses: Object.fromEntries(downtimeReasonSpecs.map((spec) => [spec.key, 0])) }]));
+    const historicalMachineMap = new Map();
     for (const row of allProductionLogs) {
       const bucket = trendByMonth.get(row.date.slice(0, 7));
       if (!bucket) continue;
       bucket.total += (Number(row.goodQty) || 0) + (Number(row.ngQty) || 0) + (Number(row.testQty) || 0);
       bucket.count++;
+      const reasons = logDowntimeReasons(row), downtime = logDowntimeTotal(row, reasons);
+      bucket.downtime += downtime;
+      reasons.forEach((item) => { bucket.downtimeCauses[item.key] += item.minutes; });
+      const historicalMachine = historicalMachineMap.get(row.machineName) || { machine: row.machineName, downtime: 0, downtimeCauses: Object.fromEntries(downtimeReasonSpecs.map((spec) => [spec.key, 0])), issueNotes: {}, count: 0 };
+      historicalMachine.downtime += downtime;
+      historicalMachine.count++;
+      reasons.forEach((item) => { historicalMachine.downtimeCauses[item.key] += item.minutes; });
+      const note = String(row.note || row.downtimeReason || row.problem || row.issueDescription || "").trim();
+      if (note) historicalMachine.issueNotes[note] = (historicalMachine.issueNotes[note] || 0) + 1;
+      historicalMachineMap.set(row.machineName, historicalMachine);
       const target = reportTargetForLog(row, capacityData);
       const capacity = reportTargetForLog(row, capacityData, 1);
       if (target !== null) { bucket.target += target; bucket.targetCount++; }
@@ -1393,13 +1408,18 @@ function findProductionCapacity(report) {
     }
     trend = trend.map((entry) => {
       const bucket = trendByMonth.get(entry.month);
-      if (!bucket || !bucket.count) return entry;
+      if (!bucket || !bucket.count) return { ...entry, downtime: 0, downtimeCauses: {}, mainDowntimeCause: "ไม่มีข้อมูล Downtime", mainDowntimeCauseMinutes: 0 };
+      const topCause = Object.entries(bucket.downtimeCauses).sort((a, b) => b[1] - a[1])[0];
       return {
         ...entry,
         total: bucket.total,
         target: bucket.targetCount === bucket.count ? bucket.target : null,
         capacity: bucket.capacityCount === bucket.count ? bucket.capacity : null,
-        targetComplete: bucket.targetCount === bucket.count
+        targetComplete: bucket.targetCount === bucket.count,
+        downtime: bucket.downtime,
+        downtimeCauses: bucket.downtimeCauses,
+        mainDowntimeCause: topCause && topCause[1] > 0 ? downtimeReasonSpecs.find((spec) => spec.key === topCause[0])?.label || "ไม่ระบุสาเหตุ" : "ไม่มีข้อมูลสาเหตุ",
+        mainDowntimeCauseMinutes: topCause?.[1] || 0
       };
     });
     const machineMap = /* @__PURE__ */ new Map();
@@ -1415,10 +1435,8 @@ function findProductionCapacity(report) {
       m.output += output;
       m.count++;
       const reasonValues = logDowntimeReasons(row);
-      const reasonTotal = reasonValues.reduce((sum, item) => sum + item.minutes, 0);
-      const rawDowntime = row.downtimeMinutes;
-      const downtime = rawDowntime !== undefined && rawDowntime !== null && rawDowntime !== "" && Number.isFinite(Number(rawDowntime)) ? Number(rawDowntime) : reasonTotal;
-      m.downtime += Math.max(0, downtime);
+      const downtime = logDowntimeTotal(row, reasonValues);
+      m.downtime += downtime;
       reasonValues.forEach((item) => { m.downtimeCauses[item.key] += item.minutes; });
       const issueNote = String(row.note || row.downtimeReason || row.problem || row.issueDescription || "").trim();
       if (issueNote) m.issueNotes[issueNote] = (m.issueNotes[issueNote] || 0) + 1;
@@ -1456,6 +1474,12 @@ function findProductionCapacity(report) {
       categorySpecs,
       categoryDataAvailable,
       actions,
+      downtimeTrend: trend.map(({ month: key, downtime: minutes = 0, mainDowntimeCause = "ไม่มีข้อมูลสาเหตุ", mainDowntimeCauseMinutes = 0 }) => ({ month: key, minutes, mainDowntimeCause, mainDowntimeCauseMinutes })),
+      machineDowntimeHistory: Array.from(historicalMachineMap.values()).map((machineRow) => {
+        const topCause = Object.entries(machineRow.downtimeCauses).sort((a, b) => b[1] - a[1])[0];
+        const topNote = Object.entries(machineRow.issueNotes).sort((a, b) => b[1] - a[1])[0];
+        return { ...machineRow, mainDowntimeCause: topCause && topCause[1] > 0 ? downtimeReasonSpecs.find((spec) => spec.key === topCause[0])?.label || "ไม่ระบุสาเหตุ" : "ไม่มีข้อมูลสาเหตุ", mainDowntimeCauseMinutes: topCause?.[1] || 0, mainNote: topNote?.[0] || "" };
+      }).sort((a, b) => b.downtime - a.downtime),
       machineBreakdown: Array.from(machineMap.values()).map((machineRow) => {
         const topCause = Object.entries(machineRow.downtimeCauses).sort((a, b) => b[1] - a[1])[0];
         const topNote = Object.entries(machineRow.issueNotes).sort((a, b) => b[1] - a[1])[0];
