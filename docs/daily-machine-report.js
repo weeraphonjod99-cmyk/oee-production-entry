@@ -89,6 +89,81 @@
     const legend = document.createElement('div'); legend.className = 'daily-machine-legend';
     legend.innerHTML = '<span><i class="daily-actual-key"></i> ผลิตได้ / Actual</span><span><i class="daily-target-key"></i> เป้าหมาย / Target</span>';
     heading.append(title, legend);
+
+    // Aggregate the visible rows into a plan-capacity overview per machine.
+    const machineTotals = new Map();
+    for (const row of rows) {
+      let total = machineTotals.get(row.machine);
+      if (!total) {
+        total = { machine: row.machine, output: 0, target: 0, targetRows: 0, missingRows: 0, running: 0, stop: 0 };
+        machineTotals.set(row.machine, total);
+      }
+      total.output += row.output;
+      if (row.target !== null && row.target > 0) { total.target += row.target; total.targetRows += 1; }
+      else total.missingRows += 1;
+      total.running += row.runningMinutes || 0;
+      total.stop += row.stopMinutes || 0;
+    }
+    const machineTotalsList = [...machineTotals.values()].sort((a, b) => compareMachineOrder(a.machine, b.machine));
+    const actualTotal = rows.reduce((sum, row) => sum + row.output, 0);
+    const capacityTotal = machineTotalsList.reduce((sum, machine) => sum + machine.target, 0);
+    const runningTotal = rows.reduce((sum, row) => sum + (row.runningMinutes || 0), 0);
+    const stopTotal = rows.reduce((sum, row) => sum + (row.stopMinutes || 0), 0);
+    const completeTargetMachines = machineTotalsList.filter(machine => machine.targetRows > 0 && machine.missingRows === 0).length;
+    const summary = document.createElement('section'); summary.className = 'daily-capacity-summary';
+    const summaryHeading = document.createElement('div'); summaryHeading.className = 'daily-capacity-heading';
+    const summaryTitle = document.createElement('div');
+    summaryTitle.innerHTML = '<h4>ประสิทธิภาพและกำลังผลิตรายวัน / Daily Capacity & Performance</h4><p>กำลังผลิตตามแผน = ผลรวมเป้าหมายในรายงาน · ประสิทธิภาพ = ผลผลิตจริง ÷ เป้าหมาย · ไม่ใช่ค่า OEE</p>';
+    summaryHeading.append(summaryTitle);
+    const kpiGrid = document.createElement('div'); kpiGrid.className = 'daily-capacity-kpis';
+    const metric = (labelText, valueText, noteText, tone) => {
+      const card = document.createElement('div'); card.className = 'daily-capacity-kpi' + (tone ? ' ' + tone : '');
+      const label = document.createElement('span'); label.textContent = labelText;
+      const value = document.createElement('b'); value.textContent = valueText;
+      const note = document.createElement('small'); note.textContent = noteText;
+      card.append(label, value, note); return card;
+    };
+    const fmtCount = value => value.toLocaleString('th-TH', { maximumFractionDigits: 1 });
+    const attainment = capacityTotal > 0 ? actualTotal / capacityTotal * 100 : null;
+    const availability = runningTotal + stopTotal > 0 ? runningTotal / (runningTotal + stopTotal) * 100 : null;
+    kpiGrid.append(
+      metric('ผลผลิตจริง / Actual Output', fmtCount(actualTotal), 'ชิ้น', ''),
+      metric('กำลังผลิตตามแผน / Planned Capacity', capacityTotal > 0 ? fmtCount(capacityTotal) : 'ไม่มีข้อมูล', 'ชิ้น · รวมเป้าหมายที่พบ', capacityTotal > 0 ? '' : 'unknown'),
+      metric('ประสิทธิภาพเทียบเป้า / Plan Attainment', attainment === null ? 'คำนวณไม่ได้' : attainment.toLocaleString('th-TH', { maximumFractionDigits: 1 }) + '%', attainment === null ? 'ยังไม่มีเป้าหมายให้เทียบ' : actualTotal - capacityTotal >= 0 ? 'ถึงหรือเกินกำลังผลิตตามแผน' : 'ต่ำกว่าแผน ' + fmtCount(capacityTotal - actualTotal) + ' ชิ้น', attainment === null ? 'unknown' : attainment >= 100 ? 'met' : 'below'),
+      metric('ความพร้อมตามเวลา / Availability', availability === null ? 'คำนวณไม่ได้' : availability.toLocaleString('th-TH', { maximumFractionDigits: 1 }) + '%', 'เวลาเดินผลิต ÷ (เวลาเดินผลิต + เวลาหยุด)', availability === null ? 'unknown' : '')
+    );
+    const capacityTitle = document.createElement('h5'); capacityTitle.className = 'daily-capacity-chart-title'; capacityTitle.textContent = 'ผลผลิตจริงเทียบกำลังผลิตตามแผนรายเครื่อง / Actual vs Planned Capacity by Machine';
+    const capacityChart = document.createElement('div'); capacityChart.className = 'daily-capacity-chart';
+    for (const machine of machineTotalsList) {
+      const line = document.createElement('div'); line.className = 'daily-capacity-line';
+      const name = document.createElement('b'); name.className = 'daily-capacity-machine'; name.textContent = machine.machine;
+      const plot = document.createElement('div'); plot.className = 'daily-capacity-plot';
+      const hasTarget = machine.targetRows > 0;
+      const scale = Math.max(1, machine.output, machine.target);
+      const fill = document.createElement('i'); fill.className = 'daily-capacity-fill';
+      fill.style.width = (machine.output / scale * 100) + '%';
+      fill.classList.add(!hasTarget || machine.missingRows ? 'unknown' : machine.output >= machine.target ? 'met' : 'below');
+      plot.append(fill);
+      if (hasTarget) { const marker = document.createElement('i'); marker.className = 'daily-capacity-marker'; marker.style.left = (machine.target / scale * 100) + '%'; plot.append(marker); }
+      const values = document.createElement('span'); values.className = 'daily-capacity-values';
+      values.textContent = fmtCount(machine.output) + ' / ' + (hasTarget ? fmtCount(machine.target) : '—') + ' ชิ้น';
+      const result = document.createElement('strong'); result.className = 'daily-capacity-result';
+      if (!hasTarget || machine.missingRows) {
+        result.textContent = machine.missingRows ? 'เป้าหมายไม่มี/ไม่ครบ' : 'ไม่มีเป้าหมาย';
+        result.classList.add('unknown');
+      } else {
+        const percent = machine.output / machine.target * 100;
+        result.textContent = percent.toLocaleString('th-TH', { maximumFractionDigits: 1 }) + '%';
+        result.classList.add(machine.output >= machine.target ? 'met' : 'below');
+      }
+      line.append(name, plot, values, result); capacityChart.append(line);
+    }
+    if (!machineTotalsList.length) {
+      const empty = document.createElement('p'); empty.className = 'daily-capacity-empty'; empty.textContent = 'ไม่มีข้อมูลการผลิตสำหรับวันที่และตัวกรองที่เลือก'; capacityChart.append(empty);
+    }
+    const note = document.createElement('p'); note.className = 'daily-capacity-note';
+    note.textContent = 'สรุปเป้าหมายครบ ' + completeTargetMachines + ' / ' + machineTotalsList.length + ' เครื่อง · สีเขียว = ถึงเป้าหมาย · สีเหลือง = ต่ำกว่าเป้าหมาย · สีแดง = ไม่มีเป้าหมายหรือข้อมูลเป้าไม่ครบ';
+    summary.append(summaryHeading, kpiGrid, capacityTitle, capacityChart, note);
     const bars = document.createElement('div'); bars.className = 'daily-machine-bars';
     if (!rows.length) {
       const loading = [...document.querySelectorAll('button')].some(button => /กำลังโหลดประวัติการผลิต/.test(text(button)));
@@ -162,7 +237,7 @@
       const tooltip = document.createElement('div'); tooltip.className = 'daily-machine-tooltip'; tooltip.setAttribute('role', 'tooltip'); tooltip.textContent = tooltipText;
       item.append(label, track, value, timeSection, status, tooltip); bars.append(item);
     }
-    section.replaceChildren(heading, bars);
+    section.replaceChildren(heading, summary, bars);
     const registryNames = [
       ...[...document.querySelectorAll('[data-machine-report-select] option')].slice(1).map(option => text(option)),
       ...[...document.querySelectorAll('.machine-card-name')].map(text),
