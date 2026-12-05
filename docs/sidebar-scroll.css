@@ -1,27 +1,37 @@
-/* Keep scrolling isolated to the navigation list; report content and account panels stay in place. */
-.app-shell > .side-nav > nav {
-  max-height: 100vh;
-  max-height: 100dvh;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #7aa0c8 #e5eef7;
-  touch-action: pan-y;
-}
-.app-shell > .side-nav > nav::-webkit-scrollbar {
-  width: 10px;
-}
-.app-shell > .side-nav > nav::-webkit-scrollbar-track {
-  background: #e5eef7;
-  border-radius: 8px;
-}
-.app-shell > .side-nav > nav::-webkit-scrollbar-thumb {
-  background: #7aa0c8;
-  border: 2px solid #e5eef7;
-  border-radius: 8px;
-}
-.app-shell > .side-nav > nav::-webkit-scrollbar-thumb:hover {
-  background: #416f9e;
+/* On desktop, only the vertical navigation list scrolls.
+   Compact layouts keep their existing horizontal menu behavior. */
+@media (min-width: 1181px) {
+  .app-shell > .side-nav {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .app-shell > .side-nav > nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #7aa0c8 #e5eef7;
+    touch-action: pan-y;
+  }
+  .app-shell > .side-nav > nav::-webkit-scrollbar {
+    width: 10px;
+  }
+  .app-shell > .side-nav > nav::-webkit-scrollbar-track {
+    background: #e5eef7;
+    border-radius: 8px;
+  }
+  .app-shell > .side-nav > nav::-webkit-scrollbar-thumb {
+    background: #7aa0c8;
+    border: 2px solid #e5eef7;
+    border-radius: 8px;
+  }
+  .app-shell > .side-nav > nav::-webkit-scrollbar-thumb:hover {
+    background: #416f9e;
+  }
 }
