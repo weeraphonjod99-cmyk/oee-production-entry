@@ -173,7 +173,7 @@
     if(oeePath)out+='<path d="'+oeePath+'" class="moc-oee-line"/>';
     entries.forEach((e,i)=>{
       const center=L+group*i+group/2, actualX=center-bw/2, barY=y(e.output), barH=Math.max(0,T+PH-barY);
-      const color=e.targetComplete?(e.output>=e.target?"#18a66a":"#e23d45"):"#3988d5";
+      const color=e.targetComplete?(e.output>=e.target?"#18a66a":"#f2c230"):"#d92d20";
       const attainment=e.targetComplete&&e.target>0?e.output/e.target*100:null;
       const amountLabel=short(e.output), detail=e.month+" · ผลผลิต "+format(e.output)+" ชิ้น · "+(e.targetComplete?"เป้าหมาย "+format(e.target)+" · ทำได้ "+attainment.toFixed(1)+"% · ส่วนต่าง "+(e.output-e.target>=0?"+":"")+format(e.output-e.target):"จับคู่เป้าได้ "+e.matched+"/"+e.count+" รายการ"+(Object.keys(e.unmatchedParts).length?" · ยังขาด: "+Object.keys(e.unmatchedParts).join(", "):""))+" · OEE "+(e.oee===null?"ไม่มีข้อมูล":e.oee.toFixed(1)+"%");
       const inside=barH>34;
