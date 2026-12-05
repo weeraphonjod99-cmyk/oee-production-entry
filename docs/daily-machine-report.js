@@ -39,21 +39,35 @@
     if (button && button.getAttribute('aria-pressed') !== 'true') button.click();
   };
   const findColumn = (headers, pattern) => headers.findIndex(header => pattern.test(text(header)));
+  const pendingPdfFrames = new WeakSet();
   const patchDailyPdfPreview = summary => {
-    if (!summary) return;
     const frame = document.querySelector('iframe[title="รายงานการผลิตประจำวัน"]');
-    if (!frame || !frame.srcdoc || !frame.srcdoc.includes('<h2>Charts</h2>')) return;
-    const start = '<!--DAILY_CAPACITY_START-->';
-    const end = '<!--DAILY_CAPACITY_END-->';
-    const style = `.daily-capacity-summary{margin:14px 0;padding:12px;border:1px solid #c8dff3;border-radius:8px;background:#f2f8fd;color:#173b5e;break-inside:avoid}.daily-capacity-heading h4{margin:0 0 4px;font-size:14px}.daily-capacity-heading p,.daily-capacity-note{margin:0;color:#5b7084;font-size:9px;line-height:1.45}.daily-capacity-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:9px 0}.daily-capacity-kpi{display:flex;flex-direction:column;gap:2px;padding:6px;border:1px solid #d4e3ef;border-radius:6px;background:white}.daily-capacity-kpi span,.daily-capacity-kpi small{font-size:8px;color:#526679}.daily-capacity-kpi b{font-size:12px;color:#153d66;overflow-wrap:anywhere}.daily-capacity-kpi.met b,.daily-capacity-result.met{color:#138044}.daily-capacity-kpi.below b,.daily-capacity-result.below{color:#9a6700}.daily-capacity-kpi.unknown b,.daily-capacity-result.unknown{color:#b42318}.daily-capacity-chart-title{margin:9px 0 5px;font-size:10px}.daily-capacity-chart{display:flex;flex-direction:column;gap:3px}.daily-capacity-line{display:grid;grid-template-columns:105px 1fr 105px 70px;align-items:center;gap:6px;min-height:17px;padding:2px 5px;border-radius:4px;background:#fff;break-inside:avoid}.daily-capacity-machine{font-size:8px;overflow-wrap:anywhere}.daily-capacity-plot{position:relative;height:8px;border-radius:5px;background:#e5edf4}.daily-capacity-fill{position:absolute;inset:0 auto 0 0;min-width:2px;border-radius:5px;background:#3986df}.daily-capacity-fill.met{background:#19a45b}.daily-capacity-fill.below{background:#e8b422}.daily-capacity-fill.unknown{background:#e34b4b}.daily-capacity-marker{position:absolute;top:-2px;width:2px;height:12px;background:#173b5e}.daily-capacity-values{font-size:8px;text-align:right;white-space:nowrap}.daily-capacity-result{font-size:8px;text-align:right}.daily-capacity-note{margin-top:6px}`;
-    let html = summary.outerHTML;
-    const existingStart = frame.srcdoc.indexOf(start);
-    const existingEnd = frame.srcdoc.indexOf(end);
-    let srcdoc = frame.srcdoc;
-    if (existingStart >= 0 && existingEnd > existingStart) srcdoc = srcdoc.slice(0, existingStart) + srcdoc.slice(existingEnd + end.length);
-    const marker = start + '<style>' + style + '</style>' + html + end + '<h2>Charts</h2>';
-    srcdoc = srcdoc.replace('<h2>Charts</h2>', marker);
-    if (srcdoc !== frame.srcdoc) frame.srcdoc = srcdoc;
+    if (!frame) return;
+    const apply = currentSummary => {
+      if (!currentSummary || !frame.srcdoc || !frame.srcdoc.includes('<h2>Charts</h2>')) return false;
+      const startMarker = '<!--DAILY_CAPACITY_START-->';
+      const endMarker = '<!--DAILY_CAPACITY_END-->';
+      const style = `.daily-capacity-summary{margin:14px 0;padding:12px;border:1px solid #c8dff3;border-radius:8px;background:#f2f8fd;color:#173b5e;break-inside:avoid}.daily-capacity-heading h4{margin:0 0 4px;font-size:14px}.daily-capacity-heading p,.daily-capacity-note{margin:0;color:#5b7084;font-size:9px;line-height:1.45}.daily-capacity-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:9px 0}.daily-capacity-kpi{display:flex;flex-direction:column;gap:2px;padding:6px;border:1px solid #d4e3ef;border-radius:6px;background:white}.daily-capacity-kpi span,.daily-capacity-kpi small{font-size:8px;color:#526679}.daily-capacity-kpi b{font-size:12px;color:#153d66;overflow-wrap:anywhere}.daily-capacity-kpi.met b,.daily-capacity-result.met{color:#138044}.daily-capacity-kpi.below b,.daily-capacity-result.below{color:#9a6700}.daily-capacity-kpi.unknown b,.daily-capacity-result.unknown{color:#b42318}.daily-capacity-chart-title{margin:9px 0 5px;font-size:10px}.daily-capacity-chart{display:flex;flex-direction:column;gap:3px}.daily-capacity-line{display:grid;grid-template-columns:105px 1fr 105px 70px;align-items:center;gap:6px;min-height:17px;padding:2px 5px;border-radius:4px;background:#fff;break-inside:avoid}.daily-capacity-machine{font-size:8px;overflow-wrap:anywhere}.daily-capacity-plot{position:relative;height:8px;border-radius:5px;background:#e5edf4}.daily-capacity-fill{position:absolute;inset:0 auto 0 0;min-width:2px;border-radius:5px;background:#3986df}.daily-capacity-fill.met{background:#19a45b}.daily-capacity-fill.below{background:#e8b422}.daily-capacity-fill.unknown{background:#e34b4b}.daily-capacity-marker{position:absolute;top:-2px;width:2px;height:12px;background:#173b5e}.daily-capacity-values{font-size:8px;text-align:right;white-space:nowrap}.daily-capacity-result{font-size:8px;text-align:right}.daily-capacity-note{margin-top:6px}`;
+      let srcdoc = frame.srcdoc;
+      const oldStart = srcdoc.indexOf(startMarker), oldEnd = srcdoc.indexOf(endMarker);
+      if (oldStart >= 0 && oldEnd > oldStart) srcdoc = srcdoc.slice(0, oldStart) + srcdoc.slice(oldEnd + endMarker.length);
+      srcdoc = srcdoc.replace('<h2>Charts</h2>', startMarker + '<style>' + style + '</style>' + currentSummary.outerHTML + endMarker + '<h2>Charts</h2>');
+      if (srcdoc !== frame.srcdoc) frame.srcdoc = srcdoc;
+      return true;
+    };
+    const currentSummary = document.querySelector('.daily-machine-summary .daily-capacity-summary') || summary;
+    if (apply(currentSummary)) return;
+    // The report generator fills iframe.srcdoc asynchronously after opening the preview.
+    if (pendingPdfFrames.has(frame)) return;
+    pendingPdfFrames.add(frame);
+    let attempts = 0;
+    const retry = () => {
+      if (!frame.isConnected || attempts++ >= 40) { pendingPdfFrames.delete(frame); return; }
+      const latestSummary = document.querySelector('.daily-machine-summary .daily-capacity-summary') || summary;
+      if (apply(latestSummary)) { pendingPdfFrames.delete(frame); return; }
+      setTimeout(retry, 250);
+    };
+    setTimeout(retry, 200);
   };
   const render = () => {
     const root = document.querySelector('.production-report');
