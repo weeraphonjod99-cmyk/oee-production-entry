@@ -192,25 +192,31 @@
     const scope=report.querySelector(".mr-scope")?.textContent || "";
     const cutoff=scope.match(/(?:ถึง|through)\s*(\d{4}-\d{2}-\d{2})/)?.[1] || "9999-12-31";
     const {capacity,logs}=findSources(report);
-    const oeeByMonth=new Map();
-    report.querySelectorAll(".mr-trend > div").forEach(el=>{
-      const key=el.querySelector("span")?.textContent?.trim()||"",raw=el.querySelector("strong")?.textContent?.trim()||"";
-      const value=Number(raw.replace("%",""));
-      if(/^\d{4}-\d{2}$/.test(key)&&Number.isFinite(value))oeeByMonth.set(key,value);
-    });
+    // Calculate each month's OEE from the full production log history, rather than the six-month display-only trend.
     const oldOee=report.querySelector(".mr-trend");
     if(oldOee){
       const title=[...report.querySelectorAll("h2,h3,h4")].find(el=>/Monthly KPI Trend|แนวโน้ม OEE/i.test(el.textContent||""));
       if(title){let card=title;while(card&&card!==report&&!card.contains(oldOee))card=card.parentElement;if(card&&card!==report)card.hidden=true;}
     }
-    const months=monthRange(month), buckets=new Map(months.map(key=>[key,{month:key,output:0,target:0,count:0,matched:0}]));
+    const months=monthRange(month), buckets=new Map(months.map(key=>[key,{month:key,output:0,target:0,count:0,matched:0,good:0,ng:0,run:0,downtime:0}]));
     for(const row of logs){
       if(!row?.date || row.date>cutoff || (machine && row.machineName!==machine)) continue;
       const bucket=buckets.get(row.date.slice(0,7)); if(!bucket) continue;
-      bucket.output+=(Number(row.goodQty)||0)+(Number(row.ngQty)||0)+(Number(row.testQty)||0); bucket.count++;
+      const good=Number(row.goodQty)||0, ng=Number(row.ngQty)||0, test=Number(row.testQty)||0;
+      const downtimeKeys=["changeoverMinutes","inspectionMinutes","equipmentRepairMinutes","moldRepairMinutes","materialChangeMinutes","emergencyStopMinutes","meetingMinutes","plannedStopMinutes","newModelMinutes"];
+      const manualMeeting=String(row.buttonDetails||"").includes("H ")||String(row.buttonDetails||"").includes("ประชุม/5S")||String(row.buttonDetails||"").includes("Meeting");
+      const downtime=downtimeKeys.reduce((sum,key)=>{let value=Number(row[key]||0);if(key==="meetingMinutes"&&!manualMeeting)value=Math.max(value-130,0);return sum+value;},0);
+      const run=Number(row.normalMinutes)||0;
+      bucket.good+=good; bucket.ng+=ng; bucket.run+=run; bucket.downtime+=downtime;
+      bucket.output+=good+ng+test; bucket.count++;
       const target=targetFor(row,capacity); if(target!==null){bucket.target+=target;bucket.matched++;}
     }
-    const entries=[...buckets.values()].map(row=>({...row,oee:oeeByMonth.has(row.month)?oeeByMonth.get(row.month):null,targetComplete:row.count>0&&row.matched===row.count}));
+    const entries=[...buckets.values()].map(row=>{
+      const quality=row.good+row.ng>0?row.good/(row.good+row.ng):null;
+      const availability=row.run+row.downtime>0?row.run/(row.run+row.downtime):null;
+      const oee=row.count>0&&quality!==null&&availability!==null?quality*availability:null;
+      return {...row,oee:oee===null?null:oee*100,targetComplete:row.count>0&&row.matched===row.count};
+    });
     const total=entries.reduce((sum,row)=>sum+row.output,0), active=entries.filter(row=>row.count>0);
     const complete=active.filter(row=>row.targetComplete).length, focus=entries[entries.length-1], previous=entries[entries.length-2];
     const delta=previous.output?((focus.output-previous.output)/previous.output*100):null;
