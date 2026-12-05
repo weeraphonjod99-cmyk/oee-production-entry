@@ -14,10 +14,13 @@
   <link rel="stylesheet" href="./monthly-report.css?v=empty-month-shortcut-20261202" /></head>
   <body>
     <div id="root">
-      <div style="font-family:Segoe UI,Arial,sans-serif;padding:32px;line-height:1.6;color:#172033">
-        <h1 style="font-size:22px;margin:0 0 8px">JRTL Production Management System (JRTL-PMS)</h1>
-        <p style="margin:0 0 12px">กำลังเริ่มต้นระบบ JRTL-PMS โปรดรอสักครู่...</p>
-        <p style="margin:0">หากหน้าไม่เปลี่ยนหลังจากรอประมาณ 30 วินาที ให้รีเฟรชหน้านี้อีกครั้ง</p>
+      <div role="status" aria-live="polite" style="min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#f1f7fc;font-family:Segoe UI,Arial,sans-serif;color:#153e68">
+        <style>@keyframes jrtl-load-spin{to{transform:rotate(360deg)}}</style>
+        <section style="width:min(440px,100%);box-sizing:border-box;padding:30px;border:1px solid #cfe0f2;border-radius:18px;background:#fff;box-shadow:0 14px 40px rgba(21,62,104,.10);text-align:center">
+          <div aria-hidden="true" style="width:34px;height:34px;margin:0 auto 16px;border:4px solid #dbeafe;border-top-color:#2878c8;border-radius:50%;animation:jrtl-load-spin .85s linear infinite"></div>
+          <h1 style="font-size:20px;margin:0 0 8px">JRTL Production Management System</h1>
+          <p style="margin:0;color:#55718e;line-height:1.6">กำลังโหลดข้อมูลและเริ่มต้นระบบ โปรดรอสักครู่...</p>
+        </section>
       </div>
     </div>
     <script type="module">
@@ -58,7 +61,7 @@ function $R(e,t){
 }`;
       const targetFallbackAnchor=`function Bd(e,t){`;
       if(code.includes(targetFallbackAnchor))code=code.replace(targetFallbackAnchor,ordinalTargetFallback+targetFallbackAnchor);
-      else console.warn("Target fallback insertion anchor missing");const matcherAnchor=`function Bd(e,t){`;const matcherExport=`globalThis.__JRTL_TARGET_FOR_LOG__=log=>Bd(log,globalThis.__JRTL_CAPACITY_CONTEXT__||globalThis.__JRTL_CAPACITY__);function Bd(e,t){`;if(code.includes(matcherAnchor))code=code.replace(matcherAnchor,matcherExport);else console.warn("Target matcher export anchor missing");await import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));})().catch(error=>{console.error('Production report module failed to load',error);});}
+      else console.warn("Target fallback insertion anchor missing");const matcherAnchor=`function Bd(e,t){`;const matcherExport=`globalThis.__JRTL_TARGET_FOR_LOG__=log=>Bd(log,globalThis.__JRTL_CAPACITY_CONTEXT__||globalThis.__JRTL_CAPACITY__);function Bd(e,t){`;if(code.includes(matcherAnchor))code=code.replace(matcherAnchor,matcherExport);else console.warn("Target matcher export anchor missing");await import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));})().catch(error=>{console.error('Production report module failed to load',error);const root=document.getElementById('root');if(root){root.innerHTML='';const wrap=document.createElement('main');wrap.setAttribute('role','alert');wrap.style.cssText='min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#fff5f5;font-family:Segoe UI,Arial,sans-serif;color:#7f1d1d';const card=document.createElement('section');card.style.cssText='width:min(520px,100%);box-sizing:border-box;padding:28px;border:1px solid #fecaca;border-radius:16px;background:#fff;box-shadow:0 12px 34px rgba(127,29,29,.10)';const title=document.createElement('h1');title.textContent='เริ่มต้นระบบไม่สำเร็จ';title.style.cssText='font-size:21px;margin:0 0 10px';const message=document.createElement('p');message.textContent='โหลดหน้าเว็บได้ แต่เริ่มระบบไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองโหลดใหม่';message.style.cssText='color:#5f2930;line-height:1.6;margin:0 0 8px';const detail=document.createElement('small');detail.textContent=error&&error.message?error.message:'';detail.style.cssText='display:block;color:#8a6060;overflow-wrap:anywhere;margin:10px 0 18px';const retry=document.createElement('button');retry.type='button';retry.textContent='ลองโหลดใหม่';retry.style.cssText='border:0;border-radius:8px;padding:11px 18px;background:#b42318;color:#fff;font-weight:700;cursor:pointer';retry.addEventListener('click',()=>location.reload());card.append(title,message,detail,retry);wrap.append(card);root.append(wrap);}});}
     </script>
     <link rel="stylesheet" href="./assets/main-JO7NMJ7P.css?v=daily-target-attainment-20261202" />
     <link rel="stylesheet" href="./assets/main-machine-management-20261102-groupchart.css?v=production-trend-part-machine-20261102" />
