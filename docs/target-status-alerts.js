@@ -13,7 +13,7 @@
     `;
     document.head.append(style);
   };
-  const missing = /(?:ไม่มี|ขาด|ไม่ครบ|ไม่พบ|ยังไม่มี|จับคู่ไม่ได้).{0,28}(?:เป้า|target)|(?:เป้า|target).{0,28}(?:ไม่มี|ขาด|ไม่ครบ|ไม่ตรง|ไม่พบ|unmatched|missing)|unmatched target|missing target/i;
+  const missing = /(?:ไม่มี|ขาด|ไม่ครบ|ไม่พบ|ยังไม่มี|จับคู่ไม่ได้).{0,28}(?:เป้า|target)|(?:เป้า|target).{0,28}(?:ไม่มี|ขาด|ไม่ครบ|ไม่ตรง|ไม่พบ|unmatched|missing)|(?:ชื่อเครื่อง|machine|part|รหัส|เป้า|target).{0,24}(?:ไม่ตรงกัน|ไม่ตรง|mismatch|ผิด)|(?:ไม่ตรงกัน|mismatch).{0,24}(?:เป้า|target|รหัส)|unmatched target|missing target/i;
   const below = /ต่ำกว่าเป้า|ต่ำกว่าเป้าหมาย|ต่ำกว่าแผน|below target|under target/i;
   const scan = root => {
     if (!root || root.nodeType !== 1) return;
