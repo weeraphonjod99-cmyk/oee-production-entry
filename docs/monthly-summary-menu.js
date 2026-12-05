@@ -138,8 +138,8 @@
     if (!candidates.length) return null;
     const rates = candidates.map(row => {
       const positive = value => Number.isFinite(Number(value)) && Number(value) > 0;
-      if (positive(row.kpi85PerMinute)) return Number(row.kpi85PerMinute);
       if (positive(row.target8h)) return Number(row.target8h) / 480;
+      if (positive(row.kpi85PerMinute)) return Number(row.kpi85PerMinute);
       if (positive(row.kpi100PerMinute)) return Number(row.kpi100PerMinute) * .85;
       if (positive(row.target8h100)) return Number(row.target8h100) / 480 * .85;
       return null;
