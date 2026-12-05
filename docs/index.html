@@ -36,7 +36,7 @@ function $R(e,t){
  const direct=__JRTL_ORIGINAL_TARGET_MATCH(e,t);
  if(direct||!t)return direct;
  const machineText=e.machineName||e.machineId||"",machine=KR(machineText),machineKey=__JRTL_machineKey(machineText);
- const part=KR(String(e.partNo||"").replace(/^NMS\//i,"")),ordinal=__JRTL_stepOrdinal(e.step);
+ const part=KR(String(e.partNo||"").replace(/^NMS\\//i,"")),ordinal=__JRTL_stepOrdinal(e.step);
  if(!part)return null;
  let cache=__JRTL_ordinalTargetCache.get(t);
  if(!cache){cache=new Map;__JRTL_ordinalTargetCache.set(t,cache)}
@@ -50,8 +50,8 @@ function $R(e,t){
   return machineKey&&targetKey?machineKey===targetKey:KR(targetMachine)===machine
  };
  const machineRecords=[...records].filter(machineMatches);
- const exact=machineRecords.filter(record=>KR(String(record.partNo||"").replace(/^NMS\//i,""))===part);
- const candidates=exact.length?exact:machineRecords.filter(record=>qr(String(record.partNo||"").replace(/^NMS\//i,""))&&qr(part)&&qr(String(record.partNo||"").replace(/^NMS\//i,""))===qr(part));
+ const exact=machineRecords.filter(record=>KR(String(record.partNo||"").replace(/^NMS\\//i,""))===part);
+ const candidates=exact.length?exact:machineRecords.filter(record=>qr(String(record.partNo||"").replace(/^NMS\\//i,""))&&qr(part)&&qr(String(record.partNo||"").replace(/^NMS\\//i,""))===qr(part));
  const stepMatches=ordinal?candidates.filter(record=>__JRTL_stepOrdinal(record.step)===ordinal):candidates;
  const nameMatches=stepMatches.filter(record=>KR(record.productName||"")===KR(e.productName||""));
  const matches=nameMatches.length?nameMatches:stepMatches;
