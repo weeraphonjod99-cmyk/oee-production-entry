@@ -97,7 +97,7 @@
   };
   const targetFor = (log, data) => {
     if (!log) return null;
-    if (typeof window.__JRTL_TARGET_FOR_LOG__ === "function") { const result = window.__JRTL_TARGET_FOR_LOG__(log); return result?.matched && Number.isFinite(result.targetQty) ? result.targetQty : null; }
+    if (typeof window.__JRTL_TARGET_FOR_LOG__ === "function") { const result = window.__JRTL_TARGET_FOR_LOG__(log); if (result?.matched && Number.isFinite(result.targetQty)) return result.targetQty; }
     if (!data?.machines?.length) return null;
     const machine = machineKey(log.machineName || log.machineId || log.machine), partValues = [log.partNo, log.partNumber, log.part, log.productNo, log.productCode, log.productName, log.partName, log.itemName].filter(Boolean);
     const parts = new Set(partValues.map(partKey).filter(Boolean)), step = stepKey(log.step);
