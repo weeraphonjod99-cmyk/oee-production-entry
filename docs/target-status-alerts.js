@@ -15,8 +15,21 @@
   };
   const missing = /(?:ไม่มี|ขาด|ไม่ครบ|ไม่พบ|ยังไม่มี|จับคู่ไม่ได้).{0,28}(?:เป้า|target)|(?:เป้า|target).{0,28}(?:ไม่มี|ขาด|ไม่ครบ|ไม่ตรง|ไม่พบ|unmatched|missing)|(?:ชื่อเครื่อง|machine|part|รหัส|เป้า|target).{0,24}(?:ไม่ตรงกัน|ไม่ตรง|mismatch|ผิด)|(?:ไม่ตรงกัน|mismatch).{0,24}(?:เป้า|target|รหัส)|unmatched target|missing target/i;
   const below = /ต่ำกว่าเป้า|ต่ำกว่าเป้าหมาย|ต่ำกว่าแผน|below target|under target/i;
+  const updateLegend = root => {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let textNode;
+    while ((textNode = walker.nextNode())) {
+      const original = textNode.nodeValue || "";
+      const updated = original
+        .replace(/แดง\\s*=\\s*ต่ำกว่าเป้า/g, "เหลือง = ต่ำกว่าเป้า · แดง = ไม่มีเป้าหมาย")
+        .replace(/red\\s*=\\s*below/gi, "yellow = below target · red = target missing");
+      if (updated !== original) textNode.nodeValue = updated;
+    }
+  };
   const scan = root => {
     if (!root || root.nodeType !== 1) return;
+    updateLegend(root);
     const nodes = [];
     if (root.matches?.("strong,span,small,b,td,th,button,[role=status],[class*=badge],[class*=status]")) nodes.push(root);
     nodes.push(...root.querySelectorAll?.("strong,span,small,b,td,th,button,[role=status],[class*=badge],[class*=status]") || []);
