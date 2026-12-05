@@ -22,8 +22,8 @@
     while ((textNode = walker.nextNode())) {
       const original = textNode.nodeValue || "";
       const updated = original
-        .replace(/แดง\\s*=\\s*ต่ำกว่าเป้า/g, "เหลือง = ต่ำกว่าเป้า · แดง = ไม่มีเป้าหมาย")
-        .replace(/red\\s*=\\s*below/gi, "yellow = below target · red = target missing");
+        .replace(/แดง\s*=\s*ต่ำกว่าเป้า/g, "เหลือง = ต่ำกว่าเป้า · แดง = ไม่มีเป้าหมาย")
+        .replace(/red\s*=\s*below/gi, "yellow = below target · red = target missing");
       if (updated !== original) textNode.nodeValue = updated;
     }
   };
@@ -35,7 +35,7 @@
     nodes.push(...root.querySelectorAll?.("strong,span,small,b,td,th,button,[role=status],[class*=badge],[class*=status]") || []);
     for (const node of nodes) {
       if (node.dataset.jrtlTargetAlertDone === "1") continue;
-      const label = (node.innerText || node.textContent || "").replace(/\\s+/g, " ").trim();
+      const label = (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim();
       if (!label || label.length > 150) continue;
       if ([...node.children].some(child => (child.innerText || child.textContent || "").trim() === label)) continue;
       if (missing.test(label)) {
