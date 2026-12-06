@@ -48,13 +48,15 @@
     const headersAt = rows.findIndex(row => row.map(normalizeHeader).some(isPartNo) && row.map(normalizeHeader).some(isPartName));
     if (headersAt < 0) throw new Error(`Missing headers: ${sheet.name}`);
     const headers = rows[headersAt].map(normalizeHeader);
-    const noAt = headers.findIndex(isPartNo);
-    const nameAt = headers.findIndex(isPartName);
-    return rows.slice(headersAt + 1).flatMap(row => {
+    const noColumns = headers.map((value, index) => isPartNo(value) ? index : -1).filter(index => index >= 0);
+    const nameColumns = headers.map((value, index) => isPartName(value) ? index : -1).filter(index => index >= 0);
+    const pairs = noColumns.map((noAt, index) => ({noAt, nameAt:nameColumns[index] ?? nameColumns.at(-1)})).filter(pair => pair.nameAt !== undefined);
+    if (!pairs.length) throw new Error(`Missing paired part columns: ${sheet.name}`);
+    return rows.slice(headersAt + 1).flatMap(row => pairs.flatMap(({noAt, nameAt}) => {
       const partNo = clean(row[noAt]);
       if (!partNo || isPartNo(partNo)) return [];
-      return String(row[noAt]).split(/\n+/).map(clean).filter(Boolean).map(partNo => ({ partNo, partName: clean(row[nameAt]), category: sheet.name }));
-    });
+      return String(row[noAt]).split(/\n+/).map(clean).filter(Boolean).map(value => ({partNo:value, partName:clean(row[nameAt]), category:sheet.name}));
+    }));
   };
 
   async function loadCategories() {
@@ -81,6 +83,14 @@
         const numericFamily = id.match(/^(\d{6,})(?:[a-z]{1,2}(?:boi)?)?$/);
         if (numericFamily) add(numericFamily[1], item);
       }
+      const zeroAliases = new Map();
+      for (const [id, item] of next) {
+        const alias = id.replace(/00$/, '');
+        if (alias === id || !/^\d{6,}$/.test(alias) || next.has(alias)) continue;
+        if (!zeroAliases.has(alias)) zeroAliases.set(alias, item);
+        else if (zeroAliases.get(alias) && zeroAliases.get(alias).category !== item.category) zeroAliases.set(alias, null);
+      }
+      for (const [alias, item] of zeroAliases) if (item && !next.has(alias)) next.set(alias, item);
       categoryByPart.clear();
       for (const [id, item] of next) categoryByPart.set(id, item);
       window.__JRTL_PART_CATEGORY_MAP__ = categoryByPart;
