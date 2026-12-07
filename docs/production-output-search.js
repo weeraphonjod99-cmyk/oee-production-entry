@@ -94,9 +94,17 @@
       setText(panel.querySelector('[data-pos-ng]'), fmt(ng));
       setText(panel.querySelector('[data-pos-total]'), fmt(good + ng));
       setText(panel.querySelector('[data-pos-count]'), fmt(count));
+      const machineSelect = [...root.querySelectorAll('select')].find(select => {
+        const options = [...select.options].map(option => norm(option.textContent));
+        return options.some(option => option.includes('sw4 nms')) && options.some(option => option.includes('all machines'));
+      });
+      const selectedMachine = clean(machineSelect?.selectedOptions?.[0]?.textContent);
+      const machineLabel = /all machines|ทุกเครื่อง/i.test(selectedMachine) ? '' : selectedMachine;
+      const dateLabel = from && to ? (from === to ? from : from + ' – ' + to) : from || to || 'ทุกวันที่มีข้อมูล';
       const note = invalidDates ? 'กรุณาเลือกวันที่เริ่มต้นไม่เกินวันที่สิ้นสุด'
         : matches.length ? 'พบ ' + fmt(count) + ' บันทึก / ' + fmt(matches.length) + ' แถวสรุป · รวม = งานดี + งานเสีย · งานทดลองแยกต่างหาก ' + fmt(test) + ' ชิ้น · อ้างอิงตัวกรองรายงานปัจจุบัน' + (matches.length > 200 ? ' · แสดงรายละเอียด 200 แถวแรก ยอดสรุปรวมทุกรายการที่พบ' : '')
-        : 'ไม่พบรายการผลิตตามวันที่และคำค้นนี้';
+        : tokens.length ? 'ไม่พบรายการผลิตที่ตรงกับคำค้นในช่วง ' + dateLabel
+        : 'ไม่พบรายการบันทึกผลิต' + (machineLabel ? 'ของเครื่อง ' + machineLabel : '') + ' ในช่วง ' + dateLabel + ' · ตรวจสอบแผนการผลิตหรือการบันทึกยอด';
       setText(panel.querySelector('[data-pos-note]'), note);
       const html = matches.length ? matches.slice(0, 200).map(entry =>
         '<tr><td>' + esc(entry.date) + '</td><td>' + esc(entry.machine) + '<small>' + esc(entry.shift) + '</small></td><td>' + esc(entry.part) + '</td><td>' + fmt(entry.good) + '</td><td>' + fmt(entry.ng) + '</td><td>' + fmt(entry.good + entry.ng) + '</td></tr>'
