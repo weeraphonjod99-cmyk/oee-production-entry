@@ -94,7 +94,7 @@
       setText(panel.querySelector('[data-pos-ng]'), fmt(ng));
       setText(panel.querySelector('[data-pos-total]'), fmt(good + ng));
       setText(panel.querySelector('[data-pos-count]'), fmt(count));
-      const machineSelect = [...root.querySelectorAll('select')].find(select => {
+      const machineSelect = [...document.querySelectorAll('select')].find(select => {
         const options = [...select.options].map(option => norm(option.textContent));
         return options.some(option => option.includes('sw4 nms')) && options.some(option => option.includes('all machines'));
       });
