@@ -19,7 +19,7 @@
     ['sw8 lc door', 'sw8 door lc'],
   ]);
   const machineIdentity = name => {
-    const key = name.trim().replace(/\\s+/g, ' ').toLocaleLowerCase('en');
+    const key = name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
     return machineAliases.get(key) || key;
   };
   const machineDisplayName = name => machineOrder.find(candidate => machineIdentity(candidate) === machineIdentity(name)) || name.trim();
