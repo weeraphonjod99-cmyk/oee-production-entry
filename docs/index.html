@@ -184,11 +184,11 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
       };
       const __dailyReportRows=group=>{
         const month=String(globalThis.__JRTL_WEEKLY_REPORT_MONTH__||""),today=String(globalThis.__JRTL_WEEKLY_REPORT_TODAY__||""),logs=globalThis.__JRTL_WEEKLY_REPORT_GROUPS__?.[group]||[];
-        if(!/^\\d{4}-\\d{2}$/.test(month))return [];
+        if(!/^\d{4}-\d{2}$/.test(month))return [];
         const monthEnd=new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0);
-        const cutoff=today&&/^\\d{4}-\\d{2}-\\d{2}$/.test(today)&&today.slice(0,7)===month?new Date(...today.split("-").map((v,i)=>i===1?Number(v)-1:Number(v))):monthEnd;
+        const cutoff=today&&/^\d{4}-\d{2}-\d{2}$/.test(today)&&today.slice(0,7)===month?new Date(...today.split("-").map((v,i)=>i===1?Number(v)-1:Number(v))):monthEnd;
         const end=__weeklyReportDate(cutoff<monthEnd?cutoff:monthEnd),grouped=new Map();
-        for(const row of logs){const date=String(row.date||"").slice(0,10);if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)||date.slice(0,7)!==month||date>end)continue;
+        for(const row of logs){const date=String(row.date||"").slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date.slice(0,7)!==month||date>end)continue;
           let b=grouped.get(date);if(!b){b={date,good:0,ng:0,test:0,run:0,downtime:0,count:0};grouped.set(date,b)}
           b.good+=Number(row.goodQty)||0;b.ng+=Number(row.ngQty)||0;b.test+=Number(row.testQty)||0;b.run+=Number(row.normalMinutes)||0;
           try{b.downtime+=Number(globalThis.__JRTL_WEEKLY_DOWNTIME__?.(row))||0}catch{}b.count++;
