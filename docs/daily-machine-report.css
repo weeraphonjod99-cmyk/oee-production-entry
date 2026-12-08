@@ -57,7 +57,7 @@
 .daily-capacity-fill{position:absolute;inset:0 auto 0 0;min-width:2px;border-radius:6px;background:#3986df}
 .daily-capacity-fill.met{background:#19a45b}
 .daily-capacity-fill.below{background:#e8b422}
-.daily-capacity-fill.unknown{background:#e34b4b}
+.daily-capacity-fill.unknown{background:#e34b4b}.daily-capacity-fill.no-plan{background:#94a3b8}.daily-capacity-result.no-plan{color:#64748b}
 .daily-capacity-marker{position:absolute;top:-3px;width:2px;height:17px;background:#173b5e;transform:translateX(-1px)}
 .daily-capacity-values{font-size:9px;text-align:right;white-space:nowrap}
 .daily-capacity-result{font-size:10px;text-align:right}
