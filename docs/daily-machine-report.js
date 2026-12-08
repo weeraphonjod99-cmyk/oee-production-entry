@@ -12,6 +12,17 @@
   const machineOrder = ['1# OCP-80T', '2# MHS-80T', '3# OCP-110T', '4# SN1-110T', '5# OCP-110T', '6# STD-150T', '7# GTX-300T', '8# GTX-500T', '9# OCP-110T', '10# OCP-260 T', '11# 200T', '12# 200T', '13# 110T', 'Bending #1', 'Bending #2', 'SW4 NMS', 'SW5 CU', 'SW6 NLC', 'SW7 LC/NLC BOX', 'SW8 Door LC', 'Riveting', 'Tapping', 'RV1', 'RV2', '#1 RW', '#2 RW', '#3 RW', 'SW1# spot', 'SW#2 Spot', 'SW#3 Spot', '#8 Rubber Cap', 'CNC-C1', 'CNC-C2', 'CNC-C3', 'CNC-C4', 'CNC-C5', 'CNC-C6', 'CNC-C7', 'CNC-C8'];
   const machineRank = new Map(machineOrder.map((name, index) => [name.toLocaleLowerCase('en'), index]));
   const compareMachineOrder = (a, b) => (machineRank.get(a.trim().toLocaleLowerCase('en')) ?? Number.MAX_SAFE_INTEGER) - (machineRank.get(b.trim().toLocaleLowerCase('en')) ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b, 'en', { numeric: true });
+  const machineAliases = new Map([
+    ['sw4 nms/cu box', 'sw4 nms'], ['sw4 nmscu box', 'sw4 nms'],
+    ['sw5 cu cover', 'sw5 cu'], ['sw6 nlc door', 'sw6 nlc'],
+    ['sw7 lc /nlc box', 'sw7 lc/nlc box'], ['sw7 lc nlc box', 'sw7 lc/nlc box'],
+    ['sw8 lc door', 'sw8 door lc'],
+  ]);
+  const machineIdentity = name => {
+    const key = name.trim().replace(/\\s+/g, ' ').toLocaleLowerCase('en');
+    return machineAliases.get(key) || key;
+  };
+  const machineDisplayName = name => machineOrder.find(candidate => machineIdentity(candidate) === machineIdentity(name)) || name.trim();
   let initializedReport = null;
   let lastRenderKey = "";
   const reportHeading = () => [...document.querySelectorAll('h2,h3')].find(node => text(node).includes('Production Performance Report'));
@@ -120,13 +131,19 @@
     legend.innerHTML = '<span><i class="daily-actual-key"></i> ผลิตได้ / Actual</span><span><i class="daily-target-key"></i> เป้าหมาย / Target</span>';
     heading.append(title, legend);
 
-    // Aggregate the visible rows into a plan-capacity overview per machine.
+    // Include the full machine registry. A machine with no row for this date stays visible with zero output and a no-plan status.
+    const registryNames = [
+      ...[...document.querySelectorAll('[data-machine-report-select] option')].slice(1).map(option => text(option)),
+      ...[...document.querySelectorAll('.machine-card-name')].map(text),
+      ...machineOrder,
+    ].filter(Boolean);
     const machineTotals = new Map();
     for (const row of rows) {
-      let total = machineTotals.get(row.machine);
+      const key = machineIdentity(row.machine);
+      let total = machineTotals.get(key);
       if (!total) {
-        total = { machine: row.machine, output: 0, target: 0, targetRows: 0, missingRows: 0, running: 0, stop: 0 };
-        machineTotals.set(row.machine, total);
+        total = { machine: machineDisplayName(row.machine), output: 0, target: 0, targetRows: 0, missingRows: 0, running: 0, stop: 0, noProduction: false };
+        machineTotals.set(key, total);
       }
       total.output += row.output;
       if (row.target !== null && row.target > 0) { total.target += row.target; total.targetRows += 1; }
@@ -134,12 +151,17 @@
       total.running += row.runningMinutes || 0;
       total.stop += row.stopMinutes || 0;
     }
+    for (const name of registryNames) {
+      const key = machineIdentity(name);
+      if (!machineTotals.has(key)) machineTotals.set(key, { machine: machineDisplayName(name), output: 0, target: 0, targetRows: 0, missingRows: 0, running: 0, stop: 0, noProduction: true });
+    }
     const machineTotalsList = [...machineTotals.values()].sort((a, b) => compareMachineOrder(a.machine, b.machine));
     const actualTotal = rows.reduce((sum, row) => sum + row.output, 0);
     const capacityTotal = machineTotalsList.reduce((sum, machine) => sum + machine.target, 0);
     const runningTotal = rows.reduce((sum, row) => sum + (row.runningMinutes || 0), 0);
     const stopTotal = rows.reduce((sum, row) => sum + (row.stopMinutes || 0), 0);
-    const completeTargetMachines = machineTotalsList.filter(machine => machine.targetRows > 0 && machine.missingRows === 0).length;
+    const plannedMachines = machineTotalsList.filter(machine => !machine.noProduction);
+    const completeTargetMachines = plannedMachines.filter(machine => machine.targetRows > 0 && machine.missingRows === 0).length;
     const summary = document.createElement('section'); summary.className = 'daily-capacity-summary';
     const summaryHeading = document.createElement('div'); summaryHeading.className = 'daily-capacity-heading';
     const summaryTitle = document.createElement('div');
@@ -172,13 +194,16 @@
       const scale = Math.max(1, machine.output, machine.target);
       const fill = document.createElement('i'); fill.className = 'daily-capacity-fill';
       fill.style.width = (machine.output / scale * 100) + '%';
-      fill.classList.add(!hasTarget || machine.missingRows ? 'unknown' : machine.output >= machine.target ? 'met' : 'below');
+      fill.classList.add(machine.noProduction ? 'no-plan' : !hasTarget || machine.missingRows ? 'unknown' : machine.output >= machine.target ? 'met' : 'below');
       plot.append(fill);
       if (hasTarget) { const marker = document.createElement('i'); marker.className = 'daily-capacity-marker'; marker.style.left = (machine.target / scale * 100) + '%'; plot.append(marker); }
       const values = document.createElement('span'); values.className = 'daily-capacity-values';
       values.textContent = fmtCount(machine.output) + ' / ' + (hasTarget ? fmtCount(machine.target) : '—') + ' ชิ้น';
       const result = document.createElement('strong'); result.className = 'daily-capacity-result';
-      if (!hasTarget || machine.missingRows) {
+      if (machine.noProduction) {
+        result.textContent = 'ไม่มีแผนการผลิต';
+        result.classList.add('no-plan');
+      } else if (!hasTarget || machine.missingRows) {
         result.textContent = machine.missingRows ? 'เป้าหมายไม่มี/ไม่ครบ' : 'ไม่มีเป้าหมาย';
         result.classList.add('unknown');
       } else {
@@ -192,7 +217,7 @@
       const empty = document.createElement('p'); empty.className = 'daily-capacity-empty'; empty.textContent = 'ไม่มีข้อมูลการผลิตสำหรับวันที่และตัวกรองที่เลือก'; capacityChart.append(empty);
     }
     const note = document.createElement('p'); note.className = 'daily-capacity-note';
-    note.textContent = 'สรุปเป้าหมายครบ ' + completeTargetMachines + ' / ' + machineTotalsList.length + ' เครื่อง · สีเขียว = ถึงเป้าหมาย · สีเหลือง = ต่ำกว่าเป้าหมาย · สีแดง = ไม่มีเป้าหมายหรือข้อมูลเป้าไม่ครบ';
+    note.textContent = 'สรุปเป้าหมายครบ ' + completeTargetMachines + ' / ' + plannedMachines.length + ' เครื่องที่มีรายการผลิต · สีเขียว = ถึงเป้าหมาย · สีเหลือง = ต่ำกว่าเป้าหมาย · สีแดง = ไม่มีเป้าหมายหรือข้อมูลเป้าไม่ครบ · สีเทา = ไม่มีรายการผลิต/ไม่มีแผนการผลิต';
     summary.append(summaryHeading, kpiGrid, capacityTitle, capacityChart, note);
     const bars = document.createElement('div'); bars.className = 'daily-machine-bars';
     if (!rows.length) {
@@ -268,11 +293,6 @@
       item.append(label, track, value, timeSection, status, tooltip); bars.append(item);
     }
     section.replaceChildren(heading, summary, bars);
-    const registryNames = [
-      ...[...document.querySelectorAll('[data-machine-report-select] option')].slice(1).map(option => text(option)),
-      ...[...document.querySelectorAll('.machine-card-name')].map(text),
-      ...machineOrder,
-    ].filter(Boolean);
     const seenMachines = new Set(rows.map(row => row.machine.trim().toLocaleLowerCase('en')));
     const absentMachines = [...new Set(registryNames)].filter(name => !seenMachines.has(name.trim().toLocaleLowerCase('en'))).sort(compareMachineOrder);
     if (absentMachines.length) {
