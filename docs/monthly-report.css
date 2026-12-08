@@ -40,16 +40,26 @@
 .mr-all-machine-kpi{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid #d5e4f2;border-radius:8px;background:#f7fafd}
 .mr-all-machine-kpi small,.mr-all-machine-kpi span{color:#58738e;font-size:11px}
 .mr-all-machine-kpi strong{color:#17466f;font-size:18px}
-.mr-all-machine-kpi strong.met,.mr-all-machine-table .met{color:#137a43}
-.mr-all-machine-kpi strong.below,.mr-all-machine-table .below{color:#b42318}
-.mr-all-machine-table-wrap{width:100%;overflow:auto}
-.mr-all-machine-table{width:100%;min-width:680px;border-collapse:collapse;color:#173b5b;font-size:12px}
-.mr-all-machine-table th,.mr-all-machine-table td{padding:7px 9px;border-bottom:1px solid #dce8f3;text-align:right;white-space:nowrap}
-.mr-all-machine-table thead th{background:#eaf4fd;color:#274c6d;font-weight:700}
-.mr-all-machine-table th:first-child,.mr-all-machine-table td:first-child{text-align:left}
-.mr-all-machine-table tbody th{font-weight:700}
-.mr-all-machine-table .met{color:#137a43;font-weight:800}
-.mr-all-machine-table .near{color:#a56800;font-weight:800}
-.mr-all-machine-table .below{color:#b42318;font-weight:800}
+.mr-all-machine-kpi strong.met{color:#137a43}
+.mr-all-machine-kpi strong.below{color:#b42318}
+.mr-all-machine-legend{display:flex;align-items:center;gap:16px;margin:8px 0;color:#42627e;font-size:11px}
+.mr-all-machine-legend span{display:inline-flex;align-items:center;gap:6px}
+.mr-all-machine-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;background:#398bd1}
+.mr-all-machine-legend .mr-all-machine-target-key{width:20px;height:0;border-top:3px solid #f58225;border-radius:0;background:none}
+.mr-all-machine-chart-wrap{width:100%;overflow:auto}
+.mr-all-machine-chart-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;align-items:stretch}
+.mr-all-machine-machine-card{min-width:0;padding:8px;border:1px solid #d5e4f2;border-radius:8px;background:#fff;box-shadow:0 1px 3px rgba(30,86,145,.05)}
+.mr-all-machine-card-heading{display:flex;justify-content:space-between;align-items:baseline;gap:4px;min-height:30px}
+.mr-all-machine-card-name{overflow:hidden;color:#17466f;font-size:11px;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
+.mr-all-machine-card-heading small{flex:none;color:#71869a;font-size:9px}
+.mr-all-machine-plot{position:relative;height:94px;margin:4px 0 5px;overflow:hidden;border-bottom:1px solid #a9bfd3;background:repeating-linear-gradient(to top,#e4edf5 0 1px,transparent 1px 23px)}
+.mr-all-machine-bar{position:absolute;left:50%;bottom:0;width:30px;max-width:48%;transform:translateX(-50%);border-radius:4px 4px 0 0;background:linear-gradient(180deg,#5ba3e8 0%,#398bd1 100%);z-index:1}
+.mr-all-machine-target-line{position:absolute;left:0;right:0;height:3px;background:#f58225;box-shadow:0 0 0 1px rgba(255,255,255,.65);z-index:2}
+.mr-all-machine-values{min-height:26px;color:#173b5b;font-size:10px;font-weight:800;text-align:center;line-height:1.3}
+.mr-all-machine-result{min-height:27px;padding:4px 3px;border:1px solid #dce8f3;border-radius:5px;background:#f7fafd;color:#58738e;font-size:9px;font-weight:700;text-align:center;line-height:1.3}
+.mr-all-machine-result.met{border-color:#b5e2c8;background:#eef9f2;color:#137a43}
+.mr-all-machine-result.near{border-color:#f2d594;background:#fff8e7;color:#a56800}
+.mr-all-machine-result.below{border-color:#f4c3c0;background:#fff1f0;color:#b42318}
+.mr-all-machine-result.unknown{background:#f3f6f8;color:#65798b}
 .mr-all-machine-note{margin:8px 0 0;color:#58738e;font-size:11px}
-@media(max-width:700px){.mr-all-machine-daily-report{padding:12px}.mr-all-machine-daily-heading h3{font-size:16px}.mr-all-machine-kpis{grid-template-columns:1fr}.mr-all-machine-kpi strong{font-size:16px}}
+@media(max-width:700px){.mr-all-machine-daily-report{padding:12px}.mr-all-machine-daily-heading h3{font-size:16px}.mr-all-machine-kpis{grid-template-columns:1fr}.mr-all-machine-kpi strong{font-size:16px}.mr-all-machine-chart-grid{grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:6px}.mr-all-machine-machine-card{padding:6px}}
