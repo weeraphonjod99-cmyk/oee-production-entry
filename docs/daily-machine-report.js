@@ -93,9 +93,11 @@
     if (legacyRowsPromise) return legacyRowsPromise;
     legacyRowsPromise = Promise.all(legacyMachineSheets.map(async sheet => {
       const url = 'https://docs.google.com/spreadsheets/d/' + legacyWorkbookId + '/htmlview/sheet?headers=true&gid=' + sheet.gid + '&_=' + Date.now();
-      const response = await fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(45000) });
-      if (!response.ok) throw new Error('Legacy machine sheet unavailable: ' + sheet.sheet);
-      return parseLegacySheet(await response.text(), sheet);
+      try {
+        const response = await fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+        if (!response.ok) return [];
+        return parseLegacySheet(await response.text(), sheet);
+      } catch { return []; }
     })).then(groups => {
       legacyRowsCache = groups.flat();
       legacyRowsCacheAt = Date.now();
@@ -191,7 +193,7 @@
     const shiftSelect = [...root.querySelectorAll('select')].find(select => /กะ|shift/i.test(select.parentElement?.innerText || select.getAttribute('aria-label') || ''));
     const shiftButton = [...document.querySelectorAll('button')].find(button => /ทุกกะ\s*\/\s*All shifts|กะเช้า\s*\/\s*Day|กะดึก\s*\/\s*Night/i.test(text(button)));
     const selectedShift = shiftSelect?.selectedOptions?.[0]?.textContent?.trim() || text(shiftButton) || 'ตามตัวกรองกะ';
-    const renderKey = table.innerHTML + JSON.stringify(dates) + selectedShift;
+    const renderKey = table.innerHTML + JSON.stringify(dates) + selectedShift + '|legacy:' + legacyRowsCacheAt;
     if (old && lastRenderKey === renderKey) { patchDailyPdfPreview(old.querySelector('.daily-capacity-summary')); return; }
     lastRenderKey = renderKey;
     const recorderCol = findColumn(headers, /Recorded By/i);
@@ -402,7 +404,12 @@
     if (kpis) kpis.after(section);
     patchDailyPdfPreview(summary);
   };
-  const run = async () => { initialiseFilters(); selectDetailView(); if (reportHeading()) await loadLegacyRows(); render(); };
+  const run = () => {
+    initialiseFilters(); selectDetailView(); render();
+    if (reportHeading() && (!legacyRowsCache || Date.now() - legacyRowsCacheAt >= 60000)) {
+      loadLegacyRows().then(() => { lastRenderKey = ''; render(); });
+    }
+  };
   let scheduled = false;
   const observer = new MutationObserver(mutations => {
     const owned = node => node instanceof Element && (node.matches('.daily-machine-summary') || node.closest('.daily-machine-summary'));
