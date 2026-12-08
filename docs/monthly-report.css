@@ -16,3 +16,14 @@
 
 /* Hide only the Improvement Actions card requested for removal. */
 .monthly-report .mr-actions{display:none!important}
+
+
+/* Separate monthly output/OEE charts and emphasize their titles. */
+.mr-monthly-output-oee,#jrtl-press-monthly-output-oee,#jrtl-other-machines-monthly-output-oee,#jrtl-welding-rw-sw-rv-monthly-output-oee,#jrtl-cnc-monthly-output-oee{
+ box-sizing:border-box;border:2px solid #8bb9e5!important;border-radius:14px!important;
+ background:linear-gradient(180deg,#f7fbff 0%,#fff 42%)!important;box-shadow:0 4px 14px rgba(30,86,145,.10)
+}
+.mr-monthly-output-oee h3,#jrtl-press-monthly-output-oee h3,#jrtl-other-machines-monthly-output-oee h3,#jrtl-welding-rw-sw-rv-monthly-output-oee h3,#jrtl-cnc-monthly-output-oee h3{
+ color:#123f6d!important;font-size:20px!important;font-weight:800!important;line-height:1.35;padding-bottom:8px;border-bottom:1px solid #d4e5f5
+}
+@media(max-width:650px){.mr-monthly-output-oee h3,#jrtl-press-monthly-output-oee h3,#jrtl-other-machines-monthly-output-oee h3,#jrtl-welding-rw-sw-rv-monthly-output-oee h3,#jrtl-cnc-monthly-output-oee h3{font-size:17px!important}}
