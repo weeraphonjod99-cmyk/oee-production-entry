@@ -47,11 +47,14 @@
 .mr-all-machine-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;background:#398bd1}
 .mr-all-machine-legend .mr-all-machine-target-key{width:20px;height:0;border-top:3px solid #f58225;border-radius:0;background:none}
 .mr-all-machine-chart-wrap{width:100%;overflow:auto}
-.mr-all-machine-chart-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;align-items:stretch}
+.mr-all-machine-chart-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:9px;align-items:stretch}
 .mr-all-machine-machine-card{min-width:0;padding:8px;border:1px solid #d5e4f2;border-radius:8px;background:#fff;box-shadow:0 1px 3px rgba(30,86,145,.05)}
 .mr-all-machine-card-heading{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-height:48px}
 .mr-all-machine-card-name{display:block;min-width:0;overflow:visible;color:#123f6d;font-size:13px;font-weight:800;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
 .mr-all-machine-card-heading small{align-self:flex-end;color:#71869a;font-size:10px}
+.mr-all-machine-card-detail{min-height:43px;margin:2px 0 5px;color:#49657e;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+.mr-all-machine-card-product{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#244c6c;font-weight:700}
+.mr-all-machine-card-qty,.mr-all-machine-card-time{display:block;margin:3px 0;color:#58738e;font-size:9px;line-height:1.25;text-align:center}
 .mr-all-machine-plot{position:relative;height:94px;margin:4px 0 5px;overflow:hidden;border-bottom:1px solid #a9bfd3;background:repeating-linear-gradient(to top,#e4edf5 0 1px,transparent 1px 23px)}
 .mr-all-machine-bar{position:absolute;left:50%;bottom:0;width:30px;max-width:48%;transform:translateX(-50%);border-radius:4px 4px 0 0;background:linear-gradient(180deg,#5ba3e8 0%,#398bd1 100%);z-index:1}
 .mr-all-machine-target-line{position:absolute;left:0;right:0;height:3px;background:#f58225;box-shadow:0 0 0 1px rgba(255,255,255,.65);z-index:2}
@@ -62,4 +65,4 @@
 .mr-all-machine-result.below{border-color:#f4c3c0;background:#fff1f0;color:#b42318}
 .mr-all-machine-result.unknown{background:#f3f6f8;color:#65798b}
 .mr-all-machine-note{margin:8px 0 0;color:#58738e;font-size:11px}
-@media(max-width:700px){.mr-all-machine-daily-report{padding:12px}.mr-all-machine-daily-heading h3{font-size:16px}.mr-all-machine-kpis{grid-template-columns:1fr}.mr-all-machine-kpi strong{font-size:16px}.mr-all-machine-chart-grid{grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:7px}.mr-all-machine-machine-card{padding:6px}}
+@media(max-width:700px){.mr-all-machine-daily-report{padding:12px}.mr-all-machine-daily-heading h3{font-size:16px}.mr-all-machine-kpis{grid-template-columns:1fr}.mr-all-machine-kpi strong{font-size:16px}.mr-all-machine-chart-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:7px}.mr-all-machine-machine-card{padding:6px}}
