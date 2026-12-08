@@ -101,5 +101,31 @@ const __dailyMachineHelperAnchor="function w7({logs:e,chartLogs:t=e,chartAnchorD
   <script defer src="./monthly-pptx-export.js?v=target-alert-colors-20261205"></script>
   <script defer src="./machine-report-pdf.js?v=target-alert-colors-20261205"></script>
   <script defer src="./target-status-alerts.js?v=target-alert-colors-20261205bb"></script>
+  <script>
+    (() => {
+      const from = "SW4 NMS";
+      const to = "SW4 NMS/CU BOX";
+      const updateLabels = (root) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach((node) => {
+          if (node.nodeValue && node.nodeValue.trim() === from) node.nodeValue = node.nodeValue.replace(from, to);
+        });
+      };
+      const start = () => {
+        updateLabels(document.body);
+        new MutationObserver((records) => records.forEach((record) => {
+          record.addedNodes.forEach((node) => {
+            if (node.nodeType === Node.TEXT_NODE) {
+              if (node.nodeValue && node.nodeValue.trim() === from) node.nodeValue = node.nodeValue.replace(from, to);
+            } else if (node.nodeType === Node.ELEMENT_NODE) updateLabels(node);
+          });
+        })).observe(document.body, { childList: true, subtree: true, characterData: true });
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+      else start();
+    })();
+  </script>
 </body>
 </html>
