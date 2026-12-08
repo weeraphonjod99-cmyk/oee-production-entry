@@ -27,3 +27,29 @@
  color:#123f6d!important;font-size:20px!important;font-weight:800!important;line-height:1.35;padding-bottom:8px;border-bottom:1px solid #d4e5f5
 }
 @media(max-width:650px){.mr-monthly-output-oee h3,#jrtl-press-monthly-output-oee h3,#jrtl-other-machines-monthly-output-oee h3,#jrtl-welding-rw-sw-rv-monthly-output-oee h3,#jrtl-cnc-monthly-output-oee h3{font-size:17px!important}}
+
+
+/* Selectable daily production summary across all registered machines. */
+.mr-all-machine-daily-report{grid-column:1/-1;box-sizing:border-box;width:100%;margin:14px 0;padding:16px;border:2px solid #8bb9e5;border-radius:12px;background:linear-gradient(180deg,#f7fbff 0%,#fff 50%);box-shadow:0 4px 14px rgba(30,86,145,.08);color:#173b5b}
+.mr-all-machine-daily-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.mr-all-machine-daily-heading h3{margin:0 0 4px;color:#123f6d;font-size:18px;font-weight:800}
+.mr-all-machine-daily-heading p{margin:0;color:#58738e;font-size:12px}
+.mr-all-machine-date{display:flex;align-items:center;gap:8px;color:#274c6d;font-size:12px;font-weight:700}
+.mr-all-machine-date input{padding:7px 9px;border:1px solid #b9cee1;border-radius:7px;background:#fff;color:#173b5b;font:inherit}
+.mr-all-machine-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.mr-all-machine-kpi{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid #d5e4f2;border-radius:8px;background:#f7fafd}
+.mr-all-machine-kpi small,.mr-all-machine-kpi span{color:#58738e;font-size:11px}
+.mr-all-machine-kpi strong{color:#17466f;font-size:18px}
+.mr-all-machine-kpi strong.met,.mr-all-machine-table .met{color:#137a43}
+.mr-all-machine-kpi strong.below,.mr-all-machine-table .below{color:#b42318}
+.mr-all-machine-table-wrap{width:100%;overflow:auto}
+.mr-all-machine-table{width:100%;min-width:680px;border-collapse:collapse;color:#173b5b;font-size:12px}
+.mr-all-machine-table th,.mr-all-machine-table td{padding:7px 9px;border-bottom:1px solid #dce8f3;text-align:right;white-space:nowrap}
+.mr-all-machine-table thead th{background:#eaf4fd;color:#274c6d;font-weight:700}
+.mr-all-machine-table th:first-child,.mr-all-machine-table td:first-child{text-align:left}
+.mr-all-machine-table tbody th{font-weight:700}
+.mr-all-machine-table .met{color:#137a43;font-weight:800}
+.mr-all-machine-table .near{color:#a56800;font-weight:800}
+.mr-all-machine-table .below{color:#b42318;font-weight:800}
+.mr-all-machine-note{margin:8px 0 0;color:#58738e;font-size:11px}
+@media(max-width:700px){.mr-all-machine-daily-report{padding:12px}.mr-all-machine-daily-heading h3{font-size:16px}.mr-all-machine-kpis{grid-template-columns:1fr}.mr-all-machine-kpi strong{font-size:16px}}
