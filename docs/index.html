@@ -200,17 +200,27 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
             report.replaceChildren();
             const title=document.createElement("h4");title.textContent="รายงานการผลิตรายสัปดาห์ / Weekly Production Report";title.style.cssText="margin:0 0 3px;color:#17466f;font-size:12px";report.append(title);
             const caption=document.createElement("p");caption.textContent=label+" · เดือน "+month+" · สรุปถึง "+(today&&today.slice(0,7)===month?today:(month?month+"-"+new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).getDate():"—"));caption.style.cssText="margin:0 0 8px;color:#58738e;font-size:10px";report.append(caption);
-            const wrap=document.createElement("div");wrap.style.cssText="width:100%;overflow-x:auto";
-            const table=document.createElement("table");table.style.cssText="width:100%;min-width:520px;border-collapse:collapse;font-size:10px;text-align:right";
-            const head=document.createElement("thead"),hr=document.createElement("tr");
-            ["สัปดาห์ / ช่วงวันที่","ผลผลิต (ชิ้น)","OEE","เดินเครื่อง (นาที)","เวลาหยุด (นาที)","รายการ"].forEach((text,index)=>{const th=document.createElement("th");th.textContent=text;th.style.cssText="padding:6px 5px;border-bottom:1px solid #d5e4f2;background:#f2f7fc;color:#42627e;text-align:"+(index===0?"left":"right");hr.append(th)});
-            head.append(hr);table.append(head);
-            const body=document.createElement("tbody");
-            rows.forEach((row,index)=>{const tr=document.createElement("tr");const values=[String(index+1)+" · "+row.from.slice(5)+"–"+row.to.slice(5),__weeklyReportFmt(row.output),row.oee==null?"—":(row.oee*100).toFixed(1)+"%",__weeklyReportFmt(row.run),__weeklyReportFmt(row.downtime),__weeklyReportFmt(row.count)];values.forEach((value,i)=>{const td=document.createElement("td");td.textContent=value;td.style.cssText="padding:6px 5px;border-bottom:1px solid #edf2f7;color:#173b5b;text-align:"+(i===0?"left":"right");tr.append(td)});body.append(tr)});
             const totals=rows.reduce((a,r)=>({output:a.output+r.output,good:a.good+r.good,ng:a.ng+r.ng,run:a.run+r.run,downtime:a.downtime+r.downtime,count:a.count+r.count}),{output:0,good:0,ng:0,run:0,downtime:0,count:0});
             const totalOee=totals.run+totals.downtime>0&&totals.good+totals.ng>0?totals.run/(totals.run+totals.downtime)*totals.good/(totals.good+totals.ng):null;
-            const tr=document.createElement("tr");["รวมสะสม",__weeklyReportFmt(totals.output),totalOee==null?"—":(totalOee*100).toFixed(1)+"%",__weeklyReportFmt(totals.run),__weeklyReportFmt(totals.downtime),__weeklyReportFmt(totals.count)].forEach((value,i)=>{const td=document.createElement("td");td.textContent=value;td.style.cssText="padding:7px 5px;border-top:1px solid #c5d7e7;color:#17466f;font-weight:700;text-align:"+(i===0?"left":"right");tr.append(td)});body.append(tr);
-            table.append(body);wrap.append(table);report.append(wrap);
+            const wrap=document.createElement("div");wrap.style.cssText="width:100%;overflow-x:auto";
+            const W=720,H=230,L=66,R=56,T=18,B=52,plotW=W-L-R,plotH=H-T-B,maxOutput=Math.max(1,...rows.map(r=>r.output)),slot=rows.length?plotW/rows.length:plotW,barW=Math.min(74,slot*.48);
+            const yOutput=value=>T+plotH-(value/maxOutput)*plotH;
+            const svgNS="http://www.w3.org/2000/svg",svg=document.createElementNS(svgNS,"svg");svg.setAttribute("viewBox","0 0 "+W+" "+H);svg.setAttribute("role","img");svg.setAttribute("aria-label","กราฟแท่งผลผลิตรายสัปดาห์และเส้น OEE");svg.style.cssText="display:block;width:100%;min-width:520px;height:auto;font-family:Arial,sans-serif";
+            let chart='<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="#fff"/>';
+            for(let tick=0;tick<=4;tick++){const value=maxOutput*tick/4,y=yOutput(value);chart+='<line x1="'+L+'" y1="'+y+'" x2="'+(W-R)+'" y2="'+y+'" stroke="#dce8f3"/><text x="'+(L-8)+'" y="'+(y+4)+'" text-anchor="end" fill="#58738e" font-size="10">'+__weeklyReportFmt(value)+'</text><text x="'+(W-R+8)+'" y="'+(y+4)+'" fill="#f07816" font-size="10">'+(tick*25)+'%</text>'}
+            chart+='<text x="8" y="12" fill="#58738e" font-size="9">ผลผลิต (ชิ้น)</text><text x="'+(W-R+7)+'" y="12" fill="#f07816" font-size="9">OEE</text>';
+            const points=[];
+            rows.forEach((row,index)=>{const cx=L+slot*(index+.5),barY=yOutput(row.output),barH=T+plotH-barY;chart+='<rect x="'+(cx-barW/2)+'" y="'+barY+'" width="'+barW+'" height="'+Math.max(1,barH)+'" rx="4" fill="#3b8fd4"><title>'+String(index+1)+' · '+row.from+'–'+row.to+' | ผลผลิต '+__weeklyReportFmt(row.output)+' ชิ้น | OEE '+(row.oee==null?'—':(row.oee*100).toFixed(1)+'%')+' | เดินเครื่อง '+__weeklyReportFmt(row.run)+' นาที | เวลาหยุด '+__weeklyReportFmt(row.downtime)+' นาที | '+__weeklyReportFmt(row.count)+' รายการ</title></rect>';
+              const labelY=barH>24?Math.min(T+plotH-4,barY+15):Math.max(T+10,barY-5);chart+='<text x="'+cx+'" y="'+labelY+'" text-anchor="middle" fill="'+(barH>24?'#fff':'#173b5b')+'" font-size="10" font-weight="700">'+__weeklyReportFmt(row.output)+'</text>';
+              chart+='<text x="'+cx+'" y="'+(T+plotH+18)+'" text-anchor="middle" fill="#42627e" font-size="9">'+row.from.slice(5)+'–'+row.to.slice(5)+'</text>';
+              if(row.oee!=null)points.push({x:cx,y:T+plotH-(row.oee*plotH),oee:row.oee});
+            });
+            if(points.length){chart+='<polyline points="'+points.map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#ff7a1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';points.forEach(p=>{chart+='<circle cx="'+p.x+'" cy="'+p.y+'" r="4" fill="#fff" stroke="#ff7a1a" stroke-width="2"/><text x="'+p.x+'" y="'+Math.max(T+9,p.y-9)+'" text-anchor="middle" fill="#b84b00" font-size="10" font-weight="700">'+(p.oee*100).toFixed(1)+'%</text>'})}
+            svg.innerHTML=chart;wrap.append(svg);
+            const legend=document.createElement("div");legend.style.cssText="display:flex;gap:14px;align-items:center;margin:2px 0 8px;color:#42627e;font-size:10px";legend.innerHTML='<span><i style="display:inline-block;width:9px;height:9px;background:#3b8fd4;border-radius:2px;margin-right:4px"></i>ผลผลิตรายสัปดาห์</span><span><i style="display:inline-block;width:15px;height:3px;background:#ff7a1a;vertical-align:middle;margin-right:4px"></i>OEE</span>';report.append(legend);report.append(wrap);
+            const summary=document.createElement("div");summary.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;margin-top:7px";
+            const overallOee=totalOee==null?"—":(totalOee*100).toFixed(1)+"%";
+            [["ผลผลิตสะสม",__weeklyReportFmt(totals.output)+" ชิ้น"],["OEE รวม",overallOee],["เดินเครื่อง",__weeklyReportFmt(totals.run)+" นาที"],["เวลาหยุด",__weeklyReportFmt(totals.downtime)+" นาที"]].forEach(([name,value])=>{const card=document.createElement("div");card.style.cssText="padding:6px 8px;border:1px solid #d5e4f2;border-radius:6px;background:#f7fafd;color:#17466f;font-size:10px";card.innerHTML='<div style="color:#58738e;margin-bottom:2px">'+name+'</div><strong>'+value+'</strong>';summary.append(card)});report.append(summary);
           }
         }catch(error){console.warn("Weekly production reports could not render",error)}
       };
