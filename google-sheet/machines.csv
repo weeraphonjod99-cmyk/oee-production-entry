@@ -14,7 +14,7 @@
 13-110t,13# 110T,0,0,true,0
 bending-1,Bending #1,67,335,true,168
 bending-2,Bending #2,77,385,true,65
-sw4-nms,SW4 NMS,42,210,false,53
+sw4-nms,SW4 NMS/CU BOX,42,210,false,53
 sw5-cu,SW5 CU,73,365,false,5
 sw6-nlc,SW6 NLC,42,210,false,27
 sw7-lc-600,SW7 LC 600,56,280,false,69
