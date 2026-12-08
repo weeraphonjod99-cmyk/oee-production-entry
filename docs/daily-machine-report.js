@@ -23,6 +23,90 @@
     return machineAliases.get(key) || key;
   };
   const machineDisplayName = name => machineOrder.find(candidate => machineIdentity(candidate) === machineIdentity(name)) || name.trim();
+  const legacyWorkbookId = '1-3RKcRJC_ENe-xCWMIYYHqYYaKj0cyCG8n-MwMWQMXM';
+  const legacyMachineSheets = [
+    { gid: '404631856', sheet: 'SW1 spot', machine: 'SW1# spot' },
+    { gid: '90445431', sheet: 'SW2 Spot', machine: 'SW#2 Spot' },
+    { gid: '583291677', sheet: 'SW3 Spot', machine: 'SW#3 Spot' },
+    { gid: '697535372', sheet: 'SW4 NMS/CU BOX', machine: 'SW4 NMS/CU BOX' },
+    { gid: '548888982', sheet: 'SW5 CU COVER', machine: 'SW5 CU' },
+    { gid: '1743882717', sheet: 'SW6 Door NLC', machine: 'SW6 NLC' },
+    { gid: '2100679686', sheet: 'SW7 LC/NLC BOX', machine: 'SW7 LC/NLC BOX' },
+    { gid: '665034969', sheet: 'SW8 Door LC', machine: 'SW8 Door LC' },
+  ];
+  let legacyRowsCache = null;
+  let legacyRowsCacheAt = 0;
+  let legacyRowsPromise = null;
+  const columnName = index => {
+    let value = index + 1, name = '';
+    while (value) { const remainder = (value - 1) % 26; name = String.fromCharCode(65 + remainder) + name; value = Math.floor((value - 1) / 26); }
+    return name;
+  };
+  const legacyNumber = value => {
+    const number = Number(String(value ?? '').replace(/,/g, '').trim());
+    return Number.isFinite(number) ? number : 0;
+  };
+  const parseLegacySheet = (html, sheet) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const table = [...doc.querySelectorAll('table')].find(node => node.querySelector('th[id^="' + sheet.gid + 'R"]'));
+    if (!table) return [];
+    const coordinateRow = [...table.querySelectorAll('tr')].find(row => row.querySelector('th[id^="' + sheet.gid + 'C"]'));
+    if (!coordinateRow) return [];
+    const coordinates = [...coordinateRow.querySelectorAll('th[id^="' + sheet.gid + 'C"]')].map(cell => {
+      const match = (cell.id || '').match(/C(\d+)$/);
+      return match ? columnName(Number(match[1])) : '';
+    });
+    const output = [];
+    for (const row of table.querySelectorAll('tr')) {
+      const rowHeader = [...row.querySelectorAll(':scope > th')].find(cell => (cell.id || '').startsWith(sheet.gid + 'R'));
+      if (!rowHeader) continue;
+      const cells = [...row.children].filter(cell => cell.tagName === 'TD' && !cell.classList.contains('freezebar-cell'));
+      const values = {};
+      coordinates.forEach((column, index) => { if (column && cells[index]) values[column] = text(cells[index]); });
+      const date = values.H || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      const good = legacyNumber(values.AE), ng = legacyNumber(values.AF), test = legacyNumber(values.AG);
+      const total = values.AH === undefined ? good + ng + test : legacyNumber(values.AH);
+      if (total <= 0) continue;
+      const normal = legacyNumber(values.V), totalMinutes = legacyNumber(values.AM);
+      const shift = values.I === '白' ? 'กะเช้า / Day' : values.I === '夜' ? 'กะดึก / Night' : (values.I || 'ไม่ระบุกะ');
+      const losses = [
+        ['เปลี่ยนรุ่น', values.W], ['ตรวจสอบ', values.X], ['ซ่อมเครื่อง', values.Y],
+        ['ซ่อมแม่พิมพ์', values.Z], ['เปลี่ยนวัตถุดิบ', values.AA], ['หยุดฉุกเฉิน', values.AB],
+        ['ประชุม/เปลี่ยนกะ', values.AC], ['หยุดตามแผน', values.AD],
+      ].map(([label, value]) => ({ label, minutes: legacyNumber(value) })).filter(loss => loss.minutes > 0);
+      output.push({
+        date, shift, machine: sheet.machine,
+        part: [values.J, values.K, 'Step -'].filter(Boolean).join(' · '),
+        count: '1', output: total,
+        target: legacyNumber(values.AK) > 0 ? legacyNumber(values.AK) : null,
+        runningMinutes: normal,
+        stopMinutes: Math.max(0, totalMinutes - normal),
+        losses, timeText: 'เดิน ' + normal + ' นาที · หยุด ' + Math.max(0, totalMinutes - normal) + ' นาที',
+        recorder: values.AU || '', targetReason: '', source: 'legacy-machine-sheet',
+      });
+    }
+    return output;
+  };
+  const loadLegacyRows = async () => {
+    if (legacyRowsCache && Date.now() - legacyRowsCacheAt < 60000) return legacyRowsCache;
+    if (legacyRowsPromise) return legacyRowsPromise;
+    legacyRowsPromise = Promise.all(legacyMachineSheets.map(async sheet => {
+      const url = 'https://docs.google.com/spreadsheets/d/' + legacyWorkbookId + '/htmlview/sheet?headers=true&gid=' + sheet.gid + '&_=' + Date.now();
+      const response = await fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(45000) });
+      if (!response.ok) throw new Error('Legacy machine sheet unavailable: ' + sheet.sheet);
+      return parseLegacySheet(await response.text(), sheet);
+    })).then(groups => {
+      legacyRowsCache = groups.flat();
+      legacyRowsCacheAt = Date.now();
+      return legacyRowsCache;
+    }).catch(() => {
+      legacyRowsCache = [];
+      legacyRowsCacheAt = Date.now();
+      return legacyRowsCache;
+    }).finally(() => { legacyRowsPromise = null; });
+    return legacyRowsPromise;
+  };
   let initializedReport = null;
   let lastRenderKey = "";
   const reportHeading = () => [...document.querySelectorAll('h2,h3')].find(node => text(node).includes('Production Performance Report'));
@@ -122,6 +206,14 @@
       const losses = [...lossText.matchAll(/([^:]+?)\s*:\s*([\d,.]+)\s*นาที/g)].map(match => ({ label: match[1].trim(), minutes: parseNumber(match[2]) || 0 })).filter(loss => loss.minutes > 0);
       return { targetReason: statusCol >= 0 ? [...cells[statusCol].querySelectorAll("small")].map(text).filter(s => !/^[\d,]+\s*\//.test(s)).join(" · ") : "", date: text(cells[dateCol]), shift: text(cells[shiftCol]) || selectedShift, recorder: recorderCol >= 0 ? text(cells[recorderCol]) : '', runningMinutes, stopMinutes, losses, timeText, machine: text(cells[machineCol]), part: (cells[partCol]?.innerText || text(cells[partCol])).replace(/\s+/g, ' ').trim(), count: text(cells[countCol]), output: parseNumber(text(cells[outputCol])) || 0, target: parseNumber(text(cells[targetCol])) };
     }).filter(row => row.machine).sort((a, b) => compareMachineOrder(a.machine, b.machine));
+    const reportDates = new Set(rows.map(row => row.date));
+    const appMachineDates = new Set(rows.map(row => machineIdentity(row.machine) + '|' + row.date));
+    const legacySupplement = legacyRowsCache
+      ? legacyRowsCache.filter(row => reportDates.has(row.date) && !appMachineDates.has(machineIdentity(row.machine) + '|' + row.date))
+      : [];
+    rows.push(...legacySupplement);
+    rows.sort((a, b) => compareMachineOrder(a.machine, b.machine) || a.date.localeCompare(b.date));
+    const legacySupplementCount = legacySupplement.length;
     const section = old || document.createElement('section');
     section.className = 'daily-machine-summary';
     const heading = document.createElement('div'); heading.className = 'daily-machine-heading';
@@ -217,7 +309,7 @@
       const empty = document.createElement('p'); empty.className = 'daily-capacity-empty'; empty.textContent = 'ไม่มีข้อมูลการผลิตสำหรับวันที่และตัวกรองที่เลือก'; capacityChart.append(empty);
     }
     const note = document.createElement('p'); note.className = 'daily-capacity-note';
-    note.textContent = 'สรุปเป้าหมายครบ ' + completeTargetMachines + ' / ' + plannedMachines.length + ' เครื่องที่มีรายการผลิต · สีเขียว = ถึงเป้าหมาย · สีเหลือง = ต่ำกว่าเป้าหมาย · สีแดง = ไม่มีเป้าหมายหรือข้อมูลเป้าไม่ครบ · สีเทา = ไม่มีรายการผลิต/ไม่มีแผนการผลิต';
+    note.textContent = 'สรุปเป้าหมายครบ ' + completeTargetMachines + ' / ' + plannedMachines.length + ' เครื่องที่มีรายการผลิต · สีเขียว = ถึงเป้าหมาย · สีเหลือง = ต่ำกว่าเป้าหมาย · สีแดง = ไม่มีเป้าหมายหรือข้อมูลเป้าไม่ครบ · สีเทา = ไม่มีรายการผลิต/ไม่มีแผนการผลิต' + (legacySupplementCount ? ' · เติมรายการจากแท็บ SW เดิม ' + legacySupplementCount + ' รายการ เมื่อวันนั้นไม่มีบันทึกในระบบหลัก' : '');
     summary.append(summaryHeading, kpiGrid, capacityTitle, capacityChart, note);
     const bars = document.createElement('div'); bars.className = 'daily-machine-bars';
     if (!rows.length) {
@@ -310,7 +402,7 @@
     if (kpis) kpis.after(section);
     patchDailyPdfPreview(summary);
   };
-  const run = () => { initialiseFilters(); selectDetailView(); render(); };
+  const run = async () => { initialiseFilters(); selectDetailView(); if (reportHeading()) await loadLegacyRows(); render(); };
   let scheduled = false;
   const observer = new MutationObserver(mutations => {
     const owned = node => node instanceof Element && (node.matches('.daily-machine-summary') || node.closest('.daily-machine-summary'));
