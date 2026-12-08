@@ -176,6 +176,7 @@ const isVisibleLog = (log: Pick<ProductionLog, "machineId">) => isVisibleMachine
 const isVisibleEmployeeStatus = (status: Pick<EmployeeMachineStatus, "machineId">) => isVisibleMachineId(status.machineId);
 const isVisibleOrderSummary = (summary: Pick<ProductionOrderMachineSummary, "machineId">) => isVisibleMachineId(summary.machineId);
 const canonicalMachineNameOverrides: Record<string, string> = {
+  "sw4-nms": "SW4 NMS/CU BOX",
   c1: "CNC-C1",
   c2: "CNC-C2",
   c3: "CNC-C3",
