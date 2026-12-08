@@ -251,7 +251,8 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
             item.records++;item.output+=(Number(log.goodQty)||0)+(Number(log.ngQty)||0)+(Number(log.testQty)||0);
             try{const match=globalThis.__JRTL_TARGET_FOR_LOG__?.(log);if(match?.matched&&Number.isFinite(Number(match.targetQty))&&Number(match.targetQty)>0){item.target+=Number(match.targetQty);item.covered++}}catch{}
           }
-          const rows=[...machines.keys()].sort((a,b)=>a.machine.localeCompare(b.machine,void 0,{numeric:true}));
+          const machineSortKey=name=>{const value=String(name||"").trim(),press=value.match(/^(1[0-3]|[1-9])\s*#/),bending=value.match(/^BENDING\s*#?\s*([12])\b/i);return press?[0,Number(press[1])]:bending?[1,Number(bending[1])]:[2,0]};
+          const rows=[...machines.keys()].sort((a,b)=>{const x=machineSortKey(a.machine),y=machineSortKey(b.machine);return x[0]-y[0]||x[1]-y[1]||a.machine.localeCompare(b.machine,void 0,{numeric:true})});
           const actual=dayLogs.reduce((sum,row)=>sum+(Number(row.goodQty)||0)+(Number(row.ngQty)||0)+(Number(row.testQty)||0),0);
           const records=dayLogs.length,covered=dayLogs.reduce((sum,row)=>{try{const match=globalThis.__JRTL_TARGET_FOR_LOG__?.(row);return sum+(match?.matched&&Number(match.targetQty)>0?1:0)}catch{return sum}},0);
           const planned=rows.reduce((sum,row)=>sum+row.target,0),complete=records>0&&covered===records&&planned>0,attainment=complete?actual/planned*100:null;
