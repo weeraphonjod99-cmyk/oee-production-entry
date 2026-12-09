@@ -2,8 +2,8 @@
 const pressId="jrtl-press-monthly-output-oee";
 const card=(label,cls)=>{const c=document.createElement("section");c.className="mr-period-plot "+cls;const h=document.createElement("h4");h.textContent=label;c.append(h);return c};
 function render(){
- const monthly=document.querySelector(".monthly-report .mr-monthly-output-oee");
  const press=document.getElementById(pressId);
+ const monthly=press?.querySelector(".mr-monthly-output-oee");
  if(!monthly||!press)return;
  let row=monthly.querySelector(":scope > .mr-period-charts-horizontal");
  if(!row){
