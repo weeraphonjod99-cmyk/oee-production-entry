@@ -10,7 +10,7 @@
     { key: "welding", label: "Welding", match: /welding/ },
     { key: "sorting", label: "Sorting", match: /sorting|sort|คัดแยก|คัดงาน/ },
   ];
-  let state = "loading";
+  let state = "idle";
   let rows = [];
   let error = "";
   let lastUpdated = "";
@@ -84,7 +84,7 @@
     const counts = Object.fromEntries(GROUPS.map(group => [group.key, 0]));
     rows.forEach(row => { counts[row.key] = (counts[row.key] || 0) + 1; });
     const max = Math.max(1, ...Object.values(counts));
-    const statusText = state === "loading" ? "กำลังโหลดรายชื่อพนักงาน…" : state === "error" ? error : "อัปเดต " + lastUpdated + " · รวมเฉพาะพนักงานที่อยู่ใน ปั๊ม, Bending, Welding และ Sorting";
+    const statusText = state === "loading" || state === "idle" ? "กำลังโหลดรายชื่อพนักงาน…" : state === "error" ? error : "อัปเดต " + lastUpdated + " · รวมเฉพาะพนักงานที่อยู่ใน ปั๊ม, Bending, Welding และ Sorting";
     panel.innerHTML = '<div class="jrtl-employee-count-head"><div><h3>จำนวนพนักงานตามแผนก</h3><p>Employee Count · ปั๊ม, Bending, Welding และ Sorting</p></div><button class="jrtl-employee-count-refresh" type="button" ' + (state === "loading" ? "disabled" : "") + '>รีเฟรช</button></div><div class="jrtl-employee-count-grid">' + GROUPS.map(group => {
       const count = counts[group.key] || 0;
       const height = count ? Math.max(4, count / max * 100) : 0;
