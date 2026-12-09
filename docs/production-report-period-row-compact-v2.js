@@ -1,52 +1,25 @@
 (()=>{"use strict";
-const pressId="jrtl-press-monthly-output-oee";
-const card=(label,cls)=>{const c=document.createElement("section");c.className="mr-period-plot "+cls;const h=document.createElement("h4");h.textContent=label;c.append(h);return c};
-function render(){
- const press=document.getElementById(pressId);if(!press)return;
- const monthSvg=press.querySelector('svg[aria-label*="รวมเครื่องปั๊ม 1 ถึง 13"]');
+const ids=["jrtl-press-monthly-output-oee","jrtl-other-machines-monthly-output-oee","jrtl-welding-rw-sw-rv-monthly-output-oee","jrtl-cnc-monthly-output-oee"];
+const makeCard=(label,cls)=>{const card=document.createElement("section");card.className="mr-period-plot "+cls;const title=document.createElement("h4");title.textContent=label;card.append(title);return card};
+function renderPanel(panel){
+ const monthSvg=[...panel.querySelectorAll("svg")].find(svg=>!svg.closest(".mr-weekly-production-report"));
  if(!monthSvg)return;
- let row=press.querySelector(":scope > .mr-period-charts-horizontal");
- if(!row){
-  row=document.createElement("div");row.className="mr-period-charts-horizontal";
-  const kpis=[...press.children].find(el=>el.tagName==="DIV"&&el.querySelector("small")&&el.querySelector("strong"));
-  const subtitle=[...press.children].find(el=>el.tagName==="P");
-  (kpis||subtitle||press.lastElementChild)?.insertAdjacentElement(kpis?"afterend":"afterend",row);
-  if(!row.isConnected)press.append(row);
- }
+ let row=panel.querySelector(":scope > .mr-period-charts-horizontal");
+ if(!row){row=document.createElement("div");row.className="mr-period-charts-horizontal";const kpis=[...panel.children].find(el=>el.tagName==="DIV"&&el.querySelector("small")&&el.querySelector("strong"));const subtitle=[...panel.children].find(el=>el.tagName==="P");(kpis||subtitle||panel.lastElementChild)?.insertAdjacentElement("afterend",row);if(!row.isConnected)panel.append(row)}
  let monthCard=row.querySelector(":scope > .mr-period-month"),weekCard=row.querySelector(":scope > .mr-period-week"),dayCard=row.querySelector(":scope > .mr-period-day");
- if(!monthCard)monthCard=card("รายเดือน","mr-period-month");
- if(!weekCard)weekCard=card("รายสัปดาห์","mr-period-week");
- if(!dayCard)dayCard=card("รายวัน","mr-period-day");
- row.append(monthCard,weekCard,dayCard);
- const monthPlot=monthSvg.parentElement;
- const monthLegend=[...press.children].find(el=>el!==row&&el.tagName==="DIV"&&/ผลผลิตจริง/.test(el.textContent)&&/OEE/.test(el.textContent));
+ if(!monthCard)monthCard=makeCard("รายเดือน","mr-period-month");if(!weekCard)weekCard=makeCard("รายสัปดาห์","mr-period-week");if(!dayCard)dayCard=makeCard("รายวัน","mr-period-day");row.append(monthCard,weekCard,dayCard);
+ const monthWrap=monthSvg.parentElement;
+ const monthLegend=[...panel.children].find(el=>el!==row&&el.tagName==="DIV"&&/ผลผลิตจริง/.test(el.textContent)&&/OEE/.test(el.textContent))||monthCard.querySelector(":scope > div");
  if(monthLegend&&monthLegend.parentElement!==monthCard)monthCard.append(monthLegend);
- if(monthPlot&&monthPlot.parentElement!==monthCard)monthCard.append(monthPlot);
- const report=press.querySelector(".mr-weekly-production-report");if(!report)return;
- const weekSvg=report.querySelector('svg[aria-label*="กราฟแท่งผลผลิตรายสัปดาห์"]'),weekWrap=weekSvg?.parentElement;
- if(weekWrap){
-  const caption=[...report.children].find(el=>el.tagName==="P");
-  if(caption&&caption.parentElement!==weekCard)weekCard.append(caption);
-  const legend=weekWrap.previousElementSibling;
-  if(legend?.tagName==="DIV"&&legend.parentElement===report&&legend.parentElement!==weekCard)weekCard.append(legend);
-  if(weekWrap.parentElement!==weekCard)weekCard.append(weekWrap);
- }
- const daily=report.querySelector(":scope > section");
- if(daily){
-  const dailyCaption=[...daily.children].find(el=>el.tagName==="P");
-  if(dailyCaption&&dailyCaption.parentElement!==dayCard)dayCard.append(dailyCaption);
-  const dailySvg=daily.querySelector('svg[aria-label*="กราฟแท่งผลผลิตรายวัน"]');
-  const dailyWrap=dailySvg?.parentElement;
-  if(dailyWrap){
-   const legend=dailyWrap.previousElementSibling;
-   if(legend?.tagName==="DIV"&&legend.parentElement===daily&&legend.parentElement!==dayCard)dayCard.append(legend);
-   if(dailyWrap.parentElement!==dayCard)dayCard.append(dailyWrap);
-  }else{
-   const empty=[...daily.children].find(el=>el.tagName==="P"&&el!==dailyCaption);
-   if(empty&&empty.parentElement!==dayCard)dayCard.append(empty);
-  }
- }
+ if(monthWrap&&monthWrap!==monthCard&&monthWrap.parentElement!==monthCard)monthCard.append(monthWrap);
+ const monthNote=[...panel.children].find(el=>el!==row&&el.tagName==="P"&&(/OEE คำนวณ|ข้อมูลรวมรายเดือน/.test(el.textContent)));
+ if(monthNote&&monthNote.parentElement!==monthCard)monthCard.append(monthNote);
+ const report=panel.querySelector(".mr-weekly-production-report");if(!report)return;
+ if(report.parentElement!==weekCard)weekCard.append(report);
+ const daily=report.querySelector(":scope > section")||dayCard.querySelector(":scope > section");
+ if(daily&&daily.parentElement!==dayCard)dayCard.append(daily);
 }
+function render(){for(const id of ids){const panel=document.getElementById(id);if(panel)renderPanel(panel)}}
 let queued=false;const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;render()})};
 function start(){render();new MutationObserver(schedule).observe(document.getElementById("root")||document.body,{childList:true,subtree:true});setInterval(render,1500)}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
