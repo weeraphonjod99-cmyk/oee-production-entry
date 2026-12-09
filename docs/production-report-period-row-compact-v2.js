@@ -15,7 +15,7 @@ function renderPanel(panel){
  if(monthWrap&&monthWrap!==monthCard&&monthWrap.parentElement!==monthCard)monthCard.append(monthWrap);
  const monthNote=[...panel.children].find(el=>el!==row&&el.tagName==="P"&&(/OEE คำนวณ|ข้อมูลรวมรายเดือน/.test(el.textContent)));
  if(monthNote&&monthNote.parentElement!==monthCard)monthCard.append(monthNote);
- if(panel.id==="jrtl-press-monthly-output-oee"&&kpis){kpis.classList.add("mr-period-kpis-below");if(row.nextElementSibling!==kpis)row.insertAdjacentElement("afterend",kpis)}
+ if(panel.id==="jrtl-press-monthly-output-oee"&&kpis){kpis.classList.add("mr-period-kpis-below");if(monthNote&&monthNote.parentElement===monthCard){if(kpis.parentElement!==monthCard||kpis.previousElementSibling!==monthNote)monthNote.insertAdjacentElement("afterend",kpis)}else if(kpis.parentElement!==monthCard)monthCard.append(kpis)}
  const report=panel.querySelector(".mr-weekly-production-report");if(!report)return;
  if(report.parentElement!==weekCard)weekCard.append(report);
  const daily=report.querySelector(":scope > section")||dayCard.querySelector(":scope > section");
