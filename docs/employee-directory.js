@@ -1,0 +1,197 @@
+(() => {
+  "use strict";
+
+  const SOURCE = "https://wachirawit-c8582-default-rtdb.asia-southeast1.firebasedatabase.app";
+  const ACTIVE_ROWS_URL = `${SOURCE}/ppms/employees.json`;
+  const DELETED_IDS_URL = `${SOURCE}/ppms/deletedEmployeeIds.json`;
+  let employees = [];
+  let loaded = false;
+  let loading = false;
+  let lastError = "";
+  let searchText = "";
+  let departmentFilter = "";
+
+  const text = value => String(value ?? "").trim();
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character]);
+  const norm = value => text(value).toLocaleLowerCase("th");
+  const employeeId = employee => text(employee?.id || employee?.employeeId || employee?.employeeCode || employee?.empId);
+  const employeeName = employee => text(employee?.thaiName || employee?.name || employee?.fullName || employee?.employeeName) || "ไม่ระบุชื่อ";
+  const employeeEnglishName = employee => text(employee?.englishName || (employee?.thaiName && employee?.name && employee.thaiName !== employee.name ? employee.name : ""));
+  const employeePosition = employee => text(employee?.position || employee?.jobTitle || employee?.title) || "ไม่ระบุตำแหน่ง";
+  const employeeDepartment = employee => text(employee?.department || employee?.section || employee?.division || employee?.departmentName) || "ไม่ระบุแผนก";
+  const employeePhoto = employee => text(employee?.photoUrl || employee?.photoData || employee?.photo || employee?.imageUrl || employee?.picture);
+
+  function makeInitials(employee) {
+    const name = employeeName(employee).replace(/^(MR\.|MS\.|MRS\.)\s*/i, "").trim();
+    return [...name].slice(0, 2).join("").toUpperCase() || "พน";
+  }
+
+  function normalizedPhoto(source) {
+    if (!source) return "";
+    try {
+      const url = new URL(source, location.href);
+      if (url.hostname === "drive.google.com" && url.pathname.includes("thumbnail")) {
+        url.searchParams.set("sz", "w320");
+      }
+      return ["https:", "http:", "data:"].includes(url.protocol) ? url.href : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function filteredEmployees() {
+    const query = norm(searchText);
+    return employees.filter(employee => {
+      if (departmentFilter && employeeDepartment(employee) !== departmentFilter) return false;
+      if (!query) return true;
+      return [employeeId(employee), employeeName(employee), employeeEnglishName(employee), employeePosition(employee), employeeDepartment(employee)]
+        .some(value => norm(value).includes(query));
+    });
+  }
+
+  function renderDirectory() {
+    const panel = document.querySelector(".jrtl-employee-directory");
+    if (!panel) return;
+    const departments = [...new Set(employees.map(employeeDepartment))].sort((a, b) => a.localeCompare(b, "th"));
+    const rows = filteredEmployees();
+    const departmentOptions = [`<option value="">ทุกแผนก</option>`, ...departments.map(department =>
+      `<option value="${escapeHtml(department)}" ${department === departmentFilter ? "selected" : ""}>${escapeHtml(department)}</option>`
+    )].join("");
+    const cards = rows.map(employee => {
+      const photo = normalizedPhoto(employeePhoto(employee));
+      const name = employeeName(employee);
+      const englishName = employeeEnglishName(employee);
+      const fallback = makeInitials(employee);
+      return `<article class="jed-card"><div class="jed-avatar">${photo ? `<img src="${escapeHtml(photo)}" alt="รูปพนักงาน ${escapeHtml(name)}" loading="lazy" referrerpolicy="no-referrer" data-fallback="${escapeHtml(fallback)}">` : `<span>${escapeHtml(fallback)}</span>`}</div><div class="jed-identity"><h3>${escapeHtml(name)}</h3>${englishName ? `<p class="jed-english-name">${escapeHtml(englishName)}</p>` : ""}<p class="jed-employee-id"><span>รหัสพนักงาน</span><b>${escapeHtml(employeeId(employee) || "—")}</b></p><p><span>ตำแหน่ง</span><b>${escapeHtml(employeePosition(employee))}</b></p><p><span>แผนก</span><b>${escapeHtml(employeeDepartment(employee))}</b></p></div></article>`;
+    }).join("");
+
+    panel.innerHTML = `<header class="jed-header"><div><span class="jed-eyebrow">PERSONNEL DIRECTORY</span><h1>ข้อมูลพนักงาน / Employee Directory</h1><p>ข้อมูลอ่านจากระบบ Production People Management System โดยตรง · ไม่สามารถแก้ไขข้อมูลต้นทางจากเมนูนี้</p></div><a href="https://wachirawitro070899.github.io/Production-People-Management-System-V5/" target="_blank" rel="noopener noreferrer">เปิดระบบต้นทาง ↗</a></header><div class="jed-toolbar"><label>ค้นหาพนักงาน<input class="jed-search" type="search" placeholder="ชื่อ หรือ รหัสพนักงาน" value="${escapeHtml(searchText)}"></label><label>แผนก<select class="jed-department">${departmentOptions}</select></label><button class="jed-refresh" type="button" ${loading ? "disabled" : ""}>${loading ? "กำลังโหลด…" : "รีเฟรชข้อมูล"}</button><div class="jed-count"><b>${rows.length.toLocaleString("th-TH")}</b><span>จาก ${employees.length.toLocaleString("th-TH")} คน</span></div></div><div class="jed-status${lastError ? " error" : ""}" role="status">${escapeHtml(loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError || (loaded ? `อัปเดตข้อมูล ${new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}` : "กำลังเตรียมโหลดข้อมูล…"))}</div>${rows.length ? `<div class="jed-grid">${cards}</div>` : `<div class="jed-empty">${loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError ? "โหลดข้อมูลไม่สำเร็จ กรุณากดรีเฟรชข้อมูล" : "ไม่พบรายชื่อที่ตรงกับการค้นหา"}</div>`}`;
+
+    panel.querySelector(".jed-search")?.addEventListener("input", event => {
+      searchText = event.target.value;
+      const start = event.target.selectionStart;
+      const end = event.target.selectionEnd;
+      renderDirectory();
+      const next = panel.querySelector(".jed-search");
+      next?.focus();
+      next?.setSelectionRange(start, end);
+    });
+    panel.querySelector(".jed-department")?.addEventListener("change", event => {
+      departmentFilter = event.target.value;
+      renderDirectory();
+    });
+    panel.querySelector(".jed-refresh")?.addEventListener("click", () => loadEmployees(true));
+    panel.querySelectorAll(".jed-avatar img").forEach(image => image.addEventListener("error", () => {
+      const placeholder = document.createElement("span");
+      placeholder.textContent = image.dataset.fallback || "พน";
+      image.replaceWith(placeholder);
+    }, { once: true }));
+  }
+
+  async function fetchJson(url) {
+    const response = await fetch(url, { method: "GET", mode: "cors", credentials: "omit", cache: "no-store" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  }
+
+  async function loadEmployees(force = false) {
+    if (loading || (loaded && !force)) return;
+    loading = true;
+    lastError = "";
+    renderDirectory();
+    try {
+      const [rawEmployees, deletedIds] = await Promise.all([
+        fetchJson(ACTIVE_ROWS_URL),
+        fetchJson(DELETED_IDS_URL).catch(() => []),
+      ]);
+      const deleted = new Set((Array.isArray(deletedIds) ? deletedIds : Object.values(deletedIds || {})).map(value => String(value)));
+      const rows = Array.isArray(rawEmployees) ? rawEmployees : Object.entries(rawEmployees || {}).map(([key, value]) => value && typeof value === "object" ? { ...value, id: value.id ?? key } : null).filter(Boolean);
+      employees = rows.filter(employee => employee && typeof employee === "object" && employeeId(employee) && !deleted.has(employeeId(employee))).map(employee => ({
+        id: employeeId(employee),
+        name: employeeName(employee),
+        thaiName: text(employee.thaiName),
+        englishName: employeeEnglishName(employee),
+        position: employeePosition(employee),
+        department: employeeDepartment(employee),
+        photo: employeePhoto(employee),
+      })).sort((a, b) => a.department.localeCompare(b.department, "th") || a.name.localeCompare(b.name, "th") || a.id.localeCompare(b.id, "en", { numeric: true }));
+      loaded = true;
+    } catch (error) {
+      lastError = `อ่านข้อมูลจากระบบพนักงานไม่ได้ (${error?.message || "เชื่อมต่อไม่สำเร็จ"})`;
+    } finally {
+      loading = false;
+      renderDirectory();
+    }
+  }
+
+  function openDirectory() {
+    document.body.classList.add("jrtl-directory-open");
+    document.querySelector(".employee-directory-nav")?.classList.add("active");
+    document.querySelectorAll(".side-nav nav button").forEach(button => {
+      if (!button.classList.contains("employee-directory-nav")) button.classList.remove("active");
+    });
+    if (!loaded) loadEmployees();
+    else renderDirectory();
+  }
+
+  function closeDirectory() {
+    document.body.classList.remove("jrtl-directory-open");
+    document.querySelector(".employee-directory-nav")?.classList.remove("active");
+  }
+
+  function positionPanel() {
+    const panel = document.querySelector(".jrtl-employee-directory");
+    const sideNav = document.querySelector(".side-nav");
+    if (!panel || !sideNav) return;
+    const bounds = sideNav.getBoundingClientRect();
+    const horizontalLayout = window.matchMedia("(max-width: 1180px)").matches;
+    panel.style.left = horizontalLayout ? "0px" : `${Math.max(0, bounds.right)}px`;
+    panel.style.top = horizontalLayout ? `${Math.max(0, bounds.bottom)}px` : "0px";
+  }
+
+  function mount() {
+    const nav = document.querySelector(".side-nav nav");
+    const workspace = document.querySelector(".workspace");
+    const topbar = workspace?.querySelector(":scope > .topbar");
+    if (!nav || !workspace || !topbar) return;
+
+    if (!nav.querySelector(".employee-directory-nav")) {
+      const button = document.createElement("button");
+      button.className = "employee-directory-nav";
+      button.type = "button";
+      button.innerHTML = `<span aria-hidden="true" class="jed-nav-icon">👥</span><span>ข้อมูลพนักงาน / Employees</span>`;
+      const dashboardButton = [...nav.querySelectorAll("button")].find(item => /ภาพรวม\s*\/\s*Dashboard/.test(item.textContent || ""));
+      nav.insertBefore(button, dashboardButton?.nextSibling || null);
+    }
+
+    let panel = document.querySelector(".jrtl-employee-directory");
+    if (!panel) {
+      panel = document.createElement("section");
+      panel.className = "jrtl-employee-directory";
+      panel.setAttribute("aria-label", "ข้อมูลพนักงาน");
+      document.body.append(panel);
+      renderDirectory();
+    }
+    positionPanel();
+  }
+
+  document.addEventListener("click", event => {
+    const directoryButton = event.target.closest(".employee-directory-nav");
+    if (directoryButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      openDirectory();
+      return;
+    }
+    if (event.target.closest(".side-nav nav button")) closeDirectory();
+  }, true);
+  const observer = new MutationObserver(() => mount());
+  if (document.documentElement) observer.observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener("resize", positionPanel, { passive: true });
+  window.addEventListener("scroll", positionPanel, { passive: true });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, { once: true });
+  else mount();
+})();
+
