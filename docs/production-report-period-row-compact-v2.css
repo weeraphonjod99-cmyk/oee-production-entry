@@ -1,17 +1,13 @@
-/* Only the monthly, weekly and daily plot row inside the press 1#–13# report. */
-.mr-monthly-output-oee>.mr-period-charts-horizontal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start;width:100%;margin:8px 0}
-.mr-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot{box-sizing:border-box;min-width:0;padding:8px;border:1px solid #d5e4f2;border-radius:9px;background:#fff;overflow:hidden}
-.mr-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot>h4{margin:0 0 6px;color:#17466f;font-size:12px}
-.mr-monthly-output-oee .mr-monthly-legend{gap:8px;margin:3px 0;font-size:9px}
-.mr-monthly-output-oee .mr-monthly-chart-wrap{width:100%;overflow-x:auto;overflow-y:hidden}
-.mr-monthly-output-oee .mr-monthly-chart{display:block;width:100%;min-width:700px;height:auto;max-height:220px}
-.mr-monthly-output-oee .mr-period-week h4{font-size:11px!important;margin:0 0 3px!important}
-.mr-monthly-output-oee .mr-period-week p{font-size:9px!important;margin:0 0 4px!important}
-.mr-monthly-output-oee .mr-period-week>div{max-width:100%;overflow-x:auto;overflow-y:hidden}
-.mr-monthly-output-oee .mr-period-week svg{display:block;width:100%;min-width:520px!important;height:auto;max-height:220px}
-.mr-monthly-output-oee .mr-period-daily-content{box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;border:0!important;background:transparent!important}
-.mr-monthly-output-oee .mr-period-daily-content>h4{display:none}
-.mr-monthly-output-oee .mr-period-daily-content>p{font-size:9px!important;margin:0 0 4px!important}
-.mr-monthly-output-oee .mr-period-daily-content>div{max-width:100%;overflow-x:auto;overflow-y:hidden}
-.mr-monthly-output-oee .mr-period-daily-content svg{display:block;width:100%;min-width:760px!important;height:auto;max-height:220px}
-@media(max-width:1100px){.mr-monthly-output-oee>.mr-period-charts-horizontal{grid-template-columns:repeat(3,minmax(240px,1fr));overflow-x:auto;padding-bottom:4px}}
+/* Three existing press report charts only: month, week, day, left to right. */
+#jrtl-press-monthly-output-oee~.mr-blue-chart-row{}
+.mr-monthly-output-oee>.mr-period-charts-horizontal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start;width:100%;margin:12px 0}
+.mr-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot{box-sizing:border-box;min-width:0;padding:10px;border:1px solid #d5e4f2;border-radius:9px;background:#fff;overflow:hidden}
+.mr-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot>h4{margin:0 0 8px;color:#17466f;font-size:13px}
+.mr-monthly-output-oee .mr-monthly-legend{gap:8px;margin:4px 0;font-size:10px;flex-wrap:wrap}
+.mr-monthly-output-oee .mr-monthly-chart-wrap,.mr-period-week>div,.mr-period-daily-content>div{width:100%;max-width:100%;overflow:hidden}
+.mr-monthly-output-oee .mr-monthly-chart,.mr-period-week svg,.mr-period-daily-content svg{display:block;width:100%!important;min-width:0!important;max-width:100%;height:auto!important;max-height:none}
+.mr-period-week h4{font-size:11px!important;margin:0 0 4px!important}
+.mr-period-week p,.mr-period-daily-content>p{font-size:10px!important;margin:0 0 5px!important}
+.mr-period-daily-content{box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;border:0!important;background:transparent!important}
+.mr-period-daily-content>h4{display:none}
+@media(max-width:900px){.mr-monthly-output-oee>.mr-period-charts-horizontal{grid-template-columns:repeat(3,minmax(220px,1fr));overflow-x:auto;padding-bottom:6px}.mr-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot{overflow:hidden}}
