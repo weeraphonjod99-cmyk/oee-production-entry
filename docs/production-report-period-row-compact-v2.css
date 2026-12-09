@@ -19,3 +19,9 @@
 .mr-period-charts-horizontal .mr-period-day svg{display:block;width:100%!important;min-width:620px!important;height:auto!important}
 .mr-period-charts-horizontal .mr-period-week .mr-weekly-report-details{max-width:100%;overflow-x:auto}
 @media(max-width:1000px){.mr-blue-chart-row > #jrtl-press-monthly-output-oee > .mr-period-charts-horizontal,.mr-blue-chart-row > #jrtl-other-machines-monthly-output-oee > .mr-period-charts-horizontal,.mr-blue-chart-row > #jrtl-welding-rw-sw-rv-monthly-output-oee > .mr-period-charts-horizontal,.mr-blue-chart-row > #jrtl-cnc-monthly-output-oee > .mr-period-charts-horizontal{grid-template-columns:repeat(3,minmax(250px,1fr))}}
+
+/* Press panel: align the three chart cards and chart canvases, then place summary metrics below the row. */
+#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal{align-items:stretch}
+#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot{display:flex;flex-direction:column;height:100%;box-sizing:border-box}
+#jrtl-press-monthly-output-oee .mr-period-month svg,#jrtl-press-monthly-output-oee .mr-period-week svg,#jrtl-press-monthly-output-oee .mr-period-day svg{height:190px!important;min-height:190px!important;flex:none}
+#jrtl-press-monthly-output-oee>.mr-period-kpis-below{margin-top:10px}
