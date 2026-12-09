@@ -11,15 +11,15 @@
 .mr-period-charts-horizontal .mr-monthly-output-kpis small{font-size:9px}
 .mr-period-charts-horizontal .mr-monthly-output-kpis strong{margin-top:2px;font-size:12px}
 .mr-period-charts-horizontal .mr-monthly-legend{gap:8px;margin:4px 0;font-size:9px}
-.mr-period-charts-horizontal .mr-monthly-chart-wrap{width:100%;overflow:hidden}
-.mr-period-charts-horizontal .mr-monthly-chart{display:block;width:100%;min-width:0;height:auto;max-height:220px}
+.mr-period-charts-horizontal .mr-monthly-chart-wrap{width:100%;overflow-x:auto;overflow-y:hidden}
+.mr-period-charts-horizontal .mr-monthly-chart{display:block;width:100%;min-width:700px;height:auto;max-height:220px}
 .mr-period-charts-horizontal .mr-weekly-production-report{box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;border:0!important;background:transparent!important}
 .mr-period-charts-horizontal .mr-weekly-production-report h4{font-size:11px!important;margin:0 0 3px!important}
 .mr-period-charts-horizontal .mr-weekly-production-report p{font-size:9px!important;margin:0 0 4px!important}
-.mr-period-charts-horizontal .mr-weekly-production-report svg,.mr-period-charts-horizontal .mr-period-daily-content svg{display:block;width:100%;min-width:0!important;height:auto;max-height:220px}
-.mr-period-charts-horizontal .mr-period-week>div{max-width:100%;overflow-x:hidden}
+.mr-period-charts-horizontal .mr-weekly-production-report svg,.mr-period-charts-horizontal .mr-period-daily-content svg{display:block;width:100%;height:auto;max-height:220px}.mr-period-charts-horizontal .mr-weekly-production-report svg{min-width:520px!important}.mr-period-charts-horizontal .mr-period-daily-content svg{min-width:760px!important}
+.mr-period-charts-horizontal .mr-period-week>div{max-width:100%;overflow-x:auto}
 .mr-period-charts-horizontal .mr-period-daily-content{box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;border:0!important;background:transparent!important}
 .mr-period-charts-horizontal .mr-period-daily-content>h4{display:none}
 .mr-period-charts-horizontal .mr-period-daily-content>p{font-size:9px!important;margin:0 0 4px!important}
-.mr-period-charts-horizontal .mr-period-daily-content>div{max-width:100%;overflow:hidden}
+.mr-period-charts-horizontal .mr-period-daily-content>div{max-width:100%;overflow-x:auto;overflow-y:hidden}
 @media(max-width:1000px){.mr-period-charts-horizontal{grid-template-columns:repeat(3,minmax(260px,1fr));overflow-x:auto;padding-bottom:4px}}
