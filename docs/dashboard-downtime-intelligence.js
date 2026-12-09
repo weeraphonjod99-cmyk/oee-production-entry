@@ -11,111 +11,6 @@
   }, 0);
   const signatureOf = logs => `${logs.length}|${logs.slice(0, 1).map(log => log.id).join("")}|${logs.slice(-1).map(log => `${log.id}:${log.goodQty}:${log.moldRepairMinutes}:${log.meetingMinutes}`).join("")}`;
 
-  const jobSignature = logs => JSON.stringify(logs.map(log => [log.id, log.machineId, log.partNo, log.step, log.productionOrderNo, log.productionOrderRowNumber, log.goodQty, log.ngQty, log.testQty, log.normalMinutes]));
-  const jobNumber = value => Number(value) || 0;
-  const normalizeKey = value => String(value ?? "").trim().toLocaleLowerCase("en").replace(/[^a-z0-9ก-๙]/g, "");
-  const jobTargetResult = (log, context) => {
-    try { return globalThis.__JRTL_TARGET_FOR_LOG__?.(log) || null; } catch { return null; }
-  };
-
-  function renderMachineJobs() {
-    const dashboard = document.querySelector(".dashboard-layout");
-    const filters = dashboard?.querySelector(".dashboard-filter-panel");
-    const logs = Array.isArray(globalThis.__JRTL_REPORT_LOGS__) ? globalThis.__JRTL_REPORT_LOGS__ : null;
-    if (!dashboard || !filters || !logs) return;
-    const context = globalThis.__JRTL_CAPACITY_CONTEXT__ || globalThis.__JRTL_CAPACITY__ || null;
-    const records = Array.isArray(context?.records) ? context.records : [];
-    const machines = Array.isArray(globalThis.__JRTL_MACHINES__) ? globalThis.__JRTL_MACHINES__ : [];
-    const signature = `${jobSignature(logs)}|${globalThis.__JRTL_TARGET_REVISION__ || 0}|${machines.map(machine => `${machine.id}:${machine.name}`).join("|")}`;
-    let panel = dashboard.querySelector(".dashboard-machine-jobs");
-    if (panel?.dataset.signature === signature) return;
-
-    const machineNames = new Map(machines.map(machine => [String(machine.id || machine.machineId), machine.name || machine.machineName || machine.label || machine.id]));
-    const grouped = new Map();
-    const findCapacityRecord = log => {
-      const machine = normalizeKey(log.machineName || machineNames.get(String(log.machineId)) || log.machineId);
-      const part = normalizeKey(log.partNo);
-      const step = normalizeKey(log.step);
-      const candidates = records.filter(record => normalizeKey(record.machineName || record.sheetName || record.machineNo) === machine && normalizeKey(record.partNo) === part);
-      return candidates.find(record => normalizeKey(record.step) === step) || (candidates.length === 1 ? candidates[0] : null);
-    };
-
-    for (const log of logs) {
-      const machineId = String(log.machineId || log.machineName || "unknown");
-      const machineName = machineNames.get(machineId) || log.machineName || machineId;
-      const productName = String(log.productName || "ไม่ระบุรุ่น").trim();
-      const partNo = String(log.partNo || "ไม่ระบุ Part No.").trim();
-      const step = String(log.step || "-").trim();
-      const orderNo = String(log.productionOrderNo || "").trim();
-      const rowNo = String(log.productionOrderRowNumber || "").trim();
-      const capacityRecord = findCapacityRecord(log);
-      const pairedRows = capacityRecord?.itemNumber ? records.filter(record =>
-        normalizeKey(record.machineName || record.sheetName) === normalizeKey(capacityRecord.machineName || capacityRecord.sheetName) &&
-        String(record.itemNumber) === String(capacityRecord.itemNumber) &&
-        normalizeKey(record.partNo) !== normalizeKey(capacityRecord.partNo) &&
-        Number(record.qty || 0) === Number(capacityRecord.qty || 0) &&
-        Number(record.target8h || 0) === Number(capacityRecord.target8h || 0) &&
-        Number(record.kpi85PerMinute || 0) === Number(capacityRecord.kpi85PerMinute || 0)
-      ) : [];
-      const paired = pairedRows.length > 0;
-      const pairedPart = paired ? [capacityRecord.partNo, pairedRows[0].partNo].filter(Boolean).sort().join(" / ") : "";
-      const pairedName = paired ? [capacityRecord.productName, pairedRows[0].productName].filter(Boolean).sort().join(" + ") : "";
-      const jobKey = paired
-        ? JSON.stringify([machineId, "shared-die", capacityRecord.machineName, capacityRecord.itemNumber, step, orderNo, rowNo])
-        : JSON.stringify([machineId, partNo, productName, step, orderNo, rowNo]);
-      let job = grouped.get(jobKey);
-      if (!job) {
-        job = { machineId, machineName, partNo: paired ? pairedPart : partNo, productName: paired ? pairedName : productName, step, orderNo, rowNo, count: 0, sides: new Map(), paired };
-        grouped.set(jobKey, job);
-      }
-      const side = job.sides.get(partNo) || { output: 0, target: 0, targetKnown: true, good: 0, ng: 0, test: 0, run: 0 };
-      side.output += jobNumber(log.goodQty) + jobNumber(log.ngQty) + jobNumber(log.testQty);
-      side.good += jobNumber(log.goodQty); side.ng += jobNumber(log.ngQty); side.test += jobNumber(log.testQty);
-      side.run += jobNumber(log.normalMinutes);
-      const target = jobTargetResult(log, context);
-      if (Number.isFinite(Number(target?.targetQty)) && Number(target.targetQty) > 0) side.target += Number(target.targetQty);
-      else side.targetKnown = false;
-      job.sides.set(partNo, side);
-      job.count++;
-    }
-
-    const jobsByMachine = new Map();
-    for (const job of grouped.values()) {
-      const sideValues = [...job.sides.values()];
-      job.output = job.paired ? Math.max(0, ...sideValues.map(side => side.output)) : sideValues.reduce((sum, side) => sum + side.output, 0);
-      job.target = job.paired ? Math.max(0, ...sideValues.filter(side => side.targetKnown).map(side => side.target)) : sideValues.reduce((sum, side) => sum + (side.targetKnown ? side.target : 0), 0);
-      job.hasTarget = job.paired ? sideValues.some(side => side.targetKnown) : sideValues.every(side => side.targetKnown) && job.target > 0;
-      job.good = job.paired ? Math.max(0, ...sideValues.map(side => side.good)) : sideValues.reduce((sum, side) => sum + side.good, 0);
-      job.ng = job.paired ? Math.max(0, ...sideValues.map(side => side.ng)) : sideValues.reduce((sum, side) => sum + side.ng, 0);
-      job.test = job.paired ? Math.max(0, ...sideValues.map(side => side.test)) : sideValues.reduce((sum, side) => sum + side.test, 0);
-      job.run = job.paired ? Math.max(0, ...sideValues.map(side => side.run)) : sideValues.reduce((sum, side) => sum + side.run, 0);
-      const rows = jobsByMachine.get(job.machineId) || { name: job.machineName, jobs: [] };
-      rows.jobs.push(job); jobsByMachine.set(job.machineId, rows);
-    }
-
-    const fmt = value => new Intl.NumberFormat("th-TH", { maximumFractionDigits: 0 }).format(value || 0);
-    const compact = value => value >= 1_000_000 ? `${(value / 1_000_000).toLocaleString("th-TH", { maximumFractionDigits: 1 })}M` : value >= 10_000 ? `${(value / 1_000).toLocaleString("th-TH", { maximumFractionDigits: 1 })}K` : fmt(value);
-    const machinePanels = [...jobsByMachine.values()].sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })).map(machine => {
-      machine.jobs.sort((a, b) => b.run - a.run || a.productName.localeCompare(b.productName));
-      const tiles = machine.jobs.map(job => {
-        const scale = Math.max(1, job.output, job.hasTarget ? job.target : 0);
-        const actualHeight = Math.max(job.output > 0 ? 4 : 0, Math.min(100, job.output / scale * 100));
-        const targetBottom = job.hasTarget ? Math.min(100, job.target / scale * 100) : 0;
-        const gap = job.output - job.target;
-        const percent = job.hasTarget && job.target > 0 ? job.output / job.target * 100 : null;
-        const status = percent === null ? "ไม่มีเป้าหมาย" : Math.abs(gap) < 0.5 ? "ถึงเป้าพอดี" : `${gap > 0 ? "เกินเป้า" : "ต่ำกว่าเป้า"} ${Math.abs(gap).toLocaleString("th-TH", { maximumFractionDigits: 0 })} ชิ้น · ${Math.abs(gap / job.target * 100).toLocaleString("th-TH", { maximumFractionDigits: 1 })}%`;
-        const statusClass = percent === null ? "missing" : gap >= 0 ? "met" : "below";
-        const title = `${job.productName} · Part No. ${job.partNo} · Step ${job.step} · ผลิต ${fmt(job.output)} ชิ้น · เป้า ${job.hasTarget ? fmt(job.target) : "ไม่มีข้อมูล"} ชิ้น · Good ${fmt(job.good)} · NG ${fmt(job.ng)} · ทดลอง ${fmt(job.test)} · เวลาเดินเครื่อง ${job.run.toLocaleString("th-TH", { maximumFractionDigits: 1 })} นาที`;
-        return `<article class="dmj-job" title="${escapeHtml(title)}"><strong class="dmj-product">${escapeHtml(job.productName)}</strong><span class="dmj-part">${escapeHtml(job.partNo)}${job.orderNo ? ` · ใบสั่ง ${escapeHtml(job.orderNo)}` : ""}${job.rowNo ? ` · งาน #${escapeHtml(job.rowNo)}` : ""}</span><small class="dmj-step">Step ${escapeHtml(job.step || "-")} · ${fmt(job.count)} รายการ</small><div class="dmj-chart" aria-label="${escapeHtml(title)}"><i class="dmj-grid dmj-grid-1"></i><i class="dmj-grid dmj-grid-2"></i><i class="dmj-grid dmj-grid-3"></i>${job.hasTarget ? `<i class="dmj-target" style="bottom:${targetBottom}%"></i>` : ""}<b class="dmj-bar" style="height:${actualHeight}%"></b></div><div class="dmj-values"><b>${compact(job.output)}</b><span> / ${job.hasTarget ? compact(job.target) : "ไม่มีเป้า"}</span></div><div class="dmj-breakdown"><span><i class="good"></i>Good ${fmt(job.good)}</span><span><i class="ng"></i>NG ${fmt(job.ng)}</span><span><i class="test"></i>ทดลอง ${fmt(job.test)}</span></div><div class="dmj-legend"><span><i class="actual"></i>ผลิตจริง</span>${job.hasTarget ? '<span><i class="target-key"></i>เป้าหมาย</span>' : ""}</div><b class="dmj-status ${statusClass}">${escapeHtml(status)}${percent !== null ? ` · ทำได้ ${percent.toLocaleString("th-TH", { maximumFractionDigits: 1 })}%` : ""}</b></article>`;
-      }).join("");
-      return `<section class="dmj-machine"><header><strong>${escapeHtml(machine.name)}</strong><span>${machine.jobs.length} งาน</span></header><div class="dmj-jobs">${tiles}</div></section>`;
-    }).join("");
-
-    if (!panel) { panel = document.createElement("section"); panel.className = "dashboard-machine-jobs"; filters.insertAdjacentElement("afterend", panel); }
-    panel.innerHTML = `<header class="dmj-heading"><div><span>DAILY OUTPUT BY JOB</span><h2>ผลผลิตแยกแท่งตามงาน ภายในเครื่องเดียวกัน</h2><p>แต่ละแท่งแสดงยอดผลิตและเป้าหมายของงานนั้น · เครื่องเดียวกันอยู่ในการ์ดเดียว</p></div><b>${fmt(grouped.size)} งาน</b></header><div class="dmj-machines">${machinePanels || '<p class="dmj-empty">ไม่มีรายการผลิตตามตัวกรองนี้</p>'}</div>`;
-    panel.dataset.signature = signature;
-  }
-
   function render() {
     const dashboard = document.querySelector(".dashboard-layout");
     const filters = dashboard?.querySelector(".dashboard-filter-panel");
@@ -169,7 +64,7 @@
   }
 
   let queued = false;
-  const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; render(); renderMachineJobs(); }); };
+  const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; render(); }); };
   const observer = new MutationObserver(schedule);
   const start = () => { observer.observe(document.body, { childList: true, subtree: true }); schedule(); setInterval(schedule, 1200); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
