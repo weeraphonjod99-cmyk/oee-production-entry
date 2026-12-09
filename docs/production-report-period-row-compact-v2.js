@@ -4,12 +4,12 @@ const card=(label,cls)=>{const c=document.createElement("section");c.className="
 function render(){
  const press=document.getElementById(pressId);
  const monthPlot=press?.querySelector(".mr-monthly-chart-wrap");
- const monthly=press?.querySelector(".mr-monthly-output-oee")||monthPlot?.closest(".mr-monthly-output-oee")||monthPlot?.parentElement;
+ const monthly=press?.querySelector(".mr-monthly-output-oee")||monthPlot?.closest("section")||monthPlot?.parentElement;
  if(!monthly||!monthPlot||!press)return;
  let row=monthly.querySelector(":scope > .mr-period-charts-horizontal");
  if(!row){
   row=document.createElement("div");row.className="mr-period-charts-horizontal";
-  const kpis=monthly.querySelector(":scope > .mr-monthly-output-kpis");
+  const kpis=monthly.querySelector(".mr-monthly-output-kpis");
   if(kpis)kpis.insertAdjacentElement("afterend",row);else monthly.append(row);
  }
  let monthCard=row.querySelector(":scope > .mr-period-month");
@@ -19,7 +19,7 @@ function render(){
  if(!weekCard)weekCard=card("รายสัปดาห์","mr-period-week");
  if(!dayCard)dayCard=card("รายวัน","mr-period-day");
  row.append(monthCard,weekCard,dayCard);
- const monthLegend=monthly.querySelector(":scope > .mr-monthly-legend");
+ const monthLegend=monthly.querySelector(".mr-monthly-legend");
  const scopedMonthPlot=monthly.querySelector(".mr-monthly-chart-wrap")||monthPlot;
  if(monthLegend&&monthLegend.parentElement!==monthCard)monthCard.append(monthLegend);
  if(scopedMonthPlot&&scopedMonthPlot.parentElement!==monthCard)monthCard.append(scopedMonthPlot);
