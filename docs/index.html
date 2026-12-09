@@ -342,51 +342,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
             card.append(heading,detail,plot,values,activityTrack,qtyDetail,timeDetail,activityBreakdown,result,barTooltip);grid.append(card);
           }
           wrap.replaceChildren(grid);
-          let jobSection=section.querySelector(".mr-all-machine-jobs");
-          if(!jobSection){jobSection=document.createElement("div");jobSection.className="mr-all-machine-jobs";jobSection.style.cssText="margin-top:14px;padding-top:12px;border-top:1px solid #d5e4f2";wrap.after(jobSection)}
-          const jobGroups=new Map();
-          for(const log of dayLogs){
-            const machine=String(log.machineName||log.machine||log.machineCode||log.machineId||"ไม่ระบุเครื่อง").trim();
-            const product=String(log.productName||"").trim(),partNo=String(log.partNo||log.partNumber||"").trim(),step=String(log.step||log.stepName||"").trim();
-            const shift=String(log.shift||log.shiftName||log.shiftCode||"ไม่ระบุกะ").trim();
-            const key=[machine,product,partNo,step,shift].join("|");
-            let item=jobGroups.get(key);
-            if(!item){item={machine,product,partNo,step,shift,output:0,target:0,covered:0,records:0,good:0,ng:0,test:0};jobGroups.set(key,item)}
-            const good=Number(log.goodQty)||0,ng=Number(log.ngQty)||0,test=Number(log.testQty)||0;
-            item.good+=good;item.ng+=ng;item.test+=test;item.output+=good+ng+test;item.records++;
-            try{const match=globalThis.__JRTL_TARGET_FOR_LOG__?.(log);if(match?.matched&&Number.isFinite(Number(match.targetQty))&&Number(match.targetQty)>0){item.target+=Number(match.targetQty);item.covered++}}catch{}
-          }
-          const jobs=[...jobGroups.values()].sort((a,b)=>{const x=machineSortKey(a.machine),y=machineSortKey(b.machine);return x[0]-y[0]||x[1]-y[1]||a.machine.localeCompare(b.machine,void 0,{numeric:true})||a.shift.localeCompare(b.shift)||a.product.localeCompare(b.product)||a.partNo.localeCompare(b.partNo)});
-          const jobTitle=document.createElement("h3");jobTitle.textContent="กราฟผลผลิตแยกตามเครื่อง รุ่น และกะ / Output by Machine, Model & Shift";jobTitle.style.cssText="margin:0 0 4px;color:#17466f;font-size:14px";
-          const jobSub=document.createElement("p");jobSub.textContent="ภายในเครื่องเดียวกัน แท่งของแต่ละรุ่นและกะเรียงเทียบกัน · แท่งสีน้ำเงิน = ผลิตจริง · เส้นสีส้ม = เป้าหมาย";jobSub.style.cssText="margin:0 0 10px;color:#58738e;font-size:11px";
-          const jobGrid=document.createElement("div");jobGrid.style.cssText="display:flex;flex-direction:column;gap:10px";
-          const machineJobs=new Map();for(const job of jobs){if(!machineJobs.has(job.machine))machineJobs.set(job.machine,[]);machineJobs.get(job.machine).push(job)}
-          for(const [machineName,machineRows] of machineJobs){
-            const panel=document.createElement("section");panel.style.cssText="padding:10px;border:1px solid #b9d7f0;border-radius:8px;background:#f8fbfe";
-            const panelHeading=document.createElement("div");panelHeading.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #d7e6f3";
-            const panelName=document.createElement("strong");panelName.textContent=machineName;panelName.style.cssText="color:#17466f;font-size:13px";
-            const panelCount=document.createElement("small");panelCount.textContent=machineRows.length+" รุ่น/กะ";panelCount.style.cssText="color:#58738e;font-size:10px";
-            panelHeading.append(panelName,panelCount);
-            const jobBars=document.createElement("div");jobBars.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px";
-            for(const job of machineRows){
-              const matched=job.covered===job.records&&job.target>0,rate=matched?job.output/job.target*100:null,scale=Math.max(1,job.output,job.target);
-              const card=document.createElement("article");card.style.cssText="min-width:0;padding:8px;border:1px solid #d5e4f2;border-radius:7px;background:#fff";
-              const shiftTag=document.createElement("div");shiftTag.textContent=job.shift;shiftTag.style.cssText="display:inline-block;margin-bottom:5px;padding:2px 6px;border-radius:999px;background:"+(/ดึก|夜|night/i.test(job.shift)?"#eee8ff;color:#673ab7":"#e8f4ff;color:#2167a5")+";font-size:10px;font-weight:700";
-              const model=document.createElement("div");model.textContent=[job.product,job.partNo,job.step?"Step "+job.step:""].filter(Boolean).join(" · ")||"ไม่ระบุรุ่น";model.title=model.textContent;model.style.cssText="min-height:34px;color:#294c69;font-size:10px;line-height:1.35;overflow-wrap:anywhere";
-              const plot=document.createElement("div");plot.style.cssText="position:relative;height:62px;margin:5px 0 4px;border-bottom:1px solid #b9cfe1;background:repeating-linear-gradient(to top,transparent 0,transparent 18px,#e7eff7 19px)";
-              const fill=document.createElement("i");fill.style.cssText="position:absolute;bottom:0;left:calc(50% - 13px);width:26px;height:"+Math.min(100,job.output/scale*100)+"%;border-radius:5px 5px 0 0;background:linear-gradient(#58a4e9,#348bd2)";
-              plot.append(fill);
-              if(matched){const target=document.createElement("i");target.style.cssText="position:absolute;left:5%;right:5%;bottom:"+Math.min(100,job.target/scale*100)+"%;border-top:2px solid #ff7a16";target.title="เป้าหมาย "+fmt(job.target)+" ชิ้น";plot.append(target)}
-              const values=document.createElement("strong");values.textContent=fmt(job.output)+" / "+(matched?fmt(job.target):"เป้าไม่ครบ");values.title="ยอดจริง / เป้าหมาย (ชิ้น)";values.style.cssText="display:block;text-align:center;color:#17466f;font-size:10px";
-              const result=document.createElement("small");result.style.cssText="display:block;margin-top:4px;text-align:center;font-size:9px;font-weight:700";
-              if(matched){const diff=job.output-job.target;result.textContent=(diff<0?"ต่ำกว่า "+fmt(-diff):diff>0?"เกิน "+fmt(diff):"ถึงเป้า")+" · "+rate.toFixed(1)+"%";result.style.color=rate>=100?"#17834b":"#a65a00"}
-              else{result.textContent="ไม่มีเป้าหมายครบ ("+job.covered+"/"+job.records+")";result.style.color="#b42318"}
-              card.append(shiftTag,model,plot,values,result);jobBars.append(card)
-            }
-            panel.append(panelHeading,jobBars);jobGrid.append(panel)
-          }
-          if(!jobs.length){const empty=document.createElement("p");empty.textContent=records?"ไม่มีข้อมูลรุ่น/กะสำหรับรายการที่เลือก":"ไม่มีรายการผลิตในวันที่เลือก";empty.style.cssText="color:#58738e;font-size:11px";jobGrid.append(empty)}
-          jobSection.replaceChildren(jobTitle,jobSub,jobGrid);
+          section.querySelector(".mr-all-machine-jobs")?.remove();
           const note=section.querySelector(".mr-all-machine-note");
           note.textContent=records===0?"วันที่ "+selected+" ("+shiftLabel+") ไม่มีรายการผลิต · เครื่องในทะเบียนจะแสดงยอด 0 และยังไม่มีเป้าหมายจากรายการผลิตให้เทียบ":"วันที่ "+selected+" · "+shiftLabel+" · เป้าหมายรวมคิดจากรายการที่จับคู่ Capacity ได้ครบเท่านั้น · เครื่องที่ไม่มีรายการหรือเป้าหมายไม่ครบจะแสดงแยกและไม่คำนวณเปอร์เซ็นต์";
         }catch(error){console.warn("All-machine daily target report could not render",error)}
