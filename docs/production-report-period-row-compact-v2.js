@@ -6,6 +6,8 @@ function renderPanel(panel){
  if(!monthSvg)return;
  let row=panel.querySelector(":scope > .mr-period-charts-horizontal");
  if(!row){row=document.createElement("div");row.className="mr-period-charts-horizontal";const kpis=[...panel.children].find(el=>el.tagName==="DIV"&&el.querySelector("small")&&el.querySelector("strong"));const subtitle=[...panel.children].find(el=>el.tagName==="P");(kpis||subtitle||panel.lastElementChild)?.insertAdjacentElement("afterend",row);if(!row.isConnected)panel.append(row)}
+ const kpis=[...panel.children].find(el=>el.tagName==="DIV"&&el.querySelector("small")&&el.querySelector("strong"));
+ if(panel.id==="jrtl-press-monthly-output-oee"&&kpis){kpis.classList.add("mr-period-kpis-below");if(row.nextElementSibling!==kpis)row.insertAdjacentElement("afterend",kpis)}
  let monthCard=row.querySelector(":scope > .mr-period-month"),weekCard=row.querySelector(":scope > .mr-period-week"),dayCard=row.querySelector(":scope > .mr-period-day");
  if(!monthCard)monthCard=makeCard("รายเดือน","mr-period-month");if(!weekCard)weekCard=makeCard("รายสัปดาห์","mr-period-week");if(!dayCard)dayCard=makeCard("รายวัน","mr-period-day");row.append(monthCard,weekCard,dayCard);
  const monthWrap=monthSvg.parentElement;
