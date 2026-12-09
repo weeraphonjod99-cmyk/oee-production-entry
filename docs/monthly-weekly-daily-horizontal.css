@@ -1,0 +1,11 @@
+/* Scoped layout for the four monthly production-report groups only. */
+.mr-horizontal-period-charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch;margin:12px 0 4px}
+.mr-horizontal-period-charts .mr-period-chart{box-sizing:border-box;min-width:0;padding:10px;border:1px solid #d5e4f2;border-radius:9px;background:#fff;overflow:hidden}
+.mr-horizontal-period-charts .mr-period-chart>h4{margin:0 0 8px;color:#17466f;font-size:12px}
+.mr-horizontal-period-charts .mr-monthly-chart-wrap,.mr-horizontal-period-charts .mr-period-chart>div{max-width:100%;overflow-x:auto}
+.mr-horizontal-period-charts svg{display:block;max-width:100%;height:auto}
+.mr-horizontal-period-charts .mr-monthly-chart{min-width:560px}
+.mr-horizontal-period-charts [aria-label*="รายสัปดาห์"]{min-width:420px!important}
+.mr-horizontal-period-charts [aria-label*="รายวัน"]{min-width:520px!important}
+.mr-horizontal-period-charts .mr-period-chart>section{margin:0!important;padding:0!important;border:0!important;box-shadow:none!important}
+@media(max-width:900px){.mr-horizontal-period-charts{grid-template-columns:repeat(3,minmax(280px,1fr));overflow-x:auto;padding-bottom:4px}}
