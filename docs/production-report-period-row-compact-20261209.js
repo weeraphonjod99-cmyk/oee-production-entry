@@ -10,6 +10,8 @@ function render(){
  // Restore monthly chart section to the report flow, then put only the chart items in a compact row.
  let host=monthly.closest(".mr-blue-chart-row");
  if(host&&monthly.parentElement!==host.parentElement)host.parentElement.insertBefore(monthly,host);
+ const misplaced=press?.querySelector(":scope > .mr-period-charts-horizontal");
+ if(misplaced&&!monthly.contains(misplaced)){const oldReport=misplaced.querySelector(".mr-weekly-production-report");const oldDaily=misplaced.querySelector(".mr-period-daily-content");if(oldReport){press.insertBefore(oldReport,misplaced);if(oldDaily)oldReport.append(oldDaily)}misplaced.remove()}
  let row=monthly.querySelector(":scope > .mr-period-charts-horizontal");
  if(!row){row=document.createElement("div");row.className="mr-period-charts-horizontal";const kpis=monthly.querySelector(":scope > .mr-monthly-output-kpis");(kpis||monthly.firstElementChild)?.insertAdjacentElement("afterend",row);if(!row.isConnected)monthly.append(row)}
  let monthCard=row.querySelector(":scope > .mr-period-month"),weekCard=row.querySelector(":scope > .mr-period-week"),dayCard=row.querySelector(":scope > .mr-period-day");
