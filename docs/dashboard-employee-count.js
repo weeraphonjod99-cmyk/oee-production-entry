@@ -11,10 +11,10 @@
     { key: "sorting", label: "Sorting", match: /sorting|sort|คัดแยก|คัดงาน/ },
     { key: "engineering-support", label: "Engineering Support", match: /engineering\s*support/ },
     { key: "machine-maintenance", label: "Machine Maintenance", match: /machine\s*maintenance/ },
+    { key: "support-production", label: "Support Production", match: /^support\s*production/ },
     { key: "tapping", label: "Tapping", match: /tapping/ },
     { key: "tooling-maintenance", label: "Tooling Maintenance", match: /tooling\s*maintenance/ },
     { key: "warehouse-support", label: "Warehouse Support Production", match: /warehouse\s*support\s*production/ },
-    { key: "support-production", label: "Support Production", match: /support\s*production/ },
   ];
   let state = "idle";
   let rows = [];
