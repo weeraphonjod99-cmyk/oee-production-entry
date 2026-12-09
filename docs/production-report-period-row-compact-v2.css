@@ -1,4 +1,5 @@
 /* Keep the three period charts horizontal only inside the four monthly production groups. */
+.mr-blue-chart-row>#jrtl-welding-rw-sw-rv-monthly-output-oee,.mr-blue-chart-row>#jrtl-cnc-monthly-output-oee{grid-column:1/-1!important;min-width:0;width:100%}
 .mr-blue-chart-row > #jrtl-press-monthly-output-oee > .mr-period-charts-horizontal,
 .mr-blue-chart-row > #jrtl-other-machines-monthly-output-oee > .mr-period-charts-horizontal,
 .mr-blue-chart-row > #jrtl-welding-rw-sw-rv-monthly-output-oee > .mr-period-charts-horizontal,
