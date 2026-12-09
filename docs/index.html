@@ -294,6 +294,24 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
           note.textContent=records===0?"วันที่ "+selected+" ไม่มีรายการผลิต · เครื่องในทะเบียนจะแสดงยอด 0 และยังไม่มีเป้าหมายจากรายการผลิตให้เทียบ":"วันที่ "+selected+" · เป้าหมายรวมคิดจากรายการที่จับคู่ Capacity ได้ครบเท่านั้น · เครื่องที่ไม่มีรายการหรือเป้าหมายไม่ครบจะแสดงแยกและไม่คำนวณเปอร์เซ็นต์";
         }catch(error){console.warn("All-machine daily target report could not render",error)}
       };
+      const __weeklyReportDetailTable=(rows,period)=>{
+        if(!rows.length)return null;
+        const details=document.createElement("details");
+        details.className="mr-weekly-report-details";
+        details.style.cssText="margin-top:8px;border:1px solid #d5e4f2;border-radius:6px;background:#f8fbfe;color:#17466f";
+        const summary=document.createElement("summary");
+        summary.textContent="รายละเอียดผลผลิตและเวลาราย"+period+" ("+rows.length+" ช่วง)";
+        summary.style.cssText="padding:7px 9px;cursor:pointer;font-size:11px;font-weight:700";
+        const scroll=document.createElement("div");scroll.style.cssText="overflow-x:auto;padding:0 8px 8px";
+        const table=document.createElement("table");table.style.cssText="width:100%;min-width:800px;border-collapse:collapse;font-size:10px;text-align:right";
+        const headers=["ช่วงเวลา","ผลิตดี (ชิ้น)","NG (ชิ้น)","ทดลอง (ชิ้น)","ผลิตรวม (ชิ้น)","OEE","เดินเครื่อง/ผลิต (นาที)","เวลาหยุด (นาที)","รายการ"];
+        const thead=document.createElement("thead"),headRow=document.createElement("tr");
+        headers.forEach((label,index)=>{const th=document.createElement("th");th.textContent=label;th.style.cssText="padding:5px 6px;border-bottom:1px solid #d5e4f2;color:#58738e;white-space:nowrap;text-align:"+(!index?"left":"right");headRow.append(th)});
+        thead.append(headRow);table.append(thead);
+        const tbody=document.createElement("tbody");
+        rows.forEach(row=>{const tr=document.createElement("tr"),periodLabel=row.date?row.date.slice(5):row.from.slice(5)+"–"+row.to.slice(5),values=[periodLabel,__weeklyReportFmt(row.good),__weeklyReportFmt(row.ng),__weeklyReportFmt(row.test),__weeklyReportFmt(row.output),row.oee==null?"—":(row.oee*100).toFixed(1)+"%",__weeklyReportFmt(row.run),__weeklyReportFmt(row.downtime),__weeklyReportFmt(row.count)];values.forEach((value,index)=>{const td=document.createElement("td");td.textContent=value;td.style.cssText="padding:5px 6px;border-bottom:1px solid #e4edf6;white-space:nowrap;text-align:"+(!index?"left":"right");tr.append(td)});tbody.append(tr)});
+        table.append(tbody);scroll.append(table);details.append(summary,scroll);return details;
+      };
       const __weeklyReportRender=()=>{
         try{
           __allMachineDailyRender();
@@ -329,7 +347,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
               if(row.oee!=null)points.push({x:cx,y:T+plotH-(row.oee*plotH),oee:row.oee,barLabelY:labelY});
             });
             if(points.length){chart+='<polyline points="'+points.map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#ff7a1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';points.forEach(p=>{const labelY=Math.max(T+12,p.y-9);chart+='<circle cx="'+p.x+'" cy="'+p.y+'" r="4" fill="#fff" stroke="#ff7a1a" stroke-width="2"/><text x="'+p.x+'" y="'+labelY+'" text-anchor="middle" fill="#d76508" font-size="11" font-weight="700">'+(p.oee*100).toFixed(1)+'%</text>'})}
-            svg.innerHTML=chart;wrap.append(svg);
+            svg.innerHTML=chart;wrap.append(svg);report.append(__weeklyReportDetailTable(rows,"สัปดาห์"));
             const legend=document.createElement("div");legend.style.cssText="display:flex;gap:14px;align-items:center;margin:2px 0 8px;color:#42627e;font-size:10px";legend.innerHTML='<span><i style="display:inline-block;width:9px;height:9px;background:#3b8fd4;border-radius:2px;margin-right:4px"></i>ผลผลิตรายสัปดาห์</span><span><i style="display:inline-block;width:15px;height:3px;background:#ff7a1a;vertical-align:middle;margin-right:4px"></i>OEE</span>';report.append(legend);report.append(wrap);
             const summary=document.createElement("div");summary.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;margin-top:7px";
             const overallOee=totalOee==null?"—":(totalOee*100).toFixed(1)+"%";
@@ -354,7 +372,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
               });
               if(pts.length){c+='<polyline points="'+pts.map(p=>p.x+","+p.y).join(" ")+'" fill="none" stroke="#ff7a1a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>';const step=Math.max(1,Math.ceil(pts.length/8));pts.forEach(p=>{c+='<circle cx="'+p.x+'" cy="'+p.y+'" r="3.2" fill="#fff" stroke="#ff7a1a" stroke-width="1.8"/>';if(p.i%step===0||p.i===pts.length-1){const ly=Math.max(T+12,p.y-9);c+='<text x="'+p.x+'" y="'+ly+'" text-anchor="middle" fill="#d76508" font-size="10" font-weight="700">'+(p.oee*100).toFixed(1)+'%</text>'}})}
               svg.innerHTML=c;dw.append(svg);
-              const leg=document.createElement("div");leg.style.cssText="display:flex;gap:14px;align-items:center;margin:2px 0 7px;color:#42627e;font-size:10px";leg.innerHTML='<span><i style="display:inline-block;width:9px;height:9px;background:#3b8fd4;border-radius:2px;margin-right:4px"></i>ผลผลิตรายวัน</span><span><i style="display:inline-block;width:15px;height:3px;background:#ff7a1a;vertical-align:middle;margin-right:4px"></i>OEE</span>';daily.append(leg,dw);
+              const leg=document.createElement("div");leg.style.cssText="display:flex;gap:14px;align-items:center;margin:2px 0 7px;color:#42627e;font-size:10px";leg.innerHTML='<span><i style="display:inline-block;width:9px;height:9px;background:#3b8fd4;border-radius:2px;margin-right:4px"></i>ผลผลิตรายวัน</span><span><i style="display:inline-block;width:15px;height:3px;background:#ff7a1a;vertical-align:middle;margin-right:4px"></i>OEE</span>';daily.append(leg,dw);daily.append(__weeklyReportDetailTable(dailyRows,"วัน"));
               const tot=dailyRows.reduce((a,r)=>({output:a.output+r.output,good:a.good+r.good,ng:a.ng+r.ng,run:a.run+r.run,down:a.down+r.downtime}),{output:0,good:0,ng:0,run:0,down:0}),oee=tot.run+tot.down>0&&tot.good+tot.ng>0?tot.run/(tot.run+tot.down)*tot.good/(tot.good+tot.ng):null,sm=document.createElement("div");
               sm.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;margin-top:7px";
               [["ผลผลิตสะสม",__weeklyReportFmt(tot.output)+" ชิ้น"],["OEE รวม",oee==null?"—":(oee*100).toFixed(1)+"%"],["เดินเครื่อง",__weeklyReportFmt(tot.run)+" นาที"],["เวลาหยุด",__weeklyReportFmt(tot.down)+" นาที"]].forEach(([n,v])=>{const card=document.createElement("div");card.style.cssText="padding:6px 8px;border:1px solid #d5e4f2;border-radius:6px;background:#f7fafd;color:#17466f;font-size:10px";card.innerHTML='<div style="color:#58738e;margin-bottom:2px">'+n+'</div><strong>'+v+'</strong>';sm.append(card)});daily.append(sm);
