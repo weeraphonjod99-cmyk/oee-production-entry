@@ -11,9 +11,10 @@ function render(){
   const monthlyLegend=panel.querySelector(":scope > .mr-monthly-legend");
   const monthlyWrap=panel.querySelector(":scope > .mr-monthly-chart-wrap");
   const weekSvg=report.querySelector('svg[aria-label*="รายสัปดาห์"]');
+  const weekWrap=weekSvg?.parentElement;
   const dailySvg=report.querySelector('svg[aria-label*="รายวัน"]');
   const dailySection=dailySvg?.closest("section");
-  if(!monthlyWrap||!weekSvg||!dailySection) continue;
+  if(!monthlyWrap||!weekSvg||!weekWrap||!dailySection) continue;
   let monthCard=row.querySelector('[data-period="รายเดือน"]'),weekCard=row.querySelector('[data-period="รายสัปดาห์"]'),dayCard=row.querySelector('[data-period="รายวัน"]');
   if(!monthCard)monthCard=card("รายเดือน");
   if(!weekCard)weekCard=card("รายสัปดาห์");
@@ -21,9 +22,9 @@ function render(){
   row.append(monthCard,weekCard,dayCard);
   if(monthlyLegend&&monthlyLegend.parentElement!==monthCard)monthCard.append(monthlyLegend);
   if(monthlyWrap.parentElement!==monthCard)monthCard.append(monthlyWrap);
-  const weeklyLegend=weekSvg.previousElementSibling;
-  if(weeklyLegend&&weeklyLegend!==report.querySelector(".mr-weekly-report-details")&&weeklyLegend.tagName==="DIV"&&weeklyLegend!==weekCard&&!weeklyLegend.classList.contains("mr-weekly-report-details")&&weeklyLegend.parentElement===report)weekCard.append(weeklyLegend);
-  if(weekSvg.parentElement!==weekCard)weekCard.append(weekSvg);
+  const weeklyLegend=weekWrap.previousElementSibling;
+  if(weeklyLegend&&weeklyLegend.tagName==="DIV"&&weeklyLegend.parentElement===report)weekCard.append(weeklyLegend);
+  if(weekWrap.parentElement!==weekCard)weekCard.append(weekWrap);
   if(dailySection.parentElement!==dayCard)dayCard.append(dailySection);
  }
 }
