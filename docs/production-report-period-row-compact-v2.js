@@ -6,8 +6,7 @@ function renderPanel(panel){
  if(!monthSvg)return;
  let row=panel.querySelector(":scope > .mr-period-charts-horizontal");
  if(!row){row=document.createElement("div");row.className="mr-period-charts-horizontal";const kpis=[...panel.children].find(el=>el.tagName==="DIV"&&el.querySelector("small")&&el.querySelector("strong"));const subtitle=[...panel.children].find(el=>el.tagName==="P");(kpis||subtitle||panel.lastElementChild)?.insertAdjacentElement("afterend",row);if(!row.isConnected)panel.append(row)}
- const kpis=[...panel.children].find(el=>el.tagName==="DIV"&&el.querySelector("small")&&el.querySelector("strong"));
- if(panel.id==="jrtl-press-monthly-output-oee"&&kpis){kpis.classList.add("mr-period-kpis-below");if(row.nextElementSibling!==kpis)row.insertAdjacentElement("afterend",kpis)}
+ const kpis=[...panel.children].find(el=>el.tagName==="DIV"&&el.querySelector("small")&&el.querySelector("strong"))||panel.querySelector(".mr-period-kpis-below");
  let monthCard=row.querySelector(":scope > .mr-period-month"),weekCard=row.querySelector(":scope > .mr-period-week"),dayCard=row.querySelector(":scope > .mr-period-day");
  if(!monthCard)monthCard=makeCard("รายเดือน","mr-period-month");if(!weekCard)weekCard=makeCard("รายสัปดาห์","mr-period-week");if(!dayCard)dayCard=makeCard("รายวัน","mr-period-day");row.append(monthCard,weekCard,dayCard);
  const monthWrap=monthSvg.parentElement;
@@ -16,6 +15,7 @@ function renderPanel(panel){
  if(monthWrap&&monthWrap!==monthCard&&monthWrap.parentElement!==monthCard)monthCard.append(monthWrap);
  const monthNote=[...panel.children].find(el=>el!==row&&el.tagName==="P"&&(/OEE คำนวณ|ข้อมูลรวมรายเดือน/.test(el.textContent)));
  if(monthNote&&monthNote.parentElement!==monthCard)monthCard.append(monthNote);
+ if(panel.id==="jrtl-press-monthly-output-oee"&&kpis){kpis.classList.add("mr-period-kpis-below");if(monthNote&&monthNote.parentElement===monthCard){if(kpis.parentElement!==monthCard||kpis.previousElementSibling!==monthNote)monthNote.insertAdjacentElement("afterend",kpis)}else if(kpis.parentElement!==monthCard)monthCard.append(kpis)}
  const report=panel.querySelector(".mr-weekly-production-report");if(!report)return;
  if(report.parentElement!==weekCard)weekCard.append(report);
  const daily=report.querySelector(":scope > section")||dayCard.querySelector(":scope > section");
