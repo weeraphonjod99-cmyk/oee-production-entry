@@ -96,7 +96,7 @@
   function mount() {
     if (document.querySelector(".mr-all-machine-daily-report")) {
       render();
-      if (state === "loading" && !window.__JRTL_EMPLOYEE_COUNT_LOADING__) {
+      if ((state === "idle" || state === "loading") && !window.__JRTL_EMPLOYEE_COUNT_LOADING__) {
         window.__JRTL_EMPLOYEE_COUNT_LOADING__ = true;
         load().finally(() => { window.__JRTL_EMPLOYEE_COUNT_LOADING__ = false; });
       }
