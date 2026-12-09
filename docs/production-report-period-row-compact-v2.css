@@ -29,3 +29,9 @@
 #jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 0}
 #jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below>div{min-width:0;padding:7px 8px}
 #jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below strong{font-size:15px;overflow-wrap:anywhere}
+
+/* Lock the report charts in the requested left-to-right sequence. */
+#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal,#jrtl-other-machines-monthly-output-oee>.mr-period-charts-horizontal,#jrtl-welding-rw-sw-rv-monthly-output-oee>.mr-period-charts-horizontal,#jrtl-cnc-monthly-output-oee>.mr-period-charts-horizontal{grid-template-areas:"period-month period-week period-day";grid-auto-flow:row;align-items:stretch}
+.mr-period-charts-horizontal>.mr-period-month{grid-area:period-month}
+.mr-period-charts-horizontal>.mr-period-week{grid-area:period-week}
+.mr-period-charts-horizontal>.mr-period-day{grid-area:period-day}
