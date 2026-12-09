@@ -86,9 +86,11 @@
   const getTarget = row => {
     try {
       const match = globalThis.__JRTL_TARGET_FOR_LOG__?.(row);
-      const value = Number(match?.targetQty);
-      return match?.matched && Number.isFinite(value) && value > 0 ? value : null;
-    } catch { return null; }
+      const matched = Number(match?.targetQty);
+      if (match?.matched && Number.isFinite(matched) && matched > 0) return matched;
+    } catch {}
+    const raw = [row?.targetQty, row?.target, row?.plannedTarget, row?.planQty, row?.capacityTarget, row?.targetOutput].map(Number).find(value => Number.isFinite(value) && value > 0);
+    return raw ?? null;
   };
   let panel = null;
   let selectedDate = "";
@@ -116,9 +118,9 @@
     if (dateInput.value !== selectedDate) dateInput.value = selectedDate;
     const shiftSelect = panel.querySelector("select");
     if (shiftSelect.value !== selectedShift) shiftSelect.value = selectedShift;
-    const signature = [logs.length, logs[0]?.id, logs.at(-1)?.id, logs.at(-1)?.goodQty, selectedDate, selectedShift, globalThis.__JRTL_TARGET_REVISION__].join("|");
-    if (panel.dataset.signature === signature) return;
     const dayLogs = logs.filter(row => String(row?.date || row?.recordDate || "").slice(0, 10) === selectedDate && (selectedShift === "all" || shiftOf(row) === selectedShift));
+    const signature = JSON.stringify([selectedDate, selectedShift, globalThis.__JRTL_TARGET_REVISION__, dayLogs.map(row => [row?.id, row?.machineId, row?.machineName, row?.partNo, row?.productName, row?.shift, row?.goodQty, row?.ngQty, row?.testQty, getTarget(row)])]);
+    if (panel.dataset.signature === signature) return;
     const machineMap = new Map();
     for (const row of dayLogs) {
       const id = String(row?.machineId || row?.machineCode || row?.machineName || row?.machine || "unknown");
