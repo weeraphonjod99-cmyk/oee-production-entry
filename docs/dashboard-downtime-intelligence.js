@@ -70,3 +70,97 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
 })();
 
+
+(() => {
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+  const fmt = value => (Number(value) || 0).toLocaleString("th-TH", { maximumFractionDigits: 1 });
+  const normalize = value => String(value || "").trim().toLocaleLowerCase().replace(/\s+/g, " ");
+  const shiftOf = row => {
+    const value = String(row?.shift || row?.shiftName || row?.shiftCode || "").trim().toLocaleLowerCase();
+    if (/白|เช้า|day|morning/.test(value)) return "day";
+    if (/夜|ดึก|night/.test(value)) return "night";
+    return "other";
+  };
+  const shiftLabel = key => key === "day" ? "กะเช้า / Day" : key === "night" ? "กะดึก / Night" : "ไม่ระบุกะ";
+  const getOutput = row => (Number(row?.goodQty) || 0) + (Number(row?.ngQty) || 0) + (Number(row?.testQty) || 0);
+  const getTarget = row => {
+    try {
+      const match = globalThis.__JRTL_TARGET_FOR_LOG__?.(row);
+      const value = Number(match?.targetQty);
+      return match?.matched && Number.isFinite(value) && value > 0 ? value : null;
+    } catch { return null; }
+  };
+  let panel = null;
+  let selectedDate = "";
+  let selectedShift = "all";
+  let sourceSignature = "";
+  function render() {
+    const dashboard = document.querySelector(".dashboard-layout");
+    const filters = dashboard?.querySelector(".dashboard-filter-panel");
+    if (!dashboard || !filters || !dashboard.getClientRects().length) {
+      panel?.remove(); panel = null; sourceSignature = ""; return;
+    }
+    const logs = Array.isArray(globalThis.__JRTL_REPORT_LOGS__) ? globalThis.__JRTL_REPORT_LOGS__ : [];
+    const dates = logs.map(row => String(row?.date || row?.recordDate || "").slice(0, 10)).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+    if (!selectedDate && dates.length) selectedDate = dates.at(-1);
+    if (!panel || !dashboard.contains(panel)) {
+      panel = document.createElement("section");
+      panel.className = "dashboard-machine-production";
+      panel.innerHTML = '<header class="dmp-heading"><div><span>DAILY OUTPUT BY MACHINE & JOB</span><h2>งานที่ผลิตแยกตามเครื่องและกะ / Daily Production by Machine, Job & Shift</h2><p>เลือกวันที่เพื่อดูงานที่แต่ละเครื่องผลิต · แยกกะเช้าและกะดึก · แท่งสีน้ำเงินคือยอดจริง เส้นสีส้มคือเป้าหมาย</p></div><div class="dmp-controls"><label>วันที่ผลิต<input type="date" aria-label="วันที่ผลิตใน Dashboard"></label><label>กะ<select aria-label="กะใน Dashboard"><option value="all">ทุกกะ</option><option value="day">กะเช้า / Day</option><option value="night">กะดึก / Night</option></select></label></div></header><div class="dmp-summary"></div><div class="dmp-legend"><span><i class="dmp-actual-key"></i>ผลผลิตจริง</span><span><i class="dmp-target-key"></i>เป้าหมาย</span></div><div class="dmp-machine-track" role="list"></div><p class="dmp-note"></p>';
+      filters.insertAdjacentElement("afterend", panel);
+      panel.querySelector('input[type="date"]').addEventListener("change", event => { selectedDate = event.target.value; sourceSignature = ""; render(); });
+      panel.querySelector("select").addEventListener("change", event => { selectedShift = event.target.value; sourceSignature = ""; render(); });
+    }
+    if (!selectedDate && dates.length) selectedDate = dates.at(-1);
+    const dateInput = panel.querySelector('input[type="date"]');
+    if (dateInput.value !== selectedDate) dateInput.value = selectedDate;
+    const shiftSelect = panel.querySelector("select");
+    if (shiftSelect.value !== selectedShift) shiftSelect.value = selectedShift;
+    const signature = [logs.length, logs[0]?.id, logs.at(-1)?.id, logs.at(-1)?.goodQty, selectedDate, selectedShift, globalThis.__JRTL_TARGET_REVISION__].join("|");
+    if (panel.dataset.signature === signature) return;
+    const dayLogs = logs.filter(row => String(row?.date || row?.recordDate || "").slice(0, 10) === selectedDate && (selectedShift === "all" || shiftOf(row) === selectedShift));
+    const machineMap = new Map();
+    for (const row of dayLogs) {
+      const id = String(row?.machineId || row?.machineCode || row?.machineName || row?.machine || "unknown");
+      const name = String(row?.machineName || row?.machine || globalThis.__JRTL_MACHINES__?.find?.(machine => String(machine?.id || machine?.machineId || machine?.code || "") === id)?.name || id).trim();
+      const partNo = String(row?.partNo || row?.partNumber || "").trim();
+      const product = String(row?.productName || row?.partName || "").trim();
+      const part = [partNo, product].filter(Boolean).join(" · ") || "ไม่ระบุชิ้นงาน";
+      const step = String(row?.step || row?.stepName || "").trim();
+      const shift = shiftOf(row);
+      const key = [normalize(id), shift, normalize(part), normalize(step)].join("|");
+      let machine = machineMap.get(normalize(id));
+      if (!machine) { machine = { name, jobs: new Map() }; machineMap.set(normalize(id), machine); }
+      let job = machine.jobs.get(key);
+      if (!job) { job = { part, step, shift, output: 0, target: 0, targetRows: 0, records: 0 }; machine.jobs.set(key, job); }
+      job.output += getOutput(row);
+      job.records++;
+      const target = getTarget(row);
+      if (target !== null) { job.target += target; job.targetRows++; }
+    }
+    const machines = [...machineMap.values()].sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+    const outputTotal = dayLogs.reduce((sum, row) => sum + getOutput(row), 0);
+    const targets = [...machineMap.values()].flatMap(machine => [...machine.jobs.values()]);
+    const targetTotal = targets.reduce((sum, job) => sum + job.target, 0);
+    panel.querySelector(".dmp-summary").innerHTML = '<div><span>เครื่องที่มีรายการผลิต</span><b>' + fmt(machines.length) + ' เครื่อง</b></div><div><span>รุ่นงานตามกะ</span><b>' + fmt(targets.length) + ' รายการ</b></div><div><span>ผลผลิตจริงรวม</span><b>' + fmt(outputTotal) + ' ชิ้น</b></div><div><span>เป้าหมายที่จับคู่ได้</span><b>' + (targetTotal ? fmt(targetTotal) + ' ชิ้น' : 'ไม่มีข้อมูล') + '</b></div>';
+    const track = panel.querySelector(".dmp-machine-track");
+    track.innerHTML = machines.map(machine => {
+      const jobs = [...machine.jobs.values()].sort((a, b) => (a.shift === "day" ? 0 : a.shift === "night" ? 1 : 2) - (b.shift === "day" ? 0 : b.shift === "night" ? 1 : 2) || a.part.localeCompare(b.part, "th"));
+      return '<article class="dmp-machine" role="listitem"><header><h3>' + escapeHtml(machine.name) + '</h3><span>' + fmt(jobs.length) + ' งาน</span></header><div class="dmp-jobs">' + jobs.map(job => {
+        const hasTarget = job.targetRows > 0;
+        const scale = Math.max(1, job.output, job.target);
+        const actualWidth = Math.min(100, job.output / scale * 100);
+        const targetLeft = hasTarget ? Math.min(100, job.target / scale * 100) : 0;
+        const attainment = hasTarget ? job.output / job.target * 100 : null;
+        const tone = hasTarget ? (attainment >= 100 ? "met" : "below") : "unknown";
+        return '<section class="dmp-job"><div class="dmp-job-shift ' + escapeHtml(job.shift) + '">' + escapeHtml(shiftLabel(job.shift)) + '</div><b class="dmp-job-part">' + escapeHtml(job.part) + '</b><small>' + escapeHtml(job.step ? "Step " + job.step : "ไม่ระบุขั้นตอน") + ' · ' + fmt(job.records) + ' รายการ</small><div class="dmp-plot" role="img" aria-label="' + escapeHtml(job.part + " ผลิต " + fmt(job.output) + " เป้าหมาย " + (hasTarget ? fmt(job.target) : "ไม่มีข้อมูล")) + '"><i class="dmp-fill ' + tone + '" style="width:' + actualWidth + '%"></i>' + (hasTarget ? '<i class="dmp-marker" style="left:' + targetLeft + '%"></i>' : '') + '</div><div class="dmp-values"><strong>' + fmt(job.output) + ' / ' + (hasTarget ? fmt(job.target) : '—') + ' ชิ้น</strong><span class="' + tone + '">' + (hasTarget ? 'ทำได้ ' + attainment.toLocaleString("th-TH", { maximumFractionDigits: 1 }) + '%' : 'ยังไม่มีเป้าหมาย') + '</span></div></section>';
+      }).join("") + '</div></article>';
+    }).join("") || '<p class="dmp-empty">' + (selectedDate ? "ไม่พบรายการผลิตในวันที่ " + escapeHtml(selectedDate) : "ไม่มีข้อมูลวันที่ผลิต") + '</p>';
+    panel.querySelector(".dmp-note").textContent = dayLogs.length ? "ข้อมูล " + selectedDate + " · รวมแยกตามเครื่อง รุ่นงาน ขั้นตอน และกะ · เป้าหมายคำนวณตามข้อมูล Capacity ที่จับคู่ได้" : "ไม่พบข้อมูลการผลิตสำหรับวันที่และกะที่เลือก";
+    panel.dataset.signature = signature;
+  }
+  let queued = false;
+  const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; render(); }); };
+  const start = () => { new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true }); schedule(); setInterval(schedule, 1000); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
+})();
