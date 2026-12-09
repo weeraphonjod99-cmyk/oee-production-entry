@@ -1,9 +1,20 @@
-/* The three original output charts inside the press 1#–13# panel only. */
-#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start;width:100%;margin:10px 0}
-#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot{box-sizing:border-box;min-width:0;padding:8px;border:1px solid #d5e4f2;border-radius:9px;background:#fff;overflow:hidden}
-#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot>h4{margin:0 0 6px;color:#17466f;font-size:12px}
-#jrtl-press-monthly-output-oee .mr-period-plot>p{font-size:9px!important;line-height:1.35;margin:0 0 5px!important;color:#58738e}
-#jrtl-press-monthly-output-oee .mr-monthly-legend,#jrtl-press-monthly-output-oee .mr-period-plot>div[style*="display: flex"]{gap:6px;flex-wrap:wrap;margin:3px 0 6px;font-size:9px}
-#jrtl-press-monthly-output-oee .mr-period-plot>div{max-width:100%;overflow:hidden}
-#jrtl-press-monthly-output-oee .mr-period-plot svg{display:block;width:100%!important;min-width:0!important;max-width:100%;height:auto!important;font-family:Arial,sans-serif}
-@media(max-width:900px){#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal{grid-template-columns:repeat(3,minmax(200px,1fr));overflow-x:auto;padding-bottom:5px}}
+/* Keep the three period charts horizontal only inside the four monthly production groups. */
+.mr-blue-chart-row > #jrtl-press-monthly-output-oee > .mr-period-charts-horizontal,
+.mr-blue-chart-row > #jrtl-other-machines-monthly-output-oee > .mr-period-charts-horizontal,
+.mr-blue-chart-row > #jrtl-welding-rw-sw-rv-monthly-output-oee > .mr-period-charts-horizontal,
+.mr-blue-chart-row > #jrtl-cnc-monthly-output-oee > .mr-period-charts-horizontal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start;width:100%;margin:10px 0;overflow-x:auto;padding-bottom:5px}
+.mr-period-charts-horizontal > .mr-period-plot{box-sizing:border-box;min-width:0;padding:8px;border:1px solid #d5e4f2;border-radius:9px;background:#fff;overflow:hidden}
+.mr-period-charts-horizontal > .mr-period-plot > h4{margin:0 0 6px;color:#17466f;font-size:13px}
+.mr-period-charts-horizontal .mr-period-plot > p{font-size:10px!important;line-height:1.4;margin:4px 0!important;color:#58738e}
+.mr-period-charts-horizontal .mr-period-month > div{max-width:100%;overflow-x:auto;overflow-y:hidden}
+.mr-period-charts-horizontal .mr-period-month svg{display:block;width:100%!important;min-width:560px!important;height:auto!important}
+.mr-period-charts-horizontal .mr-period-week .mr-weekly-production-report{box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important}
+.mr-period-charts-horizontal .mr-period-week .mr-weekly-production-report>h4{margin:0 0 4px!important;font-size:12px!important}
+.mr-period-charts-horizontal .mr-period-week .mr-weekly-production-report>div{max-width:100%;overflow-x:auto;overflow-y:hidden}
+.mr-period-charts-horizontal .mr-period-week svg{display:block;width:100%!important;min-width:520px!important;height:auto!important}
+.mr-period-charts-horizontal .mr-period-day>section{box-sizing:border-box;width:100%;min-width:0;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important}
+.mr-period-charts-horizontal .mr-period-day>section>h4{margin:0 0 4px!important;color:#17466f;font-size:12px!important}
+.mr-period-charts-horizontal .mr-period-day>section>div{max-width:100%;overflow-x:auto;overflow-y:hidden}
+.mr-period-charts-horizontal .mr-period-day svg{display:block;width:100%!important;min-width:620px!important;height:auto!important}
+.mr-period-charts-horizontal .mr-period-week .mr-weekly-report-details{max-width:100%;overflow-x:auto}
+@media(max-width:1000px){.mr-blue-chart-row > #jrtl-press-monthly-output-oee > .mr-period-charts-horizontal,.mr-blue-chart-row > #jrtl-other-machines-monthly-output-oee > .mr-period-charts-horizontal,.mr-blue-chart-row > #jrtl-welding-rw-sw-rv-monthly-output-oee > .mr-period-charts-horizontal,.mr-blue-chart-row > #jrtl-cnc-monthly-output-oee > .mr-period-charts-horizontal{grid-template-columns:repeat(3,minmax(250px,1fr))}}
