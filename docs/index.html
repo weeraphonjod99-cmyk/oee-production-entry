@@ -46,7 +46,7 @@ function $R(e,t){
  const records=new Set(t.records||[]);
  if(!records.size)for(const map of [t.machinePartStep,t.machinePartDigitsStep])if(map&&map.values)for(const record of map.values())records.add(record);
  const machineMatches=record=>{
-  const targetMachine=record.machineNo||record.machineName||record.sheetName||"";
+  const targetMachine=record.machineName||record.sheetName||record.machineNo||"";
   const targetKey=__JRTL_machineKey(targetMachine);
   return machineKey&&targetKey?machineKey===targetKey:KR(targetMachine)===machine
  };
