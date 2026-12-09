@@ -273,7 +273,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
           const wrap=section.querySelector(".mr-all-machine-chart-wrap"),grid=document.createElement("div");grid.className="mr-all-machine-chart-grid";
           for(const row of rows){
             const matched=row.records>0&&row.covered===row.records&&row.target>0,gap=matched?row.output-row.target:null,rate=matched?row.output/row.target*100:null,scale=Math.max(1,row.output,row.target)*1.12;
-            const card=document.createElement("article");card.className="mr-all-machine-machine-card";
+            const card=document.createElement("article");card.className="mr-all-machine-machine-card "+(row.records===0?"mr-all-machine-no-plan":"mr-all-machine-active");if(row.records===0){card.style.opacity="0.56";card.style.filter="saturate(.38)";card.style.background="#f1f5f9";card.style.borderColor="#d6e1eb";card.style.boxShadow="none"}else{card.style.opacity="1";card.style.filter="none";card.style.background="#fff";card.style.borderColor="#8bbfe9";card.style.boxShadow="0 2px 8px #2f8fd42b"}
             const heading=document.createElement("div");heading.className="mr-all-machine-card-heading";
             const name=document.createElement("strong");name.className="mr-all-machine-card-name";name.textContent=row.machine;name.title=row.machine;
             const count=document.createElement("small");count.textContent=row.records+" รายการ";
@@ -289,10 +289,10 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
             if(matched){const targetLine=document.createElement("i");targetLine.className="mr-all-machine-target-line";targetLine.style.bottom=(row.target/scale*100)+"%";targetLine.title="เป้าหมาย "+fmt(row.target)+" ชิ้น";plot.append(targetLine)}
             const values=document.createElement("div");values.className="mr-all-machine-values";values.textContent=fmt(row.output)+" / "+(matched?fmt(row.target):row.records===0?"—":"เป้าไม่ครบ");values.title="ยอดจริง / เป้าหมาย (ชิ้น)";
             const result=document.createElement("div");result.className="mr-all-machine-result";
-            if(row.records===0){result.textContent="ไม่มีรายการผลิต";result.classList.add("unknown")}
+            if(row.records===0){result.textContent="ไม่มีแผนการผลิต";result.classList.add("unknown")}
             else if(rate===null){result.textContent="เป้าไม่ครบ ("+row.covered+"/"+row.records+")";result.classList.add("unknown")}
             else{result.textContent=(rate>=100?"ถึงเป้า ":"ต่ำกว่าเป้า ")+(rate>=100?"+":"")+fmt(Math.abs(gap))+" ชิ้น · "+rate.toFixed(1)+"%";result.classList.add(rate>=100?"met":rate>=85?"near":"below")}
-            card.title=row.machine+" · ยอดจริง "+fmt(row.output)+" ชิ้น · "+(matched?"เป้าหมาย "+fmt(row.target)+" ชิ้น · ส่วนต่าง "+(gap>0?"+":"")+fmt(gap)+" ชิ้น · "+rate.toFixed(1)+"%":row.records===0?"ไม่มีรายการผลิตในวันที่เลือก":"จับคู่เป้าหมายได้ไม่ครบ");
+            card.title=row.machine+" · ยอดจริง "+fmt(row.output)+" ชิ้น · "+(matched?"เป้าหมาย "+fmt(row.target)+" ชิ้น · ส่วนต่าง "+(gap>0?"+":"")+fmt(gap)+" ชิ้น · "+rate.toFixed(1)+"%":row.records===0?"ไม่มีแผนการผลิตในวันที่เลือก":"จับคู่เป้าหมายได้ไม่ครบ");
             const qtyDetail=document.createElement("small");qtyDetail.className="mr-all-machine-card-qty";qtyDetail.textContent="ดี "+fmt(row.good)+" · NG "+fmt(row.ng)+" · ทดลอง "+fmt(row.test);
             const timeDetail=document.createElement("small");timeDetail.className="mr-all-machine-card-time";timeDetail.textContent="เดิน "+fmt(row.run)+" · หยุด "+fmt(row.downtime)+" นาที";
             const activityBreakdown=document.createElement("div");activityBreakdown.className="mr-all-machine-activity-breakdown";activityBreakdown.style.cssText="display:flex;flex-direction:column;gap:2px;margin-top:3px;color:#294c69;font-size:10px;line-height:1.25";
