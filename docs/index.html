@@ -243,7 +243,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
           const identify=(row,id,name)=>{
             const keys=[id,name].map(normalize).filter(Boolean);
             let item=keys.map(key=>aliases.get(key)).find(Boolean);
-            if(!item){item={machine:String(name||id||"ไม่ระบุเครื่อง").trim(),records:0,covered:0,output:0,target:0,good:0,ng:0,test:0,run:0,downtime:0,activityMinutes:Object.fromEntries(timeActivityDefinitions.map(([label])=>[label,0])),parts:new Set(),steps:new Set(),shifts:new Set()};machines.set(item,item)}
+            if(!item){item={machine:String(name||id||"ไม่ระบุเครื่อง").trim(),records:0,covered:0,output:0,target:0,good:0,ng:0,test:0,run:0,downtime:0,activityMinutes:Object.fromEntries(timeActivityDefinitions.map(([label])=>[label,0])),parts:new Set(),steps:new Set(),shifts:new Set(),operators:new Set()};machines.set(item,item)}
             for(const key of keys)aliases.set(key,item);
             return item;
           };
@@ -256,7 +256,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
           const dayLogs=logs.filter(row=>String(row?.date||"").slice(0,10)===selected&&(selectedShift==="all"||shiftKind(row)===selectedShift));
           for(const log of dayLogs){
             const id=log.machineId||log.machineCode||"",name=log.machineName||log.machine||id||"ไม่ระบุเครื่อง",item=identify(null,id,name);
-            item.records++;const good=Number(log.goodQty)||0,ng=Number(log.ngQty)||0,test=Number(log.testQty)||0;item.good+=good;item.ng+=ng;item.test+=test;item.output+=good+ng+test;item.run+=Number(log.normalMinutes)||0;for(const [label,field] of timeActivityDefinitions)item.activityMinutes[label]+=Number(log[field])||0;try{item.downtime+=Number(globalThis.__JRTL_WEEKLY_DOWNTIME__?.(log))||0}catch{}const part=[log.productName,log.partNo].map(value=>String(value||"").trim()).filter(Boolean).join(" · "),step=String(log.step||log.stepName||"").trim(),shift=String(log.shift||log.shiftName||"").trim();if(part)item.parts.add(part);if(step)item.steps.add(step);if(shift)item.shifts.add(shift);
+            item.records++;const good=Number(log.goodQty)||0,ng=Number(log.ngQty)||0,test=Number(log.testQty)||0;item.good+=good;item.ng+=ng;item.test+=test;item.output+=good+ng+test;item.run+=Number(log.normalMinutes)||0;for(const [label,field] of timeActivityDefinitions)item.activityMinutes[label]+=Number(log[field])||0;try{item.downtime+=Number(globalThis.__JRTL_WEEKLY_DOWNTIME__?.(log))||0}catch{}const part=[log.productName,log.partNo].map(value=>String(value||"").trim()).filter(Boolean).join(" · "),step=String(log.step||log.stepName||"").trim(),shift=String(log.shift||log.shiftName||"").trim();if(part)item.parts.add(part);if(step)item.steps.add(step);if(shift)item.shifts.add(shift);const operator=String(log.userName||log.operatorName||log.recordedBy||log.recorder||"").trim();if(operator)item.operators.add(operator);
             try{const match=globalThis.__JRTL_TARGET_FOR_LOG__?.(log);if(match?.matched&&Number.isFinite(Number(match.targetQty))&&Number(match.targetQty)>0){item.target+=Number(match.targetQty);item.covered++}}catch{}
           }
           const machineSortKey=name=>{const value=String(name||"").trim(),press=value.match(/^(1[0-3]|[1-9])\s*#/),bending=value.match(/^BENDING\s*#?\s*([12])\b/i);return press?[0,Number(press[1])]:bending?[1,Number(bending[1])]:[2,0]};
@@ -265,7 +265,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
           const records=dayLogs.length,covered=dayLogs.reduce((sum,row)=>{try{const match=globalThis.__JRTL_TARGET_FOR_LOG__?.(row);return sum+(match?.matched&&Number(match.targetQty)>0?1:0)}catch{return sum}},0);
           const planned=rows.reduce((sum,row)=>sum+row.target,0),complete=records>0&&covered===records&&planned>0,attainment=complete?actual/planned*100:null;
           const fmt=value=>Math.round(Number(value)||0).toLocaleString("en-US");
-          const signature=JSON.stringify([selected,selectedShift,records,covered,rows.map(row=>[row.machine,row.records,row.covered,row.output,row.target,[...row.parts],[...row.steps],[...row.shifts],row.good,row.ng,row.test,row.run,row.downtime,row.activityMinutes]),globalThis.__JRTL_TARGET_REVISION__||0]);
+          const signature=JSON.stringify([selected,selectedShift,records,covered,rows.map(row=>[row.machine,row.records,row.covered,row.output,row.target,[...row.parts],[...row.steps],[...row.shifts],[...row.operators],row.good,row.ng,row.test,row.run,row.downtime,row.activityMinutes]),globalThis.__JRTL_TARGET_REVISION__||0]);
           if(section.dataset.signature===signature)return;
           section.dataset.signature=signature;
           const kpis=section.querySelector(".mr-all-machine-kpis");kpis.replaceChildren();
@@ -273,7 +273,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
           const wrap=section.querySelector(".mr-all-machine-chart-wrap"),grid=document.createElement("div");grid.className="mr-all-machine-chart-grid";
           for(const row of rows){
             const matched=row.records>0&&row.covered===row.records&&row.target>0,gap=matched?row.output-row.target:null,rate=matched?row.output/row.target*100:null,scale=Math.max(1,row.output,row.target)*1.12;
-            const card=document.createElement("article");card.className="mr-all-machine-machine-card "+(row.records===0?"mr-all-machine-no-plan":"mr-all-machine-active");if(row.records===0){card.style.opacity="0.56";card.style.filter="saturate(.38)";card.style.background="#f1f5f9";card.style.borderColor="#d6e1eb";card.style.boxShadow="none"}else{card.style.opacity="1";card.style.filter="none";card.style.background="#fff";card.style.borderColor="#8bbfe9";card.style.boxShadow="0 2px 8px #2f8fd42b"}
+            const card=document.createElement("article");card.className="mr-all-machine-machine-card "+(row.records===0?"mr-all-machine-no-plan":"mr-all-machine-active");card.style.position="relative";if(row.records===0){card.style.opacity="0.56";card.style.filter="saturate(.38)";card.style.background="#f1f5f9";card.style.borderColor="#d6e1eb";card.style.boxShadow="none"}else{card.style.opacity="1";card.style.filter="none";card.style.background="#fff";card.style.borderColor="#8bbfe9";card.style.boxShadow="0 2px 8px #2f8fd42b"}
             const heading=document.createElement("div");heading.className="mr-all-machine-card-heading";
             const name=document.createElement("strong");name.className="mr-all-machine-card-name";name.textContent=row.machine;name.title=row.machine;
             const count=document.createElement("small");count.textContent=row.records+" รายการ";
@@ -284,7 +284,11 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
             const shiftLine=document.createElement("div");shiftLine.textContent="กะ "+([...row.shifts].join(", ")||"ไม่ระบุ");
             detail.append(productLine,stepLine,shiftLine);
             const plot=document.createElement("div");plot.className="mr-all-machine-plot";
-            const bar=document.createElement("i");bar.className="mr-all-machine-bar";bar.style.height=(row.output>0?Math.max(2,row.output/scale*100):0)+"%";bar.title="ยอดผลิตจริง "+fmt(row.output)+" ชิ้น";
+            const bar=document.createElement("i");bar.className="mr-all-machine-bar";bar.style.height=(row.output>0?Math.max(2,row.output/scale*100):0)+"%";
+            const barTooltip=document.createElement("div");barTooltip.className="mr-all-machine-bar-tooltip";barTooltip.style.cssText="display:none;position:absolute;z-index:50;left:9px;right:9px;top:42%;padding:10px 12px;border-radius:8px;background:#173b5b;color:#fff;box-shadow:0 5px 16px #102c473b;font-size:12px;line-height:1.55;white-space:pre-line;pointer-events:none";
+            const barTooltipText=["ชิ้นงาน: "+([...row.parts].join(" / ")||"ไม่ระบุ"),"Step: "+([...row.steps].join(", ")||"—"),"จำนวนผลิต: "+fmt(row.output)+" ชิ้น","ดี "+fmt(row.good)+" · NG "+fmt(row.ng)+" · ทดลอง "+fmt(row.test),"ผู้ปฏิบัติงาน: "+([...row.operators].join(", ")||"ไม่ระบุ"),"รายการบันทึก: "+row.records+" รายการ"].join("\n");
+            barTooltip.textContent=barTooltipText;bar.title=barTooltipText;bar.setAttribute("role","img");bar.setAttribute("aria-label",barTooltipText.replace(/\n/g,", "));bar.setAttribute("tabindex","0");
+            const showBarTooltip=()=>{barTooltip.style.display="block"},hideBarTooltip=()=>{barTooltip.style.display="none"};bar.addEventListener("mouseenter",showBarTooltip);bar.addEventListener("mouseleave",hideBarTooltip);bar.addEventListener("focus",showBarTooltip);bar.addEventListener("blur",hideBarTooltip);
             plot.append(bar);
             if(matched){const targetLine=document.createElement("i");targetLine.className="mr-all-machine-target-line";targetLine.style.bottom=(row.target/scale*100)+"%";targetLine.title="เป้าหมาย "+fmt(row.target)+" ชิ้น";plot.append(targetLine)}
             const values=document.createElement("div");values.className="mr-all-machine-values";values.textContent=fmt(row.output)+" / "+(matched?fmt(row.target):row.records===0?"—":"เป้าไม่ครบ");values.title="ยอดจริง / เป้าหมาย (ชิ้น)";
@@ -301,7 +305,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
             const categorizedMinutes=activeActivities.reduce((sum,[label])=>sum+(Number(row.activityMinutes[label])||0),0);
             activeActivities.forEach(([label,,color])=>{const minutes=Number(row.activityMinutes[label])||0,segment=document.createElement("i"),line=document.createElement("span"),dot=document.createElement("i"),activityName=document.createElement("b"),timeValue=document.createElement("small");segment.style.flex="0 0 "+(categorizedMinutes?minutes/categorizedMinutes*100:0)+"%";segment.style.minWidth=minutes>0?"2px":"0";segment.style.height="100%";segment.style.backgroundColor=color;segment.title=label+": "+fmt(minutes)+" นาที ("+(minutes/60).toLocaleString("th-TH",{maximumFractionDigits:2})+" ชม.)";activityTrack.append(segment);dot.style.backgroundColor=color;activityName.textContent=label;timeValue.textContent=(minutes/60).toLocaleString("th-TH",{maximumFractionDigits:2})+" ชม.";line.title=label+": "+fmt(minutes)+" นาที";line.append(dot,activityName,timeValue);activityBreakdown.append(line)});
             if(!activeActivities.length){const missing=document.createElement("span");missing.textContent="ไม่มีข้อมูลเวลาแยกประเภท";activityBreakdown.append(missing)}
-            card.append(heading,detail,plot,values,activityTrack,qtyDetail,timeDetail,activityBreakdown,result);grid.append(card);
+            card.append(heading,detail,plot,values,activityTrack,qtyDetail,timeDetail,activityBreakdown,result,barTooltip);grid.append(card);
           }
           wrap.replaceChildren(grid);
           const note=section.querySelector(".mr-all-machine-note");
