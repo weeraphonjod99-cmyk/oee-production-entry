@@ -13,18 +13,9 @@
     <title>JRTL Production Management System (JRTL-PMS)</title>
   <link rel="stylesheet" href="./monthly-report.css?v=daily-machine-target-bar-details-20261208" /><style>.pr-no-plan .pr-machine-label span{display:inline-block;padding:2px 7px;border-radius:999px;color:#7c5a00;background:#fff1c2;font-weight:700}.mr-monthly-output-oee{border:1px solid #cfe1f1;border-radius:12px;padding:18px;margin:18px 0;background:linear-gradient(150deg,#fff,#f6faff)}.mr-monthly-output-oee h3{margin:0 0 5px}.mr-monthly-output-oee .mr-section-title{align-items:flex-start}.mr-monthly-output-oee .mr-section-title p{margin:4px 0}.mr-monthly-output-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.mr-monthly-output-kpis>div{border:1px solid #d5e4f2;border-radius:9px;background:#fff;padding:10px 12px}.mr-monthly-output-kpis small{display:block;color:#58738e;font-size:11px}.mr-monthly-output-kpis strong{display:block;margin-top:4px;font-size:18px;color:#17466f}.mr-monthly-legend{display:flex;gap:18px;align-items:center;margin:8px 0;color:#42627e;font-size:12px}.mr-monthly-legend span{display:flex;align-items:center;gap:6px}.mr-monthly-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:#398bd1}.mr-monthly-legend i.oee{width:18px;height:3px;border-radius:2px;background:#f58225}.mr-monthly-chart-wrap{width:100%;overflow-x:auto}.mr-monthly-chart{display:block;width:100%;min-width:650px;height:auto}.mr-monthly-grid{stroke:#dce8f2;stroke-width:1}.mr-monthly-axis{fill:#5d7894;font-size:12px}.mr-monthly-axis.oee-axis{fill:#111827}.mr-monthly-oee-label{fill:#111827;stroke:#fff;stroke-width:3;paint-order:stroke;stroke-linejoin:round}.mr-monthly-output-bar{fill:#398bd1}.mr-monthly-output-label{fill:#fff;font-size:10px;font-weight:700}.mr-monthly-month{fill:#315879;font-size:12px}.mr-monthly-oee-line{fill:none;stroke:#f58225;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.mr-monthly-oee-point{fill:#fff;stroke:#f58225;stroke-width:3}.mr-monthly-oee-label{font-size:12px;font-weight:700}@media(max-width:650px){.mr-monthly-output-oee{padding:12px}.mr-monthly-output-kpis{grid-template-columns:1fr}.mr-monthly-output-kpis strong{font-size:16px}}</style><style>#monthly-output-comparison{display:none!important}</style>
 <style id="jrtl-stl-green-chart">.mr-monthly-output-oee svg rect[fill="#e34b5b"]{fill:#16a34a!important}.mr-monthly-output-oee [style*="rgb(227, 75, 91)"]{color:#16a34a!important}.mr-blue-chart-row h3{font-size:16px!important}.mr-blue-chart-row section strong{font-size:16px!important}.mr-blue-chart-row section small{font-size:11px!important}.mr-blue-chart-row svg text[fill="#54708b"],.mr-blue-chart-row svg text[fill="#42627e"]{font-size:14px!important;font-weight:700!important;fill:#264765!important}.mr-blue-chart-row svg text[fill="#fff"]{font-size:15px!important;font-weight:800!important}.mr-blue-chart-row svg text[fill="#b45309"]{font-size:15px!important;font-weight:800!important;stroke:#fff;stroke-width:2;paint-order:stroke;stroke-linejoin:round}.mr-blue-chart-row svg text[fill="#d76508"]{font-size:16px!important;font-weight:700!important}</style><link rel="stylesheet" href="./dashboard-downtime-intelligence.css?v=remove-daily-output-job-v2-20261209" />
-    <link rel="stylesheet" href="./employee-directory.css?v=employee-directory-live-20261209" /><link rel="stylesheet" href="./production-report-period-row-compact-v2.css?v=press-row-20261209-5" />
-<script defer src="./production-report-period-row-compact-v2.js?v=press-row-20261209-5"></script>
-<style id="press-row-inline-style">/* The three original output charts inside the press 1#–13# panel only. */
-#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start;width:100%;margin:10px 0}
-#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot{box-sizing:border-box;min-width:0;padding:8px;border:1px solid #d5e4f2;border-radius:9px;background:#fff;overflow:hidden}
-#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot>h4{margin:0 0 6px;color:#17466f;font-size:12px}
-#jrtl-press-monthly-output-oee .mr-period-plot>p{font-size:9px!important;line-height:1.35;margin:0 0 5px!important;color:#58738e}
-#jrtl-press-monthly-output-oee .mr-monthly-legend,#jrtl-press-monthly-output-oee .mr-period-plot>div[style*="display: flex"]{gap:6px;flex-wrap:wrap;margin:3px 0 6px;font-size:9px}
-#jrtl-press-monthly-output-oee .mr-period-plot>div{max-width:100%;overflow:hidden}
-#jrtl-press-monthly-output-oee .mr-period-plot svg{display:block;width:100%!important;min-width:0!important;max-width:100%;height:auto!important;font-family:Arial,sans-serif}
-@media(max-width:900px){#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal{grid-template-columns:repeat(3,minmax(200px,1fr));overflow-x:auto;padding-bottom:5px}}
-</style>
+    <link rel="stylesheet" href="./employee-directory.css?v=employee-directory-live-20261209" /><link rel="stylesheet" href="./production-report-period-row-compact-v2.css?v=press-row-20261209-6" />
+<script defer src="./production-report-period-row-compact-v2.js?v=press-row-20261209-6"></script>
+
 </head>
   <body>
     <div id="root">
@@ -435,59 +426,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
         }catch(error){console.warn("Weekly production reports could not render",error)}
       };
       __weeklyReportRender();setInterval(__weeklyReportRender,1500);
-      <script id="press-row-inline-script">(()=>{"use strict";
-const pressId="jrtl-press-monthly-output-oee";
-const card=(label,cls)=>{const c=document.createElement("section");c.className="mr-period-plot "+cls;const h=document.createElement("h4");h.textContent=label;c.append(h);return c};
-function render(){
- const press=document.getElementById(pressId);if(!press)return;
- const monthSvg=press.querySelector('svg[aria-label*="รวมเครื่องปั๊ม 1 ถึง 13"]');
- if(!monthSvg)return;
- let row=press.querySelector(":scope > .mr-period-charts-horizontal");
- if(!row){
-  row=document.createElement("div");row.className="mr-period-charts-horizontal";
-  const kpis=[...press.children].find(el=>el.tagName==="DIV"&&el.querySelector("small")&&el.querySelector("strong"));
-  const subtitle=[...press.children].find(el=>el.tagName==="P");
-  (kpis||subtitle||press.lastElementChild)?.insertAdjacentElement(kpis?"afterend":"afterend",row);
-  if(!row.isConnected)press.append(row);
- }
- let monthCard=row.querySelector(":scope > .mr-period-month"),weekCard=row.querySelector(":scope > .mr-period-week"),dayCard=row.querySelector(":scope > .mr-period-day");
- if(!monthCard)monthCard=card("รายเดือน","mr-period-month");
- if(!weekCard)weekCard=card("รายสัปดาห์","mr-period-week");
- if(!dayCard)dayCard=card("รายวัน","mr-period-day");
- row.append(monthCard,weekCard,dayCard);
- const monthPlot=monthSvg.parentElement;
- const monthLegend=[...press.children].find(el=>el.tagName==="DIV"&&/ผลผลิตจริง/.test(el.textContent)&&/OEE/.test(el.textContent));
- if(monthLegend&&monthLegend.parentElement!==monthCard)monthCard.append(monthLegend);
- if(monthPlot&&monthPlot.parentElement!==monthCard)monthCard.append(monthPlot);
- const report=press.querySelector(".mr-weekly-production-report");if(!report)return;
- const weekSvg=report.querySelector('svg[aria-label*="กราฟแท่งผลผลิตรายสัปดาห์"]'),weekWrap=weekSvg?.parentElement;
- if(weekWrap){
-  const caption=[...report.children].find(el=>el.tagName==="P");
-  if(caption&&caption.parentElement!==weekCard)weekCard.append(caption);
-  const legend=weekWrap.previousElementSibling;
-  if(legend?.tagName==="DIV"&&legend.parentElement===report&&legend.parentElement!==weekCard)weekCard.append(legend);
-  if(weekWrap.parentElement!==weekCard)weekCard.append(weekWrap);
- }
- const daily=report.querySelector(":scope > section");
- if(daily){
-  const dailyCaption=[...daily.children].find(el=>el.tagName==="P");
-  if(dailyCaption&&dailyCaption.parentElement!==dayCard)dayCard.append(dailyCaption);
-  const dailySvg=daily.querySelector('svg[aria-label*="กราฟแท่งผลผลิตรายวัน"]');
-  const dailyWrap=dailySvg?.parentElement;
-  if(dailyWrap){
-   const legend=dailyWrap.previousElementSibling;
-   if(legend?.tagName==="DIV"&&legend.parentElement===daily&&legend.parentElement!==dayCard)dayCard.append(legend);
-   if(dailyWrap.parentElement!==dayCard)dayCard.append(dailyWrap);
-  }else{
-   const empty=[...daily.children].find(el=>el.tagName==="P"&&el!==dailyCaption);
-   if(empty&&empty.parentElement!==dayCard)dayCard.append(empty);
-  }
- }
-}
-let queued=false;const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;render()})};
-function start(){render();new MutationObserver(schedule).observe(document.getElementById("root")||document.body,{childList:true,subtree:true});setInterval(render,1500)}
-if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
-})();</script>
+      
     </script>
     <link rel="stylesheet" href="./assets/main-JO7NMJ7P.css?v=daily-oee-output-20261208" />
     <link rel="stylesheet" href="./assets/main-machine-management-20261102-groupchart.css?v=production-trend-part-machine-20261102" />
