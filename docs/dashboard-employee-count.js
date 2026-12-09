@@ -85,12 +85,15 @@
     rows.forEach(row => { counts[row.key] = (counts[row.key] || 0) + 1; });
     const max = Math.max(1, ...Object.values(counts));
     const statusText = state === "loading" || state === "idle" ? "กำลังโหลดรายชื่อพนักงาน…" : state === "error" ? error : "อัปเดต " + lastUpdated + " · รวมเฉพาะพนักงานที่อยู่ใน ปั๊ม, Bending, Welding และ Sorting";
+    const signature = JSON.stringify([state, error, lastUpdated, counts]);
+    if (panel.dataset.signature === signature) return;
     panel.innerHTML = '<div class="jrtl-employee-count-head"><div><h3>จำนวนพนักงานตามแผนก</h3><p>Employee Count · ปั๊ม, Bending, Welding และ Sorting</p></div><button class="jrtl-employee-count-refresh" type="button" ' + (state === "loading" ? "disabled" : "") + '>รีเฟรช</button></div><div class="jrtl-employee-count-grid">' + GROUPS.map(group => {
       const count = counts[group.key] || 0;
       const height = count ? Math.max(4, count / max * 100) : 0;
       return '<article class="jrtl-employee-count-card"><strong class="jrtl-employee-count-value">' + count.toLocaleString("th-TH") + ' คน</strong><div class="jrtl-employee-count-track"><i class="jrtl-employee-count-bar" style="height:' + height + '%"></i></div><div class="jrtl-employee-count-label">' + group.label + '</div></article>';
     }).join("") + '</div><div class="jrtl-employee-count-status" role="status">' + statusText + '</div>';
     panel.querySelector(".jrtl-employee-count-refresh")?.addEventListener("click", () => load(true));
+    panel.dataset.signature = signature;
   }
 
   function mount() {
