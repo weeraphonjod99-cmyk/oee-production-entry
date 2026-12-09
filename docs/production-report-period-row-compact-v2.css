@@ -35,3 +35,10 @@
 .mr-period-charts-horizontal>.mr-period-month{grid-area:period-month}
 .mr-period-charts-horizontal>.mr-period-week{grid-area:period-week}
 .mr-period-charts-horizontal>.mr-period-day{grid-area:period-day}
+
+/* Match Bending summary placement and chart canvas size to the press group. */
+#jrtl-press-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot,#jrtl-other-machines-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot{display:flex;flex-direction:column;height:100%;box-sizing:border-box}
+#jrtl-press-monthly-output-oee .mr-period-month svg,#jrtl-press-monthly-output-oee .mr-period-week svg,#jrtl-press-monthly-output-oee .mr-period-day svg,#jrtl-other-machines-monthly-output-oee .mr-period-month svg,#jrtl-other-machines-monthly-output-oee .mr-period-week svg,#jrtl-other-machines-monthly-output-oee .mr-period-day svg{height:190px!important;min-height:190px!important;flex:none}
+#jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below,#jrtl-other-machines-monthly-output-oee .mr-period-month>.mr-period-kpis-below{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 0}
+#jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below>div,#jrtl-other-machines-monthly-output-oee .mr-period-month>.mr-period-kpis-below>div{min-width:0;padding:7px 8px}
+#jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below strong,#jrtl-other-machines-monthly-output-oee .mr-period-month>.mr-period-kpis-below strong{font-size:15px;overflow-wrap:anywhere}
