@@ -19,7 +19,7 @@ function render(){
  if(!dayCard)dayCard=card("รายวัน","mr-period-day");
  row.append(monthCard,weekCard,dayCard);
  const monthPlot=monthSvg.parentElement;
- const monthLegend=[...press.children].find(el=>el.tagName==="DIV"&&/ผลผลิตจริง/.test(el.textContent)&&/OEE/.test(el.textContent));
+ const monthLegend=[...press.children].find(el=>el!==row&&el.tagName==="DIV"&&/ผลผลิตจริง/.test(el.textContent)&&/OEE/.test(el.textContent));
  if(monthLegend&&monthLegend.parentElement!==monthCard)monthCard.append(monthLegend);
  if(monthPlot&&monthPlot.parentElement!==monthCard)monthCard.append(monthPlot);
  const report=press.querySelector(".mr-weekly-production-report");if(!report)return;
