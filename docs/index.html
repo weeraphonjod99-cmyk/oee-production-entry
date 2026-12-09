@@ -214,21 +214,26 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
             h.textContent="รายงานยอดผลิตรายวันเทียบเป้าหมายทุกเครื่อง / All Machines Daily Output vs Target";
             sub.textContent="รวมผลผลิตของทุกเครื่องตามวันที่เลือก · เป้าหมายอ้างอิงข้อมูล Capacity ที่จับคู่ได้";
             title.append(h,sub);
-            const dateBox=document.createElement("label");dateBox.className="mr-all-machine-date";dateBox.textContent="เลือกวันที่";
+            const filters=document.createElement("div");filters.className="mr-all-machine-filters";filters.style.cssText="display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:flex-end;gap:10px";
+            const dateBox=document.createElement("label");dateBox.className="mr-all-machine-date";dateBox.style.cssText="display:flex;flex-direction:column;gap:4px";dateBox.textContent="เลือกวันที่";
             const input=document.createElement("input");input.type="date";input.setAttribute("aria-label","เลือกวันที่รายงานผลิต");
-            dateBox.append(input);heading.append(title,dateBox);
+            dateBox.append(input);
+            const shiftBox=document.createElement("label");shiftBox.className="mr-all-machine-date";shiftBox.style.cssText="display:flex;flex-direction:column;gap:4px";shiftBox.textContent="เลือกกะ";
+            const shiftSelect=document.createElement("select");shiftSelect.className="mr-all-machine-shift-select";shiftSelect.setAttribute("aria-label","เลือกกะรายงานผลิต");shiftSelect.style.cssText="min-width:135px;padding:7px 9px;border:1px solid #b9d1e9;border-radius:7px;background:#fff;color:#17466f;font:inherit";
+            [["all","ทุกกะ"],["day","กะเช้า / Day"],["night","กะดึก / Night"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;shiftSelect.append(option)});
+            shiftBox.append(shiftSelect);filters.append(dateBox,shiftBox);heading.append(title,filters);
             const kpis=document.createElement("div");kpis.className="mr-all-machine-kpis";
             const legend=document.createElement("div");legend.className="mr-all-machine-legend";legend.innerHTML='<span><i class="mr-all-machine-actual-key"></i>ยอดผลิตจริง</span><span><i class="mr-all-machine-target-key"></i>เป้าหมาย</span>';const tableWrap=document.createElement("div");tableWrap.className="mr-all-machine-chart-wrap";
             const note=document.createElement("p");note.className="mr-all-machine-note";
             section.append(heading,kpis,legend,tableWrap,note);
-            input.addEventListener("change",()=>{section.dataset.signature="";__allMachineDailyRender()});
+            const rerender=()=>{section.dataset.signature="";__allMachineDailyRender()};input.addEventListener("change",rerender);shiftSelect.addEventListener("change",rerender);
             host.append(section);
           }
           const input=section.querySelector("input[type=date]");
           const localToday=()=>{const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const get=k=>parts.find(p=>p.type===k)?.value||"";return get("year")+"-"+get("month")+"-"+get("day")};
           const defaultDate=String(globalThis.__JRTL_WEEKLY_REPORT_TODAY__||"").slice(0,10);
           if(!input.value)input.value=/^\d{4}-\d{2}-\d{2}$/.test(defaultDate)?defaultDate:localToday();
-          const selected=input.value;
+          const selected=input.value,shiftSelect=section.querySelector(".mr-all-machine-shift-select"),selectedShift=shiftSelect?.value||"all",shiftLabel=selectedShift==="day"?"กะเช้า / Day":selectedShift==="night"?"กะดึก / Night":"ทุกกะ";
           let logs=Array.isArray(globalThis.__JRTL_WEEKLY_REPORT_SOURCE__)?globalThis.__JRTL_WEEKLY_REPORT_SOURCE__:[];
           if(!logs.length&&Array.isArray(globalThis.__JRTL_REPORT_LOGS__))logs=globalThis.__JRTL_REPORT_LOGS__;
           if(!logs.length){const groups=globalThis.__JRTL_WEEKLY_REPORT_GROUPS__||{};logs=[...new Set(Object.values(groups).flat())]}
@@ -247,7 +252,8 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
             const id=machine?.id||machine?.machineId||machine?.code||machine?.machineCode||"",name=machine?.name||machine?.machineName||machine?.label||"";
             identify(null,id,name);
           }
-          const dayLogs=logs.filter(row=>String(row?.date||"").slice(0,10)===selected);
+          const shiftKind=row=>{const value=String(row?.shift||row?.shiftName||row?.shiftCode||"").trim().toLocaleLowerCase();if(/白|เช้า|day|morning/.test(value))return"day";if(/夜|ดึก|night/.test(value))return"night";return"other"};
+          const dayLogs=logs.filter(row=>String(row?.date||"").slice(0,10)===selected&&(selectedShift==="all"||shiftKind(row)===selectedShift));
           for(const log of dayLogs){
             const id=log.machineId||log.machineCode||"",name=log.machineName||log.machine||id||"ไม่ระบุเครื่อง",item=identify(null,id,name);
             item.records++;const good=Number(log.goodQty)||0,ng=Number(log.ngQty)||0,test=Number(log.testQty)||0;item.good+=good;item.ng+=ng;item.test+=test;item.output+=good+ng+test;item.run+=Number(log.normalMinutes)||0;for(const [label,field] of timeActivityDefinitions)item.activityMinutes[label]+=Number(log[field])||0;try{item.downtime+=Number(globalThis.__JRTL_WEEKLY_DOWNTIME__?.(log))||0}catch{}const part=[log.productName,log.partNo].map(value=>String(value||"").trim()).filter(Boolean).join(" · "),step=String(log.step||log.stepName||"").trim(),shift=String(log.shift||log.shiftName||"").trim();if(part)item.parts.add(part);if(step)item.steps.add(step);if(shift)item.shifts.add(shift);
@@ -259,7 +265,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
           const records=dayLogs.length,covered=dayLogs.reduce((sum,row)=>{try{const match=globalThis.__JRTL_TARGET_FOR_LOG__?.(row);return sum+(match?.matched&&Number(match.targetQty)>0?1:0)}catch{return sum}},0);
           const planned=rows.reduce((sum,row)=>sum+row.target,0),complete=records>0&&covered===records&&planned>0,attainment=complete?actual/planned*100:null;
           const fmt=value=>Math.round(Number(value)||0).toLocaleString("en-US");
-          const signature=JSON.stringify([selected,records,covered,rows.map(row=>[row.machine,row.records,row.covered,row.output,row.target,[...row.parts],[...row.steps],[...row.shifts],row.good,row.ng,row.test,row.run,row.downtime,row.activityMinutes]),globalThis.__JRTL_TARGET_REVISION__||0]);
+          const signature=JSON.stringify([selected,selectedShift,records,covered,rows.map(row=>[row.machine,row.records,row.covered,row.output,row.target,[...row.parts],[...row.steps],[...row.shifts],row.good,row.ng,row.test,row.run,row.downtime,row.activityMinutes]),globalThis.__JRTL_TARGET_REVISION__||0]);
           if(section.dataset.signature===signature)return;
           section.dataset.signature=signature;
           const kpis=section.querySelector(".mr-all-machine-kpis");kpis.replaceChildren();
@@ -299,7 +305,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
           }
           wrap.replaceChildren(grid);
           const note=section.querySelector(".mr-all-machine-note");
-          note.textContent=records===0?"วันที่ "+selected+" ไม่มีรายการผลิต · เครื่องในทะเบียนจะแสดงยอด 0 และยังไม่มีเป้าหมายจากรายการผลิตให้เทียบ":"วันที่ "+selected+" · เป้าหมายรวมคิดจากรายการที่จับคู่ Capacity ได้ครบเท่านั้น · เครื่องที่ไม่มีรายการหรือเป้าหมายไม่ครบจะแสดงแยกและไม่คำนวณเปอร์เซ็นต์";
+          note.textContent=records===0?"วันที่ "+selected+" ("+shiftLabel+") ไม่มีรายการผลิต · เครื่องในทะเบียนจะแสดงยอด 0 และยังไม่มีเป้าหมายจากรายการผลิตให้เทียบ":"วันที่ "+selected+" · "+shiftLabel+" · เป้าหมายรวมคิดจากรายการที่จับคู่ Capacity ได้ครบเท่านั้น · เครื่องที่ไม่มีรายการหรือเป้าหมายไม่ครบจะแสดงแยกและไม่คำนวณเปอร์เซ็นต์";
         }catch(error){console.warn("All-machine daily target report could not render",error)}
       };
       const __weeklyReportDetailTable=(rows,period)=>{
