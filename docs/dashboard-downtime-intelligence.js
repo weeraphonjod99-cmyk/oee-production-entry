@@ -150,12 +150,15 @@
       const jobs = [...machine.jobs.values()].sort((a, b) => (a.shift === "day" ? 0 : a.shift === "night" ? 1 : 2) - (b.shift === "day" ? 0 : b.shift === "night" ? 1 : 2) || a.part.localeCompare(b.part, "th"));
       return '<article class="dmp-machine" role="listitem"><header><h3>' + escapeHtml(machine.name) + '</h3><span>' + fmt(jobs.length) + ' งาน</span></header><div class="dmp-jobs">' + jobs.map(job => {
         const hasTarget = job.targetRows > 0;
+        const validTarget = hasTarget && job.targetRows === job.records && Number.isFinite(job.target) && job.target > 0;
         const scale = Math.max(1, job.output, job.target);
         const actualWidth = Math.min(100, job.output / scale * 100);
-        const targetLeft = hasTarget ? Math.min(100, job.target / scale * 100) : 0;
-        const attainment = hasTarget ? job.output / job.target * 100 : null;
-        const tone = hasTarget ? (attainment >= 100 ? "met" : "below") : "unknown";
-        return '<section class="dmp-job"><div class="dmp-job-shift ' + escapeHtml(job.shift) + '">' + escapeHtml(shiftLabel(job.shift)) + '</div><b class="dmp-job-part">' + escapeHtml(job.part) + '</b><small>' + escapeHtml(job.step ? "Step " + job.step : "ไม่ระบุขั้นตอน") + ' · ' + fmt(job.records) + ' รายการ</small><div class="dmp-plot" role="img" aria-label="' + escapeHtml(job.part + " ผลิต " + fmt(job.output) + " เป้าหมาย " + (hasTarget ? fmt(job.target) : "ไม่มีข้อมูล")) + '"><i class="dmp-fill ' + tone + '" style="width:' + actualWidth + '%"></i>' + (hasTarget ? '<i class="dmp-marker" style="left:' + targetLeft + '%"></i>' : '') + '</div><div class="dmp-values"><strong>' + fmt(job.output) + ' / ' + (hasTarget ? fmt(job.target) : '—') + ' ชิ้น</strong><span class="' + tone + '">' + (hasTarget ? 'ทำได้ ' + attainment.toLocaleString("th-TH", { maximumFractionDigits: 1 }) + '%' : 'ยังไม่มีเป้าหมาย') + '</span></div></section>';
+        const targetLeft = validTarget ? Math.min(100, job.target / scale * 100) : 0;
+        const attainment = validTarget ? job.output / job.target * 100 : null;
+        const tone = validTarget ? (attainment >= 100 ? "met" : "below") : "unknown";
+        const targetAlert = validTarget ? "" : " target-alert";
+        const targetState = validTarget ? "ครบ" : (hasTarget ? "ไม่ครบหรือไม่ถูกต้อง" : "ไม่มีเป้าหมาย");
+        return '<section class="dmp-job' + targetAlert + '" data-target-status="' + (validTarget ? "valid" : "invalid") + '"><div class="dmp-job-shift ' + escapeHtml(job.shift) + '">' + escapeHtml(shiftLabel(job.shift)) + '</div><b class="dmp-job-part">' + escapeHtml(job.part) + '</b><small>' + escapeHtml(job.step ? "Step " + job.step : "ไม่ระบุขั้นตอน") + ' · ' + fmt(job.records) + ' รายการ</small><div class="dmp-plot" role="img" aria-label="' + escapeHtml(job.part + " ผลิต " + fmt(job.output) + " เป้าหมาย " + (validTarget ? fmt(job.target) : targetState)) + '"><i class="dmp-fill ' + tone + '" style="width:' + actualWidth + '%"></i>' + (validTarget ? '<i class="dmp-marker" style="left:' + targetLeft + '%"></i>' : '') + '</div><div class="dmp-values"><strong>' + fmt(job.output) + ' / ' + (validTarget ? fmt(job.target) : '—') + ' ชิ้น</strong><span class="' + tone + '">' + (validTarget ? 'ทำได้ ' + attainment.toLocaleString("th-TH", { maximumFractionDigits: 1 }) + '%' : targetState) + '</span></div></section>';
       }).join("") + '</div></article>';
     }).join("") || '<p class="dmp-empty">' + (selectedDate ? "ไม่พบรายการผลิตในวันที่ " + escapeHtml(selectedDate) : "ไม่มีข้อมูลวันที่ผลิต") + '</p>';
     panel.querySelector(".dmp-note").textContent = dayLogs.length ? "ข้อมูล " + selectedDate + " · รวมแยกตามเครื่อง รุ่นงาน ขั้นตอน และกะ · เป้าหมายคำนวณตามข้อมูล Capacity ที่จับคู่ได้" : "ไม่พบข้อมูลการผลิตสำหรับวันที่และกะที่เลือก";
