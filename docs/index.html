@@ -38,6 +38,9 @@
       const dashboardDataAnchor=`(0,o.jsx)(Cn,{active:e==="dashboard",children:e==="dashboard"?(0,o.jsxs)("section",{className:"dashboard-layout",children:[`;
       const dashboardDataExport=`(0,o.jsx)(Cn,{active:e==="dashboard",children:e==="dashboard"?(globalThis.__JRTL_REPORT_LOGS__=Vt,globalThis.__JRTL_MACHINES__=be,globalThis.__JRTL_CAPACITY_CONTEXT__=Yo,globalThis.__JRTL_CAPACITY__=Yo,globalThis.__JRTL_TARGET_FOR_LOG__=log=>Bd(log,Yo),(()=>{const signature=JSON.stringify([Vt?.length,Vt?.at(-1)?.id,Vt?.at(-1)?.date,Yo?.fetchedAt]);if(globalThis.__JRTL_DASHBOARD_SOURCE_FINGERPRINT__!==signature){globalThis.__JRTL_DASHBOARD_SOURCE_FINGERPRINT__=signature;globalThis.__JRTL_TARGET_REVISION__=(globalThis.__JRTL_TARGET_REVISION__||0)+1}})(),(0,o.jsxs)("section",{className:"dashboard-layout",children:[`;
       if(code.includes(dashboardDataAnchor))code=code.replace(dashboardDataAnchor,dashboardDataExport);else console.warn("Dashboard source export anchor missing");
+      const dashboardDataEndAnchor=`(0,o.jsx)(xv,{logs:Vt})]}):null}),(0,o.jsx)(Cn,{active:e==="capacity"`;
+      const dashboardDataEndPatch=`(0,o.jsx)(xv,{logs:Vt})]})):null}),(0,o.jsx)(Cn,{active:e==="capacity"`;
+      if(code.includes(dashboardDataEndAnchor))code=code.replace(dashboardDataEndAnchor,dashboardDataEndPatch);else console.warn("Dashboard source export end anchor missing");
       const machineJobRowAnchor='f=String(h.productionOrderNo||"").trim(),N=JSON.stringify([x,C,I,f]),v=p.get(N)';
       const machineJobRowPatch='f=String(h.productionOrderNo||"").trim(),jobRow=String(h.productionOrderRowNumber||0),N=JSON.stringify([x,C,I,f,jobRow]),v=p.get(N)';
       if(code.includes(machineJobRowAnchor))code=code.replace(machineJobRowAnchor,machineJobRowPatch);else console.warn("Machine job row grouping anchor missing");
@@ -522,7 +525,7 @@ const __pressObserver=new MutationObserver(__pressRender);__pressObserver.observ
       else start();
     })();
   </script>
-<script defer src="./dashboard-downtime-intelligence.js?v=dashboard-machine-shift-job-cards-20261209-3"></script>\n    <script defer src="./employee-directory.js?v=employee-directory-live-20261209"></script>
+<script defer src="./dashboard-downtime-intelligence.js?v=dashboard-machine-shift-job-cards-20261209-4"></script>\n    <script defer src="./employee-directory.js?v=employee-directory-live-20261209"></script>
 <script defer src="./production-report-period-row-compact-v2.js?v=period-charts-left-to-right-20261209-10"></script>
 </body>
 </html>
