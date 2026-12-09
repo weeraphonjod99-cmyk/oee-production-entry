@@ -25,3 +25,7 @@
 #jrtl-press-monthly-output-oee>.mr-period-charts-horizontal>.mr-period-plot{display:flex;flex-direction:column;height:100%;box-sizing:border-box}
 #jrtl-press-monthly-output-oee .mr-period-month svg,#jrtl-press-monthly-output-oee .mr-period-week svg,#jrtl-press-monthly-output-oee .mr-period-day svg{height:190px!important;min-height:190px!important;flex:none}
 #jrtl-press-monthly-output-oee>.mr-period-kpis-below{margin-top:10px}
+
+#jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 0}
+#jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below>div{min-width:0;padding:7px 8px}
+#jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below strong{font-size:15px;overflow-wrap:anywhere}
