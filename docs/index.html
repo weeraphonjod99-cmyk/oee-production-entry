@@ -35,8 +35,8 @@
       const machineJobObjectAnchor='??{logs:0,partNo:C,productName:x,step:I,orderNo:f,total:0';
       const machineJobObjectPatch='??{logs:0,partNo:C,productName:x,step:I,orderNo:f,jobRowNumber:jobRow,total:0';
       if(code.includes(machineJobObjectAnchor))code=code.replace(machineJobObjectAnchor,machineJobObjectPatch);else console.warn("Machine job row data anchor missing");
-      const machineJobKeyAnchor='key:JSON.stringify([p.productName,p.partNo,p.step,p.orderNo])';
-      const machineJobKeyPatch='key:JSON.stringify([p.productName,p.partNo,p.step,p.orderNo,p.jobRowNumber])';
+      const machineJobKeyAnchor='JSON.stringify([p.productName,p.partNo,p.step,p.orderNo])';
+      const machineJobKeyPatch='JSON.stringify([p.productName,p.partNo,p.step,p.orderNo,p.jobRowNumber])';
       if(code.includes(machineJobKeyAnchor))code=code.replace(machineJobKeyAnchor,machineJobKeyPatch);else console.warn("Machine job React key anchor missing");
       const machineJobLabelAnchor='p.partNo,p.orderNo?';
       const machineJobLabelPatch='p.partNo,p.jobRowNumber?(" Job #"+p.jobRowNumber):"",p.orderNo?';
