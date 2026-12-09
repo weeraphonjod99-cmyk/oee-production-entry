@@ -386,6 +386,49 @@
       const tooltip = document.createElement('div'); tooltip.className = 'daily-machine-tooltip'; tooltip.setAttribute('role', 'tooltip'); tooltip.textContent = tooltipText;
       item.append(label, track, value, timeSection, status, tooltip); bars.append(item);
     }
+    // Group individual work charts under one machine card.
+    const machineCards = new Map();
+    for (const job of [...bars.children]) {
+      if (!job.classList.contains('daily-machine-row')) continue;
+      const label = job.querySelector('.daily-machine-label');
+      const machineLabel = label?.querySelector('b');
+      const machineName = text(machineLabel);
+      if (!machineName) continue;
+      const key = machineIdentity(machineName);
+      let card = machineCards.get(key);
+      if (!card) {
+        card = document.createElement('article');
+        card.className = 'daily-machine-machine-card';
+        card.style.cssText = 'display:grid;align-content:start;gap:9px;min-width:0;padding:10px;border:1px solid #cfe0f0;border-radius:9px;background:#fff;box-shadow:0 2px 7px #173b5e12';
+        const head = document.createElement('div');
+        head.className = 'daily-machine-machine-heading';
+        head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;color:#153d66';
+        const name = document.createElement('b'); name.className = 'daily-machine-machine-name'; name.textContent = machineDisplayName(machineName);
+        const jobsCount = document.createElement('small'); jobsCount.className = 'daily-machine-machine-count';
+        jobsCount.style.cssText = 'flex:none;color:#526679;font-size:10px';
+        head.append(name, jobsCount);
+        const jobs = document.createElement('div'); jobs.className = 'daily-machine-jobs';
+        jobs.style.cssText = 'display:grid;grid-template-columns:1fr;gap:8px;min-width:0';
+        card.append(head, jobs);
+        card._jobs = jobs;
+        card._jobsCount = jobsCount;
+        machineCards.set(key, card);
+      }
+      machineLabel.remove();
+      job.classList.remove('daily-machine-row');
+      job.classList.add('daily-machine-job');
+      job.style.cssText = 'position:relative;display:grid;grid-template-rows:auto 110px auto auto auto;align-content:start;gap:6px;min-width:0;padding:8px;border:1px solid #e1eaf3;border-radius:7px;background:#f9fbfe;outline:none';
+      card._jobs.append(job);
+      card._jobsCount.textContent = `${card._jobs.children.length} งาน`;
+    }
+    bars.replaceChildren(...machineCards.values());
+    let cardTooltipStyle = document.getElementById('daily-machine-job-tooltip-style');
+    if (!cardTooltipStyle) {
+      cardTooltipStyle = document.createElement('style');
+      cardTooltipStyle.id = 'daily-machine-job-tooltip-style';
+      cardTooltipStyle.textContent = '.daily-machine-job:hover .daily-machine-tooltip,.daily-machine-job:focus .daily-machine-tooltip{display:block}.daily-machine-machine-name{font-size:14px;line-height:1.25}.daily-machine-machine-count{white-space:nowrap}.daily-machine-job .daily-machine-label{min-height:0}.daily-machine-job .daily-machine-tooltip{left:50%;max-width:min(320px,85vw)}';
+      document.head.append(cardTooltipStyle);
+    }
     section.replaceChildren(heading, summary, bars);
     const seenMachines = new Set(rows.map(row => row.machine.trim().toLocaleLowerCase('en')));
     const absentMachines = [...new Set(registryNames)].filter(name => !seenMachines.has(name.trim().toLocaleLowerCase('en'))).sort(compareMachineOrder);
