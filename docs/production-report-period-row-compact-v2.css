@@ -43,8 +43,18 @@
 #jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below>div,#jrtl-other-machines-monthly-output-oee .mr-period-month>.mr-period-kpis-below>div{min-width:0;padding:7px 8px}
 #jrtl-press-monthly-output-oee .mr-period-month>.mr-period-kpis-below strong,#jrtl-other-machines-monthly-output-oee .mr-period-month>.mr-period-kpis-below strong{font-size:15px;overflow-wrap:anywhere}
 
-/* Enlarge only the monthly chart in each three-period row. */
+/* Give the monthly chart extra width while keeping its SVG aspect ratio and the other chart content intact. */
+.mr-blue-chart-row > #jrtl-press-monthly-output-oee > .mr-period-charts-horizontal,
+.mr-blue-chart-row > #jrtl-other-machines-monthly-output-oee > .mr-period-charts-horizontal,
+.mr-blue-chart-row > #jrtl-welding-rw-sw-rv-monthly-output-oee > .mr-period-charts-horizontal,
+.mr-blue-chart-row > #jrtl-cnc-monthly-output-oee > .mr-period-charts-horizontal{grid-template-columns:minmax(0,1.2fr) minmax(0,.9fr) minmax(0,.9fr)}
+@media(max-width:1000px){
+.mr-blue-chart-row > #jrtl-press-monthly-output-oee > .mr-period-charts-horizontal,
+.mr-blue-chart-row > #jrtl-other-machines-monthly-output-oee > .mr-period-charts-horizontal,
+.mr-blue-chart-row > #jrtl-welding-rw-sw-rv-monthly-output-oee > .mr-period-charts-horizontal,
+.mr-blue-chart-row > #jrtl-cnc-monthly-output-oee > .mr-period-charts-horizontal{grid-template-columns:minmax(280px,1.2fr) minmax(250px,.9fr) minmax(250px,.9fr)}
+}
 #jrtl-press-monthly-output-oee .mr-period-month svg,
 #jrtl-other-machines-monthly-output-oee .mr-period-month svg,
 #jrtl-welding-rw-sw-rv-monthly-output-oee .mr-period-month svg,
-#jrtl-cnc-monthly-output-oee .mr-period-month svg{height:240px!important;min-height:240px!important;flex:none}
+#jrtl-cnc-monthly-output-oee .mr-period-month svg{height:auto!important;min-height:0!important;min-width:700px!important;flex:none}
