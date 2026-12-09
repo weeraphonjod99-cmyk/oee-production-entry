@@ -24,12 +24,8 @@ function renderPanel(panel){
    if(monthWrap&&monthWrap!==monthCard&&monthWrap.parentElement!==monthCard)monthCard.append(monthWrap);
    const monthNote=[...panel.children].find(el=>el!==row&&el.tagName==="P"&&(/OEE คำนวณ|ข้อมูลรวมรายเดือน/.test(el.textContent)));
    if(monthNote&&monthNote.parentElement!==monthCard)monthCard.append(monthNote);
-   const kpis=[...panel.children].find(el=>el.tagName==="DIV"&&el.querySelector("small")&&el.querySelector("strong"))||panel.querySelector(".mr-period-kpis-below");
-   if(["jrtl-press-monthly-output-oee","jrtl-other-machines-monthly-output-oee"].includes(panel.id)&&kpis){
-     kpis.classList.add("mr-period-kpis-below");
-     if(monthNote&&monthNote.parentElement===monthCard){if(kpis.parentElement!==monthCard||kpis.previousElementSibling!==monthNote)monthNote.insertAdjacentElement("afterend",kpis)}
-     else if(kpis.parentElement!==monthCard)monthCard.append(kpis);
-   }
+   // Summary metrics stay where the report created them; do not mistake the chart row for a KPI block.
+   row.classList.remove("mr-period-kpis-below");
  }
  if(!report)return;
  // Extract existing cards from any stale nesting before placing the weekly report.
