@@ -8,8 +8,8 @@ function render(){
   const report=panel.querySelector(":scope > .mr-weekly-production-report"); if(!report) continue;
   let row=panel.querySelector(":scope > .mr-horizontal-period-charts");
   if(!row){row=document.createElement("div");row.className="mr-horizontal-period-charts";report.insertAdjacentElement("afterend",row)}
-  const monthlyLegend=panel.querySelector(":scope > .mr-monthly-legend");
-  const monthlyWrap=panel.querySelector(":scope > .mr-monthly-chart-wrap");
+  const monthlyLegend=panel.querySelector(".mr-monthly-legend");
+  const monthlyWrap=panel.querySelector(".mr-monthly-chart-wrap");
   const weekSvg=report.querySelector('svg[aria-label*="รายสัปดาห์"]');
   const weekWrap=weekSvg?.parentElement;
   const dailySvg=report.querySelector('svg[aria-label*="รายวัน"]');
