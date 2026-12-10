@@ -378,7 +378,13 @@ __monthlySchedule();
             else if(rate===null){result.textContent="เป้าไม่ครบ ("+row.covered+"/"+row.records+")";result.classList.add("unknown")}
             else{const deviation=Math.abs(gap)/row.target*100;result.textContent=gap>0?"เกินเป้า "+fmt(gap)+" ชิ้น ("+deviation.toFixed(1)+"%) · ทำได้ "+rate.toFixed(1)+"%":gap<0?"ต่ำกว่าเป้า "+fmt(Math.abs(gap))+" ชิ้น ("+deviation.toFixed(1)+"%) · ทำได้ "+rate.toFixed(1)+"%":"ถึงเป้าพอดี · 100.0%";result.classList.add(rate>=100?"met":rate>=85?"near":"below")}
             card.title=row.machine+" · ยอดจริง "+fmt(row.output)+" ชิ้น · "+(matched?"เป้าหมาย "+fmt(row.target)+" ชิ้น · "+(gap>0?"เกินเป้า "+fmt(gap)+" ชิ้น ("+(gap/row.target*100).toFixed(1)+"%)":gap<0?"ต่ำกว่าเป้า "+fmt(Math.abs(gap))+" ชิ้น ("+(Math.abs(gap)/row.target*100).toFixed(1)+"%)":"ถึงเป้าพอดี")+" · ทำได้ "+rate.toFixed(1)+"%":row.records===0?"ไม่มีแผนการผลิตในวันที่เลือก":"จับคู่เป้าหมายได้ไม่ครบ");
-            card.append(heading,detail,workGrid,values,...renderTimeSummary(row),result);grid.append(card);
+            const summaryPlot=document.createElement("div");summaryPlot.className="mr-all-machine-work-plot mr-all-machine-summary-plot";summaryPlot.setAttribute("role","img");
+            summaryPlot.setAttribute("aria-label",row.machine+" · ผลิตจริง "+fmt(row.output)+" ชิ้น · "+(matched?"เป้าหมาย "+fmt(row.target)+" ชิ้น":"เป้าไม่ครบ"));
+            const summaryBar=document.createElement("i");summaryBar.className="mr-all-machine-work-bar";
+            summaryBar.style.height=(row.output>0?Math.max(2,row.output/scale*100):0)+"%";
+            summaryBar.title="ผลิตจริง "+fmt(row.output)+" ชิ้น";summaryPlot.append(summaryBar);
+            if(matched){const summaryTarget=document.createElement("i");summaryTarget.className="mr-all-machine-work-target";summaryTarget.style.bottom=(row.target/scale*100)+"%";summaryTarget.title="เป้าหมาย "+fmt(row.target)+" ชิ้น";summaryPlot.append(summaryTarget)}
+            card.append(heading,detail,workGrid,summaryPlot,values,...renderTimeSummary(row),result);grid.append(card);
           }
           wrap.replaceChildren(grid);
           section.querySelector(".mr-all-machine-jobs")?.remove();
