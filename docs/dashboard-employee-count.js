@@ -194,7 +194,14 @@
     }
   }
 
-  const observer = new MutationObserver(mount);
+  let mountQueued = false;
+  const scheduleMount = () => {
+    if (document.hidden || mountQueued) return;
+    mountQueued = true;
+    requestAnimationFrame(() => { mountQueued = false; if (!document.hidden) mount(); });
+  };
+  document.addEventListener("visibilitychange", scheduleMount);
+  const observer = new MutationObserver(scheduleMount);
   if (document.documentElement) observer.observe(document.documentElement, { childList: true, subtree: true });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, { once: true });
   else mount();
