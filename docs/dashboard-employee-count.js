@@ -154,7 +154,7 @@
         x, y: count ? Math.max(T + 17, y - 9) : T + PH - 8,
         "text-anchor": "middle", class: "jrtl-employee-count-bar-label",
       }, count.toLocaleString("th-TH") + " คน");
-      const words = group.label.split(/\\s+/);
+      const words = group.label.split(/\s+/);
       const labelLines = [];
       let line = "";
       words.forEach(word => {
