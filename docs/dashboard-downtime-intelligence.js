@@ -64,8 +64,9 @@
   }
 
   let queued = false;
-  const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; render(); }); };
+  const schedule = () => { if (document.hidden || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!document.hidden) render(); }); };
   const observer = new MutationObserver(schedule);
+  document.addEventListener("visibilitychange", schedule);
   const start = () => { observer.observe(document.body, { childList: true, subtree: true }); schedule(); setInterval(schedule, 1200); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
 })();
@@ -165,7 +166,8 @@
     panel.dataset.signature = signature;
   }
   let queued = false;
-  const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; render(); }); };
+  const schedule = () => { if (document.hidden || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!document.hidden) render(); }); };
+  document.addEventListener("visibilitychange", schedule);
   const start = () => { new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true }); schedule(); setInterval(schedule, 1000); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
 })();
