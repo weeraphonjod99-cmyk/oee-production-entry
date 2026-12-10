@@ -34,8 +34,8 @@ function renderPanel(panel){
  const daily=report.querySelector(":scope > section");
  if(daily&&daily!==dayCard&&!dayCard.contains(daily))dayCard.append(daily);
 }
-function render(){for(const id of ids){const panel=document.getElementById(id);if(panel)renderPanel(panel)}}
-let queued=false;const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;render()})};
-function start(){render();new MutationObserver(schedule).observe(document.getElementById("root")||document.body,{childList:true,subtree:true});setInterval(render,1500)}
+function render(){if(document.hidden)return;for(const id of ids){const panel=document.getElementById(id);if(panel)renderPanel(panel)}}
+let queued=false;const schedule=()=>{if(document.hidden||queued)return;queued=true;requestAnimationFrame(()=>{queued=false;render()})};
+function start(){render();new MutationObserver(schedule).observe(document.getElementById("root")||document.body,{childList:true,subtree:true});setInterval(schedule,1500);document.addEventListener("visibilitychange",schedule)}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
 })();
