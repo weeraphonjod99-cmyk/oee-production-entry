@@ -10,6 +10,18 @@
   let lastError = "";
   let searchText = "";
   let departmentFilter = "";
+  const GROUP_FILTERS = {
+    press: { label: "ปั๊ม / Press", match: /ปั๊ม|ปั้ม|press|stamping|stamp/ },
+    bending: { label: "Bending", match: /bending/ },
+    welding: { label: "Welding", match: /welding/ },
+    sorting: { label: "Sorting", match: /sorting|sort|คัดแยก|คัดงาน/ },
+    "engineering-support": { label: "Engineering Support", match: /engineering\s*support/ },
+    "machine-maintenance": { label: "Machine Maintenance", match: /machine\s*maintenance/ },
+    "support-production": { label: "Support Production", match: /^support\s*production/ },
+    tapping: { label: "Tapping", match: /tapping/ },
+    "tooling-maintenance": { label: "Tooling Maintenance", match: /tooling\s*maintenance/ },
+    "warehouse-support": { label: "Warehouse Support Production", match: /warehouse\s*support\s*production/ },
+  };
 
   const text = value => String(value ?? "").trim();
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({
@@ -21,6 +33,7 @@
   const employeeEnglishName = employee => text(employee?.englishName || (employee?.thaiName && employee?.name && employee.thaiName !== employee.name ? employee.name : ""));
   const employeePosition = employee => text(employee?.position || employee?.jobTitle || employee?.title) || "ไม่ระบุตำแหน่ง";
   const employeeDepartment = employee => text(employee?.department || employee?.section || employee?.division || employee?.departmentName) || "ไม่ระบุแผนก";
+  const groupForDepartment = department => Object.entries(GROUP_FILTERS).find(([, group]) => group.match.test(norm(department).replace(/\s+/g, " ")))?.[0] || "";
   const employeePhoto = employee => text(employee?.photoUrl || employee?.photoData || employee?.photo || employee?.imageUrl || employee?.picture);
 
   function makeInitials(employee) {
@@ -44,7 +57,9 @@
   function filteredEmployees() {
     const query = norm(searchText);
     return employees.filter(employee => {
-      if (departmentFilter && employeeDepartment(employee) !== departmentFilter) return false;
+      if (departmentFilter.startsWith("group:")) {
+        if (groupForDepartment(employeeDepartment(employee)) !== departmentFilter.slice(6)) return false;
+      } else if (departmentFilter && employeeDepartment(employee) !== departmentFilter) return false;
       if (!query) return true;
       return [employeeId(employee), employeeName(employee), employeeEnglishName(employee), employeePosition(employee), employeeDepartment(employee)]
         .some(value => norm(value).includes(query));
@@ -56,7 +71,10 @@
     if (!panel) return;
     const departments = [...new Set(employees.map(employeeDepartment))].sort((a, b) => a.localeCompare(b, "th"));
     const rows = filteredEmployees();
-    const departmentOptions = [`<option value="">ทุกแผนก</option>`, ...departments.map(department =>
+    const groupOptions = Object.entries(GROUP_FILTERS).map(([key, group]) =>
+      `<option value="group:${key}" ${departmentFilter === "group:" + key ? "selected" : ""}>${escapeHtml(group.label)}</option>`
+    ).join("");
+    const departmentOptions = [`<option value="">ทุกแผนก</option>`, `<optgroup label="กลุ่มตามกราฟกำลังพล">${groupOptions}</optgroup>`, ...departments.map(department =>
       `<option value="${escapeHtml(department)}" ${department === departmentFilter ? "selected" : ""}>${escapeHtml(department)}</option>`
     )].join("");
     const cards = rows.map(employee => {
@@ -135,6 +153,14 @@
     if (!loaded) loadEmployees();
     else renderDirectory();
   }
+
+  window.__JRTL_OPEN_EMPLOYEE_GROUP__ = key => {
+    if (!Object.hasOwn(GROUP_FILTERS, key)) return false;
+    searchText = "";
+    departmentFilter = "group:" + key;
+    openDirectory();
+    return true;
+  };
 
   function closeDirectory() {
     document.body.classList.remove("jrtl-directory-open");
