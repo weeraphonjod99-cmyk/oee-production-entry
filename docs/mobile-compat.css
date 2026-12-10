@@ -1,0 +1,90 @@
+/* Phone and tablet layout for the production dashboard. */
+@media (max-width: 1180px) {
+  .app-shell > .side-nav { min-width: 0; gap: 10px; }
+  .app-shell > .side-nav > nav {
+    flex: 0 0 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .app-shell > .side-nav > nav > button { flex: 0 0 auto; }
+  .workspace, .reports-layout, .monthly-report, .mr-charts, .mr-blue-chart-row {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+@media (max-width: 700px) {
+  html, body, #root, .app-shell { max-width: 100%; }
+  .workspace { min-width: 0; max-width: 100%; }
+  .topbar, .production-report, .monthly-report, .mr-monthly-output-oee,
+  .mr-all-machine-daily-report, .jrtl-employee-count {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .mr-monthly-output-oee, .mr-all-machine-daily-report, .jrtl-employee-count { padding: 10px; }
+  .mr-blue-chart-row > #jrtl-press-monthly-output-oee > .mr-period-charts-horizontal,
+  .mr-blue-chart-row > #jrtl-other-machines-monthly-output-oee > .mr-period-charts-horizontal,
+  .mr-blue-chart-row > #jrtl-welding-rw-sw-rv-monthly-output-oee > .mr-period-charts-horizontal,
+  .mr-blue-chart-row > #jrtl-cnc-monthly-output-oee > .mr-period-charts-horizontal {
+    display: grid;
+    grid-template-areas: none !important;
+    grid-template-columns: none !important;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(280px, 86vw);
+    align-items: stretch;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .mr-period-charts-horizontal > .mr-period-plot {
+    grid-area: auto !important;
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+  .mr-period-charts-horizontal .mr-period-month > div,
+  .mr-period-charts-horizontal .mr-period-week .mr-weekly-production-report > div,
+  .mr-period-charts-horizontal .mr-period-day > section > div {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mr-all-machine-daily-heading { align-items: stretch; flex-direction: column; }
+  .mr-all-machine-filters { justify-content: stretch !important; width: 100%; }
+  .mr-all-machine-filters > label { flex: 1 1 135px; min-width: 0; }
+  .mr-all-machine-filters input, .mr-all-machine-filters select { box-sizing: border-box; width: 100%; min-width: 0; }
+  .mr-all-machine-kpis { grid-template-columns: repeat(auto-fit,minmax(min(100%,145px),1fr)); }
+  .mr-all-machine-chart-wrap, .pr-scroll, .data-table-wrap,
+  .mr-monthly-chart-wrap, .jrtl-employee-count-chart-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mr-all-machine-chart-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,168px),1fr)); gap: 8px; }
+  .mr-all-machine-machine-card { box-sizing: border-box; min-width: 0; padding: 9px; }
+  .jrtl-employee-count-head { align-items: flex-start; flex-wrap: wrap; }
+  .jrtl-employee-count-chart { min-width: 650px; }
+  .pr-scroll { overscroll-behavior-x: contain; }
+  input, select, textarea { font-size: 16px; }
+}
+
+@media (max-width: 390px) {
+  .topbar-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .mr-all-machine-kpis, .mr-monthly-output-kpis { grid-template-columns: 1fr; }
+  .mr-all-machine-chart-grid { grid-template-columns: 1fr; }
+}
+
+@media print {
+  .mr-period-charts-horizontal { overflow: visible !important; }
+}
