@@ -36,7 +36,7 @@
     const style = document.createElement("style");
     style.id = "jrtl-employee-count-style";
     style.textContent = ".jrtl-employee-count{grid-column:1/-1;width:100%;box-sizing:border-box;margin-top:12px;padding:14px;border:1px solid #c9dbee;border-radius:12px;background:#f8fbff;color:#17466f}.jrtl-employee-count-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.jrtl-employee-count h3{margin:0;font-size:17px;font-weight:800}.jrtl-employee-count p{margin:4px 0 0;color:#58738e;font-size:12px}.jrtl-employee-count-refresh{padding:7px 11px;border:1px solid #b9d1e9;border-radius:7px;background:#fff;color:#17466f;font:inherit;cursor:pointer}.jrtl-employee-count-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}.jrtl-employee-count-card{display:flex;min-height:145px;flex-direction:column;justify-content:flex-end;align-items:center;gap:7px;padding:10px 8px;border:1px solid #d2e2f2;border-radius:9px;background:#fff}.jrtl-employee-count-value{font-size:17px;font-weight:800}.jrtl-employee-count-track{display:flex;width:min(100%,120px);height:84px;align-items:flex-end;justify-content:center;border-bottom:1px solid #9db8d1;background:repeating-linear-gradient(to top,transparent 0,transparent 20px,#e7eff7 21px,#e7eff7 22px)}.jrtl-employee-count-bar{width:42%;min-height:3px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,#57a4ed,#3189d4);transition:height .2s ease}.jrtl-employee-count-label{font-size:13px;font-weight:700;text-align:center}.jrtl-employee-count-status{margin-top:9px;color:#58738e;font-size:11px}@media(max-width:620px){.jrtl-employee-count{padding:10px}.jrtl-employee-count-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.jrtl-employee-count-card{min-height:130px}.jrtl-employee-count-head{align-items:flex-start;flex-direction:column}}";
-    style.textContent += ".jrtl-employee-count-chart-wrap{width:100%;overflow-x:auto;border:1px solid #d2e2f2;border-radius:9px;background:#fff;padding:6px;box-sizing:border-box}.jrtl-employee-count-chart{display:block;width:100%;min-width:650px;height:auto}.jrtl-employee-count-gridline{stroke:#dce8f2;stroke-width:1}.jrtl-employee-count-axis{fill:#5d7894;font-size:14px}.jrtl-employee-count-svg-bar{fill:#398bd1}.jrtl-employee-count-bar-label{fill:#17466f;font-size:16px;font-weight:800}.jrtl-employee-count-dept-label{fill:#315879;font-size:14px;font-weight:700}";
+    style.textContent += ".jrtl-employee-count-chart-wrap{width:100%;overflow-x:auto;border:1px solid #d2e2f2;border-radius:9px;background:#fff;padding:6px;box-sizing:border-box}.jrtl-employee-count-chart{display:block;width:100%;min-width:650px;height:auto}.jrtl-employee-count-gridline{stroke:#dce8f2;stroke-width:1}.jrtl-employee-count-axis{fill:#5d7894;font-size:14px}.jrtl-employee-count-svg-bar{fill:#398bd1}.jrtl-employee-count-bar-label{fill:#17466f;font-size:16px;font-weight:800}.jrtl-employee-count-dept-label{fill:#315879;font-size:12px;font-weight:700}";
     document.head.append(style);
   }
 
@@ -108,7 +108,7 @@
     refresh.addEventListener("click", () => load(true));
     head.append(title, refresh);
 
-    const W = 960, H = 320, L = 82, R = 28, T = 24, B = 56;
+    const W = 960, H = 370, L = 82, R = 28, T = 24, B = 96;
     const PW = W - L - R, PH = H - T - B;
     const rawStep = Math.max(1, max / 4);
     const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
@@ -150,15 +150,27 @@
           x: x - barWidth / 2, y, width: barWidth, height: barHeight, rx: 5, class: "jrtl-employee-count-svg-bar",
         }));
       }
-      svg.append(
-        make("text", {
-          x, y: count ? Math.max(T + 17, y - 9) : T + PH - 8,
-          "text-anchor": "middle", class: "jrtl-employee-count-bar-label",
-        }, count.toLocaleString("th-TH") + " คน"),
-        make("text", {
-          x, y: H - 17, "text-anchor": "middle", class: "jrtl-employee-count-dept-label",
-        }, group.label),
-      );
+      const valueLabel = make("text", {
+        x, y: count ? Math.max(T + 17, y - 9) : T + PH - 8,
+        "text-anchor": "middle", class: "jrtl-employee-count-bar-label",
+      }, count.toLocaleString("th-TH") + " คน");
+      const words = group.label.split(/\\s+/);
+      const labelLines = [];
+      let line = "";
+      words.forEach(word => {
+        const candidate = line ? line + " " + word : word;
+        if (line && candidate.length > 12) { labelLines.push(line); line = word; }
+        else line = candidate;
+      });
+      if (line) labelLines.push(line);
+      const deptLabel = make("text", {
+        x, y: H - B + 20, "text-anchor": "middle", class: "jrtl-employee-count-dept-label",
+      });
+      deptLabel.append(make("title", {}, group.label));
+      labelLines.forEach((part, lineIndex) => deptLabel.append(
+        make("tspan", { x, dy: lineIndex ? 14 : 0 }, part),
+      ));
+      svg.append(valueLabel, deptLabel);
     });
 
     const chartWrap = document.createElement("div");
