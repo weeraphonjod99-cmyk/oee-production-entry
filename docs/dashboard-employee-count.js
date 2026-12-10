@@ -36,7 +36,7 @@
     const style = document.createElement("style");
     style.id = "jrtl-employee-count-style";
     style.textContent = ".jrtl-employee-count{grid-column:1/-1;width:100%;box-sizing:border-box;margin-top:12px;padding:14px;border:1px solid #c9dbee;border-radius:12px;background:#f8fbff;color:#17466f}.jrtl-employee-count-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.jrtl-employee-count h3{margin:0;font-size:17px;font-weight:800}.jrtl-employee-count p{margin:4px 0 0;color:#58738e;font-size:12px}.jrtl-employee-count-refresh{padding:7px 11px;border:1px solid #b9d1e9;border-radius:7px;background:#fff;color:#17466f;font:inherit;cursor:pointer}.jrtl-employee-count-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}.jrtl-employee-count-card{display:flex;min-height:145px;flex-direction:column;justify-content:flex-end;align-items:center;gap:7px;padding:10px 8px;border:1px solid #d2e2f2;border-radius:9px;background:#fff}.jrtl-employee-count-value{font-size:17px;font-weight:800}.jrtl-employee-count-track{display:flex;width:min(100%,120px);height:84px;align-items:flex-end;justify-content:center;border-bottom:1px solid #9db8d1;background:repeating-linear-gradient(to top,transparent 0,transparent 20px,#e7eff7 21px,#e7eff7 22px)}.jrtl-employee-count-bar{width:42%;min-height:3px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,#57a4ed,#3189d4);transition:height .2s ease}.jrtl-employee-count-label{font-size:13px;font-weight:700;text-align:center}.jrtl-employee-count-status{margin-top:9px;color:#58738e;font-size:11px}@media(max-width:620px){.jrtl-employee-count{padding:10px}.jrtl-employee-count-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.jrtl-employee-count-card{min-height:130px}.jrtl-employee-count-head{align-items:flex-start;flex-direction:column}}";
-    style.textContent += ".jrtl-employee-count-chart-wrap{width:100%;overflow-x:auto;border:1px solid #d2e2f2;border-radius:9px;background:#fff;padding:6px;box-sizing:border-box}.jrtl-employee-count-chart{display:block;width:100%;min-width:650px;height:auto}.jrtl-employee-count-gridline{stroke:#dce8f2;stroke-width:1}.jrtl-employee-count-axis{fill:#5d7894;font-size:14px}.jrtl-employee-count-svg-bar{fill:#398bd1}.jrtl-employee-count-bar-label{fill:#17466f;font-size:16px;font-weight:800}.jrtl-employee-count-dept-label{fill:#315879;font-size:12px;font-weight:700}";
+    style.textContent += ".jrtl-employee-count-dept-group{cursor:pointer}.jrtl-employee-count-dept-group:hover .jrtl-employee-count-svg-bar,.jrtl-employee-count-dept-group:focus .jrtl-employee-count-svg-bar{fill:#1769ae}.jrtl-employee-count-dept-group:focus{outline:2px solid #17466f;outline-offset:2px}.jrtl-employee-count-chart-wrap{width:100%;overflow-x:auto;border:1px solid #d2e2f2;border-radius:9px;background:#fff;padding:6px;box-sizing:border-box}.jrtl-employee-count-chart{display:block;width:100%;min-width:650px;height:auto}.jrtl-employee-count-gridline{stroke:#dce8f2;stroke-width:1}.jrtl-employee-count-axis{fill:#5d7894;font-size:14px}.jrtl-employee-count-svg-bar{fill:#398bd1}.jrtl-employee-count-bar-label{fill:#17466f;font-size:16px;font-weight:800}.jrtl-employee-count-dept-label{fill:#315879;font-size:12px;font-weight:700}";
     document.head.append(style);
   }
 
@@ -92,7 +92,7 @@
     const counts = Object.fromEntries(GROUPS.map(group => [group.key, 0]));
     rows.forEach(row => { counts[row.key] = (counts[row.key] || 0) + 1; });
     const max = Math.max(1, ...Object.values(counts));
-    const statusText = state === "loading" || state === "idle" ? "กำลังโหลดรายชื่อพนักงาน…" : state === "error" ? error : "อัปเดต " + lastUpdated + " · รวมเฉพาะพนักงานที่อยู่ใน ปั๊ม, Bending, Welding และ Sorting";
+    const statusText = state === "loading" || state === "idle" ? "กำลังโหลดรายชื่อพนักงาน…" : state === "error" ? error : "อัปเดต " + lastUpdated + " · รวมพนักงานใน 10 กลุ่มแผนกที่แสดงในกราฟ";
     const signature = JSON.stringify([state, error, lastUpdated, counts]);
     if (panel.dataset.signature === signature) return;
 
@@ -145,8 +145,13 @@
       const x = L + slot * (index + 0.5);
       const barHeight = count ? count / scaleMax * PH : 0;
       const y = T + PH - barHeight;
+      const deptGroup = make("g", { class: "jrtl-employee-count-dept-group", role: "button", tabindex: 0, "aria-label": "ดูรายชื่อพนักงานแผนก " + group.label + " " + count + " คน" });
+      deptGroup.append(make("title", {}, "ดูรายชื่อพนักงานแผนก " + group.label));
+      const openGroup = () => window.__JRTL_OPEN_EMPLOYEE_GROUP__?.(group.key);
+      deptGroup.addEventListener("click", openGroup);
+      deptGroup.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openGroup(); } });
       if (count > 0) {
-        svg.append(make("rect", {
+        deptGroup.append(make("rect", {
           x: x - barWidth / 2, y, width: barWidth, height: barHeight, rx: 5, class: "jrtl-employee-count-svg-bar",
         }));
       }
@@ -170,7 +175,7 @@
       labelLines.forEach((part, lineIndex) => deptLabel.append(
         make("tspan", { x, dy: lineIndex ? 14 : 0 }, part),
       ));
-      svg.append(valueLabel, deptLabel);
+      deptGroup.append(valueLabel, deptLabel);svg.append(deptGroup);
     });
 
     const chartWrap = document.createElement("div");
