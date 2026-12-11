@@ -111,7 +111,8 @@
     if(!heading)return;
     let actions=heading.querySelector('.report-export-actions');
     if(!actions){actions=document.createElement('div');actions.className='report-export-actions';heading.append(actions);}
-    if(actions.querySelector('[data-h9-report-export="1"]')||[...actions.querySelectorAll('button')].some(item=>/Product Report/i.test(item.textContent)))return;
+    if(actions.querySelector('[data-h9-report-export="1"]'))return;
+    [...actions.querySelectorAll('button')].filter(item=>/Product Report/i.test(item.textContent)).forEach(item=>item.remove());
     const button=document.createElement('button');
     button.type='button';
     button.className='ghost-button';
