@@ -828,30 +828,79 @@ function pruneRoleNotifications(sheet, now) {
 }
 
 function appendLog(payload) {
-  const now = new Date();
-  const productionDate = formatRecordDate(payload.date) || todayBangkok(now);
-  const log = normalizeProductionLogMinuteFields(Object.assign({}, payload, {
-    id: payload.id || Utilities.getUuid(),
-    date: productionDate,
-    buttonDetails: String(payload.buttonDetails || ""),
-    entryUser: String(payload.entryUser || payload.userName || ""),
-    recordDate: formatRecordDate(payload.recordDate) || todayBangkok(now),
-    recordTime: formatRecordTime(payload.recordTime) || timeBangkok(now),
-    submittedAt: formatRecordDateTime(payload.submittedAt) || dateTimeBangkok(now),
-    shiftStartAt: payload.shiftStartAt || getShiftStartAt(productionDate, payload.shift),
-    shiftEndAt: payload.shiftEndAt || getShiftEndAt(productionDate, payload.shift),
-    createdAt: payload.createdAt || now.toISOString(),
-    updatedAt: payload.updatedAt || now.toISOString(),
-    source: "google-sheet",
-  }));
-  const formattedRow = appendFormattedOeeRow(log);
-  const sheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
-  writeSerializedLogRow(sheet, Math.max(sheet.getLastRow() + 1, 2), log);
-  appendSubmitHistory(log, "บันทึกยอดใหม่", formattedRow);
-  if (PRODUCTION_ORDER_SHEET_ENABLED) {
-    log.productionOrderProgress = updateProductionOrderProgressFromLog(log);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const now = new Date();
+    const productionDate = formatRecordDate(payload.date) || todayBangkok(now);
+    const log = normalizeProductionLogMinuteFields(Object.assign({}, payload, {
+      id: payload.id || Utilities.getUuid(),
+      date: productionDate,
+      buttonDetails: String(payload.buttonDetails || ""),
+      entryUser: String(payload.entryUser || payload.userName || ""),
+      recordDate: formatRecordDate(payload.recordDate) || todayBangkok(now),
+      recordTime: formatRecordTime(payload.recordTime) || timeBangkok(now),
+      submittedAt: formatRecordDateTime(payload.submittedAt) || dateTimeBangkok(now),
+      shiftStartAt: payload.shiftStartAt || getShiftStartAt(productionDate, payload.shift),
+      shiftEndAt: payload.shiftEndAt || getShiftEndAt(productionDate, payload.shift),
+      createdAt: payload.createdAt || now.toISOString(),
+      updatedAt: now.toISOString(),
+      source: "google-sheet",
+    }));
+    const sheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
+    const rows = sheet.getDataRange().getValues();
+    const wantedKey = buildDuplicateOeeLogKey(log);
+    let existing = null;
+    let existingRow = -1;
+    if (rows.length > 1) {
+      for (let index = 1; index < rows.length; index += 1) {
+        if (!rows[index].some(function(cell) { return cell !== ""; })) continue;
+        const candidate = rowToObject(rows[0], rows[index]);
+        if (buildDuplicateOeeLogKey(candidate) === wantedKey) {
+          existing = candidate;
+          existingRow = index + 1;
+          break;
+        }
+      }
+    }
+
+    let orderProgressLog = log;
+    if (existing && existingRow > 0) {
+      // Treat submitted quantities as a delta and serialize the read/modify/write so
+      // simultaneous operators cannot overwrite one another's production totals.
+      log.id = existing.id || log.id;
+      log.createdAt = existing.createdAt || log.createdAt;
+      log.goodQty = nonNegativeNumber(existing.goodQty) + nonNegativeNumber(log.goodQty);
+      log.ngQty = nonNegativeNumber(existing.ngQty) + nonNegativeNumber(log.ngQty);
+      log.testQty = nonNegativeNumber(existing.testQty) + nonNegativeNumber(log.testQty);
+      orderProgressLog = Object.assign({}, log, {
+        goodQty: nonNegativeNumber(payload.goodQty),
+        ngQty: nonNegativeNumber(payload.ngQty),
+      });
+      log.workMinutes = Math.max(minuteNumber(existing.workMinutes), minuteNumber(log.workMinutes));
+      log.timeSlots = log.minutesPerSlot > 0 ? roundNumber(log.workMinutes / log.minutesPerSlot) : log.timeSlots;
+      log.normalMinutes = Math.max(minuteNumber(existing.normalMinutes), minuteNumber(log.normalMinutes));
+      log.updatedAt = now.toISOString();
+      writeSerializedLogRow(sheet, existingRow, log);
+      const formattedRow = updateFormattedOeeRow(log);
+      const submittedDelta = Object.assign({}, log, {
+        goodQty: nonNegativeNumber(payload.goodQty),
+        ngQty: nonNegativeNumber(payload.ngQty),
+        testQty: nonNegativeNumber(payload.testQty),
+      });
+      appendSubmitHistory(submittedDelta, "บวกยอดรอบใหม่", formattedRow || { sheetName: LOG_SHEET, row: existingRow });
+    } else {
+      const formattedRow = appendFormattedOeeRow(log);
+      writeSerializedLogRow(sheet, Math.max(sheet.getLastRow() + 1, 2), log);
+      appendSubmitHistory(log, "บันทึกยอดใหม่", formattedRow);
+    }
+    if (PRODUCTION_ORDER_SHEET_ENABLED) {
+      log.productionOrderProgress = updateProductionOrderProgressFromLog(orderProgressLog);
+    }
+    return log;
+  } finally {
+    lock.releaseLock();
   }
-  return log;
 }
 
 function upsertLog(payload) {
