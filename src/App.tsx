@@ -2133,7 +2133,6 @@ function App() {
   const [successDialog, setSuccessDialog] = useState<{ title: string; message: string } | null>(null);
   const [problemDialog, setProblemDialog] = useState<{ title: string; message: string } | null>(null);
   const [confirmSaveDialog, setConfirmSaveDialog] = useState<{ title: string; message: string } | null>(null);
-  const [warnedDuplicateKey, setWarnedDuplicateKey] = useState("");
   const [downtimePressTimes, setDowntimePressTimes] = useState<Partial<Record<DowntimeKey, string>>>({});
   const [employeeDraftSavedAt, setEmployeeDraftSavedAt] = useState("");
   const [employeeDraftActive, setEmployeeDraftActive] = useState(false);
@@ -3000,33 +2999,10 @@ function App() {
     const matches = duplicateLogsByKey.get(duplicateEntryLookupKey(targetDraft));
     return matches?.find((log) => log.id !== ignoredId) ?? null;
   };
-  const getDuplicateMessage = (targetDraft: EntryDraft, duplicate: ProductionLog | null) =>
-    duplicate
-      ? `วันที่ผลิต ${targetDraft.date} กะ ${shiftLabel(targetDraft.shift)} (${shiftWindowLabel(targetDraft.date, targetDraft.shift)}) เครื่อง ${duplicate.machineName} Part No. ${duplicate.partNo} Step ${duplicate.step || "-"} มีการบันทึกแล้ว ห้ามบันทึกซ้ำ`
-      : "";
   const isDuplicateRemoteError = (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error || "");
     return message.includes("รายการซ้ำ") || message.toLowerCase().includes("duplicate");
   };
-  const duplicateEntry = useMemo(
-    () => findDuplicateForDraft(draft, editingLog?.id),
-    [duplicateLogsByKey, draft.date, draft.machineId, draft.partNo, draft.shift, draft.step, editingLog?.id],
-  );
-  const duplicateEntryKey = duplicateEntry
-    ? `${draft.date}::${normalizeShiftCode(draft.shift)}::${draft.machineId}::${normalizeText(draft.partNo)}::${normalizeText(draft.step || "-")}`
-    : "";
-  const duplicateEntryMessage = getDuplicateMessage(draft, duplicateEntry);
-
-  useEffect(() => {
-    if (!duplicateEntryMessage) {
-      setWarnedDuplicateKey("");
-      return;
-    }
-    setStatus(duplicateEntryMessage);
-    if (warnedDuplicateKey === duplicateEntryKey) return;
-    setWarnedDuplicateKey(duplicateEntryKey);
-  }, [duplicateEntryKey, duplicateEntryMessage, warnedDuplicateKey]);
-
   const applyProductToDraft = (product: ProductMaster, logs = allLogs, machine = currentMachine) => ({
     productName: product.productName,
     partNo: product.partNo,
@@ -4071,13 +4047,6 @@ function App() {
     }
     const machine = machines.find((item) => item.id === targetDraft.machineId) ?? currentMachine;
     const shouldUpdate = Boolean(options.editingLog);
-    const duplicate = shouldValidateBeforeSave ? findDuplicateForDraft(targetDraft, options.editingLog?.id) : null;
-    const duplicateMessage = getDuplicateMessage(targetDraft, duplicate);
-    if (duplicateMessage) {
-      setStatus(duplicateMessage);
-      setProblemDialog({ title: "พบรายการซ้ำ", message: duplicateMessage });
-      return false;
-    }
     const savedDate = targetDraft.date || getTodayInputValue();
     const savedRecordDate = shouldUpdate ? getDraftRecordDate(options.editingLog) : getDraftRecordDate(targetDraft);
     const savedRecordTime = shouldUpdate ? getDraftRecordTime(options.editingLog) : getDraftRecordTime(targetDraft);
@@ -4504,11 +4473,6 @@ function App() {
     const missingFields = getMissingSaveFields();
     if (missingFields.length > 0) {
       showMissingSaveFields(missingFields);
-      return;
-    }
-    if (duplicateEntryMessage) {
-      setStatus(duplicateEntryMessage);
-      setProblemDialog({ title: "พบรายการซ้ำ", message: duplicateEntryMessage });
       return;
     }
     const machine = machines.find((item) => item.id === draft.machineId) ?? currentMachine;
@@ -5130,13 +5094,6 @@ function App() {
                   />
                 </label>
               </div>
-              {duplicateEntryMessage && (
-                <div className="duplicate-warning" role="alert">
-                  <AlertTriangle size={18} />
-                  <span>{duplicateEntryMessage}</span>
-                </div>
-              )}
-
               <div className="runtime-panel">
                 {!isEmployeeEntry && (
                   <div className="runtime-current-clock">
@@ -5441,7 +5398,7 @@ function App() {
               <div className="form-actions">
                 <button
                   className={`primary-button ${canSubmitProduction ? "" : "restricted-submit-button"}`}
-                  disabled={!canSubmitProduction || saving || Boolean(duplicateEntry)}
+                  disabled={!canSubmitProduction || saving}
                   title={!canSubmitProduction ? "อนุญาตเฉพาะ Admin และ Production เท่านั้น" : undefined}
                   type="submit"
                 >
