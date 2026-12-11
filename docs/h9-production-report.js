@@ -6,18 +6,19 @@
   const readPage=report=>{const table=report.querySelector('.pr-scroll table');if(!table)return[];return [...table.querySelectorAll('tr')].map(row=>[...row.children].map(text));};
   const wait=()=>new Promise(resolve=>setTimeout(resolve,80));
   async function allRows(report){
-    const heading=readPage(report);if(!heading.length)return[];
-    const pager=()=>{const match=text(report.querySelector('.pr-pagination span')).match(/หน้า\s*(\d+)\s*\/\s*(\d+)/);return {current:Number(match?.[1]||1),total:Number(match?.[2]||1)};};
-    const start=pager().current;
-    while(pager().current>1){const previous=[...report.querySelectorAll('.pr-pagination button')].find(button=>text(button).includes('ก่อนหน้า'));if(!previous||previous.disabled)break;previous.click();await wait();}
-    const totalPages=pager().total;
-    const rows=[...heading];
+    const live=()=>document.querySelector(rootSelector)||report;
+    const readCurrent=()=>readPage(live());
+    const pager=()=>{const match=text(live().querySelector('.pr-pagination span')).match(/หน้า\s*(\d+)\s*\/\s*(\d+)/);return {current:Number(match?.[1]||1),total:Number(match?.[2]||1)};};
+    let pageState=pager();
+    while(pageState.current>1){const previous=[...live().querySelectorAll('.pr-pagination button')].find(button=>text(button).includes('ก่อนหน้า'));if(!previous||previous.disabled)break;previous.click();await wait();pageState=pager();}
+    const firstPage=readCurrent();if(!firstPage.length)return[];
+    const rows=[...firstPage],totalPages=pager().total;
     for(let page=1;page<totalPages;page++){
-      const next=[...report.querySelectorAll('.pr-pagination button')].find(button=>text(button).includes('ถัดไป'));
+      const next=[...live().querySelectorAll('.pr-pagination button')].find(button=>text(button).includes('ถัดไป'));
       if(!next||next.disabled)break;
-      next.click();await wait();rows.push(...readPage(report).slice(1));
+      next.click();await wait();rows.push(...readCurrent().slice(1));
     }
-    while(pager().current>start){const previous=[...report.querySelectorAll('.pr-pagination button')].find(button=>text(button).includes('ก่อนหน้า'));if(!previous||previous.disabled)break;previous.click();await wait();}
+    while(pager().current>1){const previous=[...live().querySelectorAll('.pr-pagination button')].find(button=>text(button).includes('ก่อนหน้า'));if(!previous||previous.disabled)break;previous.click();await wait();}
     return rows;
   }
 
