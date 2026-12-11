@@ -80,8 +80,10 @@
     const machines=[...new Set(rows.slice(1).map(row=>String(row[machineAt]||'').replace(/\s+/g,' ').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th'));
     if(!machines.length)throw Error('ไม่พบรายชื่อเครื่องจักรในช่วงรายงานนี้');
     const options='<option value="*">ทุกเครื่อง / All machines</option>'+machines.map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
-    const dateInputs=[...report.querySelectorAll('input[type="date"]')].map(input=>input.value).filter(Boolean);
-    const dateLabel=dateInputs.length>1&&dateInputs[0]!==dateInputs[1]?dateInputs[0]+' ถึง '+dateInputs[1]:(dateInputs[0]||'ใช้ตัวกรองวันที่ในหน้ารายงาน');
+    const activeSingle=document.querySelector('input[aria-label="เลือกวันที่เดียว"]')?.value||'';
+    const globalDates=[...document.querySelectorAll('.dashboard-filter-panel input[type="date"]')].map(input=>input.value).filter(Boolean);
+    const dateInputs=globalDates.length?globalDates:[...report.querySelectorAll('input[type="date"]')].map(input=>input.value).filter(Boolean);
+    const dateLabel=activeSingle||(dateInputs.length>1&&dateInputs[0]!==dateInputs[1]?dateInputs[0]+' ถึง '+dateInputs[1]:(dateInputs[0]||'ใช้ตัวกรองวันที่ในหน้ารายงาน'));
     let style=document.getElementById('product-report-chooser-style');
     if(!style){style=document.createElement('style');style.id='product-report-chooser-style';style.textContent='.product-report-overlay{position:fixed;inset:0;z-index:99999;background:rgba(12,35,58,.55);display:flex;justify-content:center;align-items:center;padding:18px}.product-report-card{background:#fff;color:#123d67;border:1px solid #b9d8f0;border-radius:16px;box-shadow:0 18px 60px #123d6733;width:min(1080px,100%);max-height:94vh;overflow:auto;padding:22px;font:14px Arial,\"Noto Sans\",sans-serif}.product-report-head{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #2b83c5;padding-bottom:12px}.product-report-brand{color:#236eb0;font-weight:700;font-size:13px}.product-report-close{background:#f1f7fc!important;color:#164f7e!important;border:1px solid #b8d1e6!important;border-radius:7px!important;padding:7px 11px!important}.product-report-card h2{margin:14px 0 6px;color:#123d67;font-size:24px}.product-report-card p{color:#526e86;line-height:1.5}.product-report-meta{font-size:13px;color:#607f98!important}.product-report-field{display:block;margin:20px 0}.product-report-field span{display:block;font-weight:700;margin-bottom:7px}.product-report-field select{width:100%;min-height:46px;padding:9px 12px;border:1px solid #9dc5e3;border-radius:9px;background:#fff;color:#123d67;font:inherit}.product-report-actions{display:flex;gap:8px;flex-wrap:wrap}.product-report-actions button,.product-report-preview button{border:0;border-radius:8px;background:#236eb0;color:#fff;font-weight:700;padding:11px 15px;cursor:pointer;font:inherit}.product-report-preview{margin-top:20px;border:1px solid #d7e5f0;border-radius:10px;padding:12px}.product-report-preview[hidden]{display:none}.product-report-preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.product-report-frame{width:100%;height:58vh;border:1px solid #d7e5f0;border-radius:6px;background:#fff}.product-report-foot{border-top:1px solid #e2edf5;margin-top:18px;padding-top:12px;font-size:12px;color:#6b8295}@media(max-width:600px){.product-report-overlay{padding:0;align-items:stretch}.product-report-card{border-radius:0;max-height:100vh;padding:16px}.product-report-card h2{font-size:21px}.product-report-frame{height:52vh}}';document.head.append(style);}
     const modal=document.createElement('div');modal.className='product-report-overlay';modal.setAttribute('role','presentation');
@@ -123,9 +125,10 @@
       if(b.disabled)return;
       b.disabled=true;b.textContent='กำลังเตรียม Product Report…';
       try{
-        const rows=await allRows(report);
+        const currentReport=document.querySelector(rootSelector)||report;
+        const rows=await allRows(currentReport);
         if(!rows.length)throw Error('ไม่พบข้อมูลการผลิตในรายงาน');
-        showMachineChooser(rows,report);
+        showMachineChooser(rows,currentReport);
       }catch(error){
         alert(error instanceof Error?error.message:'สร้าง Product Report ไม่สำเร็จ');
       }finally{
