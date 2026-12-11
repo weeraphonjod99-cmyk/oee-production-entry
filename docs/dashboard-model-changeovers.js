@@ -12,6 +12,89 @@
     return /白|เช้า|day|morning/.test(value) ? "day" : /夜|ดึก|night/.test(value) ? "night" : "other";
   };
   let timer = 0;
+  function renderTrends(logs, selectedDate) {
+    let panel = document.getElementById("mr-changeover-trends");
+    if (!panel) {
+      panel = document.createElement("section");
+      panel.id = "mr-changeover-trends";
+      panel.className = "mr-changeover-trends";
+      panel.innerHTML = '<div class="mr-changeover-trends-head"><div><h3>สรุปการเปลี่ยนรุ่นแม่พิมพ์ / Mold Changeover Summary</h3><p>เปรียบเทียบจำนวนครั้งที่เปลี่ยนรุ่น รายเดือน รายสัปดาห์ และรายวัน</p></div><label>เลือกเดือน <input type="month" aria-label="เลือกเดือนสำหรับกราฟสรุปการเปลี่ยนรุ่น"></label></div><div class="mr-changeover-trends-grid"><article class="mr-changeover-trend-card" data-period="month"><h4>รายเดือน</h4><p>จำนวนครั้งแยกตามเดือนในปีที่เลือก</p><div class="mr-changeover-trend-chart"></div></article><article class="mr-changeover-trend-card" data-period="week"><h4>รายสัปดาห์</h4><p>จำนวนครั้งแยกตามสัปดาห์ในเดือนที่เลือก</p><div class="mr-changeover-trend-chart"></div></article><article class="mr-changeover-trend-card" data-period="day"><h4>รายวัน</h4><p>จำนวนครั้งแยกตามวันในเดือนที่เลือก</p><div class="mr-changeover-trend-chart"></div></article></div><p class="mr-changeover-trends-note">นับรายการผลิตที่มีเวลาเปลี่ยนรุ่นมากกว่า 0 นาที</p>';
+      const picker = panel.querySelector('input[type="month"]');
+      picker.value = String(selectedDate || today()).slice(0,7);
+      picker.addEventListener("change", () => { panel.dataset.signature = ""; renderTrends(logs, selectedDate); });
+      const pie = document.getElementById("mr-daily-model-changeover");
+      if (pie) pie.after(panel);
+    } else {
+      const pie = document.getElementById("mr-daily-model-changeover");
+      if (pie && panel.previousElementSibling !== pie) pie.after(panel);
+    }
+    const picker = panel.querySelector('input[type="month"]');
+    if (!picker.value) picker.value = String(selectedDate || today()).slice(0,7);
+    const monthValue = picker.value;
+    const match = /^(\\d{4})-(\\d{2})$/.exec(monthValue);
+    if (!match) return;
+    const year = Number(match[1]), monthIndex = Number(match[2]) - 1;
+    const monthStart = new Date(Date.UTC(year,monthIndex,1));
+    const monthEnd = new Date(Date.UTC(year,monthIndex+1,0));
+    const monthDays = monthEnd.getUTCDate();
+    const source = logs.filter(row => {
+      const date = String(row?.date || "").slice(0,10);
+      return /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && Number(date.slice(0,4)) === year && Number(date.slice(5,7)) === monthIndex+1;
+    });
+    const shift = document.querySelector(reportSelector+" .mr-all-machine-shift-select")?.value || "all";
+    const selectedRows = source.filter(row => shift === "all" || shiftOf(row) === shift);
+    const events = selectedRows.map(row => ({date:String(row.date).slice(0,10),minutes:Number(row.changeoverMinutes)||0})).filter(item => item.minutes > 0);
+    const signature = JSON.stringify([monthValue,shift,events]);
+    if (panel.dataset.signature === signature) return;
+    panel.dataset.signature = signature;
+    const counts = new Map();
+    for (const event of events) counts.set(event.date,(counts.get(event.date)||0)+1);
+    const monthly = Array.from({length:12},(_,index) => {
+      const key = year+"-"+String(index+1).padStart(2,"0")+"-";
+      let count = 0; for (const [date,value] of counts) if (date.startsWith(key)) count += value;
+      return {label:new Intl.DateTimeFormat("th-TH",{month:"short",timeZone:"UTC"}).format(new Date(Date.UTC(year,index,1))),count,title:new Intl.DateTimeFormat("th-TH",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(year,index,1)))};
+    });
+    const weeks = [];
+    let cursor = new Date(monthStart);
+    while (cursor <= monthEnd) {
+      const weekday = (cursor.getUTCDay()+6)%7;
+      const monday = new Date(cursor); monday.setUTCDate(cursor.getUTCDate()-weekday);
+      const sunday = new Date(monday); sunday.setUTCDate(monday.getUTCDate()+6);
+      const startDay = monday.getUTCMonth() === monthIndex ? monday.getUTCDate() : 1, endDay = sunday.getUTCMonth() === monthIndex ? sunday.getUTCDate() : monthDays;
+      let count = 0;
+      for (let day = startDay; day <= endDay; day++) count += counts.get(year+"-"+String(monthIndex+1).padStart(2,"0")+"-"+String(day).padStart(2,"0"))||0;
+      weeks.push({label:"ส"+(weeks.length+1),count,title:"วันที่ "+startDay+"–"+endDay+" "+new Intl.DateTimeFormat("th-TH",{month:"short",timeZone:"UTC"}).format(monthStart)});
+      cursor = new Date(Date.UTC(year,monthIndex,endDay+1));
+    }
+    const days = Array.from({length:monthDays},(_,index) => {
+      const day=index+1, key=year+"-"+String(monthIndex+1).padStart(2,"0")+"-"+String(day).padStart(2,"0");
+      return {label:String(day),count:counts.get(key)||0,title:new Intl.DateTimeFormat("th-TH",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(Date.UTC(year,monthIndex,day)))};
+    });
+    const monthTitle = new Intl.DateTimeFormat("th-TH",{month:"long",year:"numeric",timeZone:"UTC"}).format(monthStart);
+    const series = [
+      {key:"month",data:monthly},
+      {key:"week",data:weeks},
+      {key:"day",data:days}
+    ];
+    for (const set of series) {
+      const card = panel.querySelector('[data-period="'+set.key+'"]');
+      const chart = card.querySelector(".mr-changeover-trend-chart");
+      chart.replaceChildren();
+      const max = Math.max(1,...set.data.map(item=>item.count));
+      const inner = document.createElement("div"); inner.className = "mr-changeover-trend-columns";
+      for (const item of set.data) {
+        const column = document.createElement("div"); column.className = "mr-changeover-trend-column"; column.title=item.title+": "+item.count+" ครั้ง";
+        const value = document.createElement("span"); value.className="mr-changeover-trend-value"; value.textContent=String(item.count);
+        const plot = document.createElement("div"); plot.className="mr-changeover-trend-plot";
+        const bar = document.createElement("i"); bar.className="mr-changeover-trend-bar"; bar.style.height=(item.count?Math.max(4,item.count/max*100):0)+"%"; plot.append(bar);
+        const label = document.createElement("small"); label.textContent=item.label;
+        column.append(value,plot,label); inner.append(column);
+      }
+      chart.append(inner);
+      card.querySelector("p").textContent = set.key==="month" ? "จำนวนครั้งแยกตามเดือนในปี "+year : set.key==="week" ? "จำนวนครั้งแยกตามสัปดาห์ · "+monthTitle : "จำนวนครั้งแยกตามวัน · "+monthTitle;
+    }
+    panel.querySelector(".mr-changeover-trends-note").textContent="นับรายการที่มีเวลาเปลี่ยนรุ่นมากกว่า 0 นาที · เดือนที่เลือก: "+monthTitle+(shift==="all"?"":" · "+(shift==="day"?"กะเช้า":"กะดึก"));
+  }
   function update() {
     const report = document.querySelector(reportSelector);
     if (!report) return;
@@ -81,6 +164,7 @@
       layout.append(pie,legend); chart.append(layout);
     }
     section.querySelector(".mr-changeover-note").textContent = "กราฟวงกลมแสดงเฉพาะเครื่องที่มีการเปลี่ยนรุ่นมากกว่า 0 ครั้ง"+(shift === "all" ? "" : shift === "day" ? " · กะเช้า" : " · กะดึก");
+    renderTrends(logs, selected);
   }
   function schedule() { if (timer) return; timer = setTimeout(() => { timer = 0; update(); },150); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",schedule,{once:true}); else schedule();
