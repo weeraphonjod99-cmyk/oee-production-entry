@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0d5fa8">
+  <title>กำลังเปิดแบบบันทึก CNC-C1</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#12345a;background:#eef6ff}*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:20px}.card{width:min(100%,430px);background:#fff;border:1px solid #c8def5;border-radius:20px;padding:26px;box-shadow:0 12px 36px #12345a18;text-align:center}.mark{width:58px;height:58px;margin:0 auto 14px;border-radius:18px;background:#e8f3ff;display:grid;place-items:center;font-size:30px}.machine{font-size:25px;font-weight:800;color:#0d5fa8;margin:5px 0 8px}.muted{color:#55708d;line-height:1.65}.spin{width:28px;height:28px;margin:20px auto;border:3px solid #d9eafa;border-top-color:#1780d2;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.open{display:inline-block;padding:13px 18px;border-radius:12px;background:#146cb4;color:white;text-decoration:none;font-weight:700;margin-top:8px}.small{font-size:12px;color:#71849a;margin-top:16px}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="mark" aria-hidden="true">🏭</div>
+    <div>แบบบันทึกการผลิตประจำเครื่อง</div>
+    <div class="machine">CNC-C1</div>
+    <p class="muted">กำลังเปิดหน้ากรอกข้อมูล และเลือกเครื่อง CNC-C1 ให้โดยอัตโนมัติ</p>
+    <div class="spin" aria-hidden="true"></div>
+    <a class="open" id="open-link" href="https://weeraphonjod99-cmyk.github.io/oee-production-entry/index.html">แตะเพื่อเปิดแบบกรอก</a>
+    <p class="small">หากระบบถาม ให้เข้าสู่ระบบด้วยบัญชีพนักงานก่อนบันทึก</p>
+  </main>
+  <script>
+    (() => {
+      const appUrl = "https://weeraphonjod99-cmyk.github.io/oee-production-entry/index.html";
+      const machineId = "c1";
+      const link = document.getElementById("open-link");
+      link.href = appUrl;
+      try {
+        // This is the same machine-selection key used by the production entry app.
+        localStorage.setItem("oee-production-selected-machine-v1", machineId);
+        window.setTimeout(() => { window.location.replace(appUrl); }, 650);
+      } catch (error) {
+        document.querySelector(".muted").textContent = "เบราว์เซอร์ไม่อนุญาตให้เปิดอัตโนมัติ กรุณาแตะปุ่มด้านล่าง";
+        document.querySelector(".spin").hidden = true;
+      }
+    })();
+  </script>
+</body>
+</html>
+
