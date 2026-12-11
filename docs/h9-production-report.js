@@ -73,7 +73,7 @@
     return '<!doctype html><html><head><meta charset="utf-8"><title>Product Report - '+esc(dateLabel)+'</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body><div class="toolbar"><button onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button></div><main class="page"><header class="top"><div><div class="brand">Product Report</div><div class="sub">รายงานการผลิต / Production performance report · JRTL-PMS</div></div><div class="issued">Report issued<br><b>'+esc(issued)+'</b></div></header><div class="filters"><div><b>วันที่ผลิต / Production dates</b><br>'+esc(dateLabel)+'</div><div><b>ตัวกรอง / Filters</b><br>'+esc(filterLabel)+'</div><div><b>แหล่งข้อมูล / Source</b><br>JRTL-PMS · Production Report records</div></div><div class="judgment"><b>Judging criteria:</b> Production vs target — <span class="met">Target reached (85% or more)</span> · <span class="close">Close to target (80-85%)</span> · <span class="below">Below target (less than 80%)</span><br><small>Efficiency compares actual output with available targets. It is not OEE.</small></div><div class="h2">1. Summary of main indicators (KPI Summary)</div>'+summary+timeSummary+'<p class="note">Recorded run and downtime hours are shown from available minute values. Regular and overtime split is not recorded by this data source.</p>'+'<section class="section"><div class="h2">2. Production by machine and model</div>'+machineBars+'<table><thead><tr><th>Machine</th><th class="num">Actual (pcs)</th><th class="num">Target (pcs)</th><th class="num">Efficiency</th><th class="num">Run time</th><th class="num">Downtime</th></tr></thead><tbody>'+machineTable+'</tbody></table><p class="note">Production is grouped by machine using available records and capacity targets. Missing targets are shown as — and are excluded from the target percentage.</p></section><section class="section"><div class="h2">3. Recorded downtime by cause</div><table><thead><tr><th>Downtime cause</th><th class="num">Minutes</th><th class="num">Hours</th></tr></thead><tbody>'+lossTable+'</tbody></table><p class="note">Only causes recorded in the production report are listed. Unclassified stop time remains in the downtime KPI when available.</p></section><section class="section"><div class="h2">4. Production record details</div><table><thead><tr><th>Date</th><th>Shift</th><th>Machine</th><th>Product / Part / Step</th><th class="num">Items</th><th class="num">Actual</th><th class="num">Target</th><th class="num">Run time</th><th class="num">Downtime</th><th>Status</th><th>Recorded by</th></tr></thead><tbody>'+detailTable+'</tbody></table></section><footer>Generated from current Production Report filters · Issued '+esc(issued)+' · Hourly scan history and barcode-event details are not present in the source system, so this report uses recorded production rows.</footer></main></body></html>';
   }
 
-  function showMachineChooser(rows,report,popup){
+  function showMachineChooser(rows,report){
     const headers=rows[0]||[];
     const machineAt=headers.findIndex(value=>/machine|เครื่อง/i.test(String(value||'')));
     if(machineAt<0)throw Error('ไม่พบคอลัมน์เครื่องจักรในรายงาน');
@@ -82,17 +82,27 @@
     const options='<option value="*">ทุกเครื่อง / All machines</option>'+machines.map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
     const dateInputs=[...report.querySelectorAll('input[type="date"]')].map(input=>input.value).filter(Boolean);
     const dateLabel=dateInputs.length>1&&dateInputs[0]!==dateInputs[1]?dateInputs[0]+' ถึง '+dateInputs[1]:(dateInputs[0]||'ใช้ตัวกรองวันที่ในหน้ารายงาน');
-    const css='*{box-sizing:border-box}body{margin:0;background:#edf5fb;color:#123d67;font:15px Arial,"Noto Sans",sans-serif}.wrap{max-width:720px;margin:8vh auto;padding:28px}.card{background:#fff;border:1px solid #b9d8f0;border-radius:18px;box-shadow:0 16px 40px #174b701a;padding:30px}.brand{font-size:13px;font-weight:700;color:#236eb0}.tag{display:inline-block;margin-top:20px;padding:5px 10px;background:#eff7ff;border:1px solid #c8e0f3;border-radius:999px;color:#236eb0;font-size:12px}h1{font-size:30px;margin:10px 0 6px;color:#123d67}p{line-height:1.55;color:#526e86}.field{margin:24px 0 14px}label{display:block;font-weight:700;margin-bottom:8px}select{width:100%;min-height:48px;padding:10px 12px;border:1px solid #9dc5e3;border-radius:10px;background:#fff;color:#123d67;font:inherit}button{border:0;border-radius:9px;background:#236eb0;color:#fff;font:700 15px Arial,sans-serif;padding:13px 18px;cursor:pointer}.meta{font-size:13px;color:#607f98;margin:10px 0 20px}.foot{border-top:1px solid #e2edf5;margin-top:24px;padding-top:14px;font-size:12px;color:#6b8295}@media(max-width:600px){.wrap{margin:0 auto;padding:12px}.card{padding:20px}h1{font-size:24px}}';
-    popup.document.open();
-    popup.document.write('<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Product Report</title><style>'+css+'</style></head><body><main class="wrap"><section class="card"><div class="brand">JRTL Production Management System</div><span class="tag">PRODUCT REPORT</span><h1>รายงานการผลิต / Product Report</h1><p>เลือกเครื่องจักรที่ต้องการสรุป จากข้อมูลและตัวกรองในหน้า Production Report</p><div class="meta">วันที่: '+esc(dateLabel)+' · '+(rows.length-1)+' รายการ · '+machines.length+' เครื่อง</div><div class="field"><label for="product-report-machine">เครื่องจักร / Machine</label><select id="product-report-machine">'+options+'</select></div><button id="product-report-generate" type="button">สร้างรายงาน / Generate Report</button><div class="foot">ระบบ JRTL-PMS · รายงานสร้างจากข้อมูลการผลิตที่บันทึกในระบบ</div></section></main></body></html>');
-    popup.document.close();
-    popup.document.getElementById('product-report-generate').addEventListener('click',()=>{
-      const choice=popup.document.getElementById('product-report-machine').value;
+    let style=document.getElementById('product-report-chooser-style');
+    if(!style){style=document.createElement('style');style.id='product-report-chooser-style';style.textContent='.product-report-overlay{position:fixed;inset:0;z-index:99999;background:rgba(12,35,58,.55);display:flex;justify-content:center;align-items:center;padding:18px}.product-report-card{background:#fff;color:#123d67;border:1px solid #b9d8f0;border-radius:16px;box-shadow:0 18px 60px #123d6733;width:min(1080px,100%);max-height:94vh;overflow:auto;padding:22px;font:14px Arial,\"Noto Sans\",sans-serif}.product-report-head{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #2b83c5;padding-bottom:12px}.product-report-brand{color:#236eb0;font-weight:700;font-size:13px}.product-report-close{background:#f1f7fc!important;color:#164f7e!important;border:1px solid #b8d1e6!important;border-radius:7px!important;padding:7px 11px!important}.product-report-card h2{margin:14px 0 6px;color:#123d67;font-size:24px}.product-report-card p{color:#526e86;line-height:1.5}.product-report-meta{font-size:13px;color:#607f98!important}.product-report-field{display:block;margin:20px 0}.product-report-field span{display:block;font-weight:700;margin-bottom:7px}.product-report-field select{width:100%;min-height:46px;padding:9px 12px;border:1px solid #9dc5e3;border-radius:9px;background:#fff;color:#123d67;font:inherit}.product-report-actions{display:flex;gap:8px;flex-wrap:wrap}.product-report-actions button,.product-report-preview button{border:0;border-radius:8px;background:#236eb0;color:#fff;font-weight:700;padding:11px 15px;cursor:pointer;font:inherit}.product-report-preview{margin-top:20px;border:1px solid #d7e5f0;border-radius:10px;padding:12px}.product-report-preview[hidden]{display:none}.product-report-preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.product-report-frame{width:100%;height:58vh;border:1px solid #d7e5f0;border-radius:6px;background:#fff}.product-report-foot{border-top:1px solid #e2edf5;margin-top:18px;padding-top:12px;font-size:12px;color:#6b8295}@media(max-width:600px){.product-report-overlay{padding:0;align-items:stretch}.product-report-card{border-radius:0;max-height:100vh;padding:16px}.product-report-card h2{font-size:21px}.product-report-frame{height:52vh}}';document.head.append(style);}
+    const modal=document.createElement('div');modal.className='product-report-overlay';modal.setAttribute('role','presentation');
+    modal.innerHTML='<section class="product-report-card" role="dialog" aria-modal="true" aria-labelledby="product-report-title"><header class="product-report-head"><div class="product-report-brand">JRTL Production Management System</div><button type="button" class="product-report-close" data-close>ปิด / Close</button></header><h2 id="product-report-title">รายงานการผลิต / Product Report</h2><p>เลือกเครื่องจักรที่ต้องการสรุปจากข้อมูลและตัวกรองในหน้า Production Report</p><div class="product-report-meta">วันที่: '+esc(dateLabel)+' · '+(rows.length-1)+' รายการ · '+machines.length+' เครื่อง</div><label class="product-report-field"><span>เครื่องจักร / Machine</span><select data-machine>'+options+'</select></label><div class="product-report-actions"><button type="button" data-generate>ดูตัวอย่างรายงาน / Preview</button></div><section class="product-report-preview" data-preview hidden><div class="product-report-preview-head"><strong>ตัวอย่าง Product Report</strong><button type="button" data-print>พิมพ์ / บันทึกเป็น PDF</button></div><iframe class="product-report-frame" title="Product Report preview"></iframe></section><footer class="product-report-foot">ระบบ JRTL-PMS · รายงานสร้างจากข้อมูลการผลิตที่บันทึกในระบบ</footer></section>';
+    const machineSelect=modal.querySelector('[data-machine]');
+    const pageMachine=report.querySelector('[data-machine-report-select]')?.value;
+    if(pageMachine&&pageMachine!=='__all__'){const matched=machines.find(name=>normalizeMachine(name)===normalizeMachine(pageMachine));if(matched)machineSelect.value=matched;}
+    modal.querySelector('[data-close]').addEventListener('click',()=>modal.remove());
+    modal.addEventListener('click',event=>{if(event.target===modal)modal.remove();});
+    modal.querySelector('[data-generate]').addEventListener('click',()=>{
+      const choice=machineSelect.value;
       const selectedRows=choice==='*'?rows:[rows[0],...rows.slice(1).filter(row=>normalizeMachine(row[machineAt])===normalizeMachine(choice))];
-      const output=buildH9Report(selectedRows,report,choice);
-      popup.document.open();popup.document.write(output);popup.document.close();
-      setTimeout(()=>{try{popup.focus();popup.print();}catch{}},900);
+      const frame=modal.querySelector('.product-report-frame');
+      frame.srcdoc=buildH9Report(selectedRows,report,choice);
+      modal.querySelector('[data-preview]').hidden=false;
     });
+    modal.querySelector('[data-print]').addEventListener('click',()=>{
+      const frame=modal.querySelector('.product-report-frame');
+      try{frame.contentWindow.focus();frame.contentWindow.print();}catch(error){alert('ไม่สามารถเปิดหน้าพิมพ์ได้ กรุณาใช้เมนูพิมพ์ของเบราว์เซอร์');}
+    });
+    document.body.append(modal);
   }
 
   function mountH9(){
@@ -110,15 +120,12 @@
     button.addEventListener('click',async event=>{
       const b=event.currentTarget;
       if(b.disabled)return;
-      const popup=window.open('about:blank','_blank');
-      if(!popup){alert('เบราว์เซอร์บล็อกหน้าต่างรายงาน กรุณาอนุญาต Pop-ups แล้วลองอีกครั้ง');return;}
       b.disabled=true;b.textContent='กำลังเตรียม Product Report…';
       try{
         const rows=await allRows(report);
         if(!rows.length)throw Error('ไม่พบข้อมูลการผลิตในรายงาน');
-        showMachineChooser(rows,report,popup);
+        showMachineChooser(rows,report);
       }catch(error){
-        popup.close();
         alert(error instanceof Error?error.message:'สร้าง Product Report ไม่สำเร็จ');
       }finally{
         b.disabled=false;b.textContent='Product Report / PDF';
