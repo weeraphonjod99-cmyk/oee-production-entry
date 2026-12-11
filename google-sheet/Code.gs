@@ -844,7 +844,6 @@ function appendLog(payload) {
     updatedAt: payload.updatedAt || now.toISOString(),
     source: "google-sheet",
   }));
-  assertNoDuplicateOeeLog(log, "", true);
   const formattedRow = appendFormattedOeeRow(log);
   const sheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
   writeSerializedLogRow(sheet, Math.max(sheet.getLastRow() + 1, 2), log);
@@ -881,7 +880,6 @@ function upsertLog(payload) {
     updatedAt: payload.updatedAt || now.toISOString(),
     source: "google-sheet",
   }));
-  assertNoDuplicateOeeLog(log, payload.id, false);
 
   if (rowIndex >= 0) {
     writeSerializedLogRow(sheet, rowIndex + 1, log);
