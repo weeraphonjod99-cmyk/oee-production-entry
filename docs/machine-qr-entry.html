@@ -4,51 +4,124 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d5fa8">
-<title>เปิดแบบกรอกประจำเครื่อง</title>
+<title>แบบกรอกยอดประจำเครื่อง</title>
 <style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#12345a;background:#eef6ff}*{box-sizing:border-box}
-body{margin:0;min-height:100svh;display:grid;place-items:center;padding:18px}.card{width:min(100%,440px);padding:25px;background:#fff;border:1px solid #c8def5;border-radius:20px;box-shadow:0 12px 36px #12345a18;text-align:center}
-.mark{font-size:32px;margin-bottom:8px}.machine{font-size:24px;font-weight:800;color:#0d5fa8;margin:8px 0}.muted{color:#55708d;line-height:1.6}.spin{width:28px;height:28px;margin:18px auto;border:3px solid #d9eafa;border-top-color:#1780d2;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-.open{display:inline-block;padding:13px 18px;border-radius:12px;background:#146cb4;color:white;text-decoration:none;font-weight:700;margin-top:8px}.small{font-size:12px;color:#71849a;margin-top:16px}
-body.app-open{display:block;padding:0;background:#fff}body.app-open iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:16px}
+.card{width:min(100%,460px);padding:24px;background:#fff;border:1px solid #c8def5;border-radius:20px;box-shadow:0 12px 36px #12345a18;text-align:center}
+.mark{font-size:32px;margin-bottom:8px}.machine{font-size:clamp(25px,7vw,34px);font-weight:850;color:#0d5fa8;margin:8px 0}
+.muted{color:#55708d;line-height:1.6}.field{text-align:left;margin:20px 0 10px}
+label{display:block;font-weight:750;margin:0 0 8px}
+input{width:100%;min-height:50px;border:1px solid #a8cdef;border-radius:12px;padding:12px 14px;font:inherit;font-size:17px;color:#12345a}
+input:focus{outline:3px solid #d8edff;border-color:#1780d2}
+button{width:100%;min-height:50px;border:0;border-radius:12px;background:#146cb4;color:white;font:inherit;font-weight:800;font-size:17px;cursor:pointer;margin-top:12px}
+button:disabled{opacity:.55;cursor:wait}.error{min-height:22px;color:#b42318;font-size:14px}
+.small{font-size:12px;color:#71849a;line-height:1.55;margin-top:15px}
+body.app-open{display:block;padding:0;background:#f5f9fd}
+.qrbar{position:fixed;z-index:2;top:0;left:0;right:0;min-height:52px;padding:8px 14px;background:#fff;border-bottom:1px solid #c8def5;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+.qrbar strong{color:#0d5fa8}.qrbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.app-open iframe{position:fixed;top:52px;left:0;width:100%;height:calc(100% - 52px);border:0;background:#fff}
 </style>
 </head>
 <body>
-<main class="card" id="status">
-<div class="mark" aria-hidden="true">🏭</div><div>แบบบันทึกการผลิตประจำเครื่อง</div>
+<main class="card" id="start-card">
+<div class="mark" aria-hidden="true">🏭</div>
+<div>แบบบันทึกการผลิตประจำเครื่อง</div>
 <div class="machine" id="machine-name">กำลังโหลด…</div>
-<p class="muted" id="hint">กำลังเปิดระบบและเลือกเครื่องให้โดยอัตโนมัติ</p><div class="spin" aria-hidden="true"></div>
-<a class="open" id="open-link" href="https://weeraphonjod99-cmyk.github.io/oee-production-entry/index.html">แตะเพื่อเปิดแบบกรอก</a>
-<p class="small">หากระบบถาม ให้เข้าสู่ระบบด้วยบัญชีพนักงานก่อนบันทึก</p>
+<p class="muted">กรอกชื่อพนักงานก่อนเริ่มบันทึกยอดของเครื่องนี้</p>
+<form id="worker-form">
+<div class="field"><label for="worker-name">ชื่อพนักงานผู้ส่งยอด <span aria-hidden="true">*</span></label><input id="worker-name" name="workerName" type="text" maxlength="80" autocomplete="name" placeholder="พิมพ์ชื่อและนามสกุล" required></div>
+<div class="error" id="error" role="alert"></div>
+<button id="start-button" type="submit">เริ่มกรอกยอดผลิต</button>
+</form>
+<p class="small">ไม่ต้องใช้รหัสพนักงาน · ตรวจสอบชื่อเครื่องก่อนส่งยอดทุกครั้ง</p>
 </main>
 <script>
 (() => {
  const params=new URLSearchParams(location.search);
  const machineName=(params.get("name")||"").trim();
  const appUrl="https://weeraphonjod99-cmyk.github.io/oee-production-entry/index.html";
- const nameEl=document.getElementById("machine-name"), hint=document.getElementById("hint"), link=document.getElementById("open-link");
- if(!machineName){nameEl.textContent="ไม่พบชื่อเครื่อง";hint.textContent="สแกน QR จากป้ายเครื่องอีกครั้ง";return}
- nameEl.textContent=machineName;document.title="เปิดแบบกรอก "+machineName;
- link.href=appUrl;
- const launch=()=>{
-   document.body.classList.add("app-open");
-   document.body.innerHTML='<iframe id="production-app" title="ระบบกรอกยอดผลิต"></iframe>';
-   const frame=document.getElementById("production-app");frame.src=appUrl;
-   let elapsed=0;
-   const timer=setInterval(()=>{
-     elapsed+=500;
-     try{
-       const doc=frame.contentDocument;
-       if(!doc)return;
-       const cards=[...doc.querySelectorAll("button.machine-icon-card")];
-       const card=cards.find(el=>(el.querySelector(".machine-card-name")?.textContent||"").trim()===machineName);
-       if(card){card.click();clearInterval(timer)}
-     }catch(e){clearInterval(timer)}
-     if(elapsed>=90000)clearInterval(timer);
-   },500);
-   frame.addEventListener("load",()=>{try{const cards=[...frame.contentDocument.querySelectorAll("button.machine-icon-card")];const card=cards.find(el=>(el.querySelector(".machine-card-name")?.textContent||"").trim()===machineName);if(card){card.click();clearInterval(timer)}}catch(e){}});
+ const sessionKey="oee-production-session-v1";
+ const backupKey="jrtl-qr-session-backup-v1";
+ const nameEl=document.getElementById("machine-name");
+ const form=document.getElementById("worker-form");
+ const workerInput=document.getElementById("worker-name");
+ const error=document.getElementById("error");
+ const startButton=document.getElementById("start-button");
+ let frame=null,timer=null,backup=null;
+ const restorePriorSession=()=>{
+   try{
+     const saved=sessionStorage.getItem(backupKey);
+     if(saved!==null){
+       const prior=JSON.parse(saved);
+       if(prior.present)localStorage.setItem(sessionKey,prior.value);
+       else localStorage.removeItem(sessionKey);
+       sessionStorage.removeItem(backupKey);
+     }
+   }catch(e){}
  };
- window.setTimeout(launch,500);
+ restorePriorSession();
+ if(!machineName){
+   nameEl.textContent="ไม่พบชื่อเครื่อง";
+   form.hidden=true;
+   error.textContent="สแกน QR จากป้ายประจำเครื่องอีกครั้ง";
+   return;
+ }
+ nameEl.textContent=machineName;
+ document.title="กรอกยอด "+machineName;
+ const restore=()=>{
+   if(!backup)return;
+   try{
+     if(backup.present)localStorage.setItem(sessionKey,backup.value);
+     else localStorage.removeItem(sessionKey);
+   }catch(e){}
+   backup=null;
+   try{sessionStorage.removeItem(backupKey)}catch(e){}
+ };
+ window.addEventListener("pagehide",restore);
+ const selectMachine=()=>{
+   if(!frame)return false;
+   try{
+     const doc=frame.contentDocument;
+     if(!doc)return false;
+     const style=doc.createElement("style");
+     style.textContent="aside,.sidebar,.app-sidebar,[class*='sidebar']{display:none!important}";
+     if(doc.head)doc.head.appendChild(style);
+     const cards=[...doc.querySelectorAll("button.machine-icon-card")];
+     const card=cards.find(el=>(el.querySelector(".machine-card-name")?.textContent||"").trim()===machineName)
+       ||[...doc.querySelectorAll("button")].find(el=>(el.innerText||el.textContent||"").trim().startsWith(machineName));
+     if(card){card.click();return true}
+   }catch(e){}
+   return false;
+ };
+ form.addEventListener("submit",event=>{
+   event.preventDefault();
+   const employeeName=workerInput.value.trim();
+   if(!employeeName){workerInput.focus();error.textContent="กรุณากรอกชื่อพนักงานก่อนเริ่ม";return}
+   if(employeeName.length<2){workerInput.focus();error.textContent="กรุณากรอกชื่อพนักงานอย่างน้อย 2 ตัวอักษร";return}
+   error.textContent="";
+   startButton.disabled=true;
+   startButton.textContent="กำลังเปิดแบบกรอก…";
+   try{
+     backup={present:localStorage.getItem(sessionKey)!==null,value:localStorage.getItem(sessionKey)};
+     sessionStorage.setItem(backupKey,JSON.stringify(backup));
+     localStorage.setItem(sessionKey,JSON.stringify({username:"qr-worker",displayName:employeeName,role:"production",signedInAt:new Date().toISOString()}));
+   }catch(e){
+     error.textContent="เบราว์เซอร์ไม่อนุญาตให้เริ่มแบบกรอก กรุณาเปิดลิงก์ด้วย Chrome หรือ Safari";
+     startButton.disabled=false;startButton.textContent="เริ่มกรอกยอดผลิต";return;
+   }
+   document.body.classList.add("app-open");
+   document.body.innerHTML='<div class="qrbar"><strong>'+machineName.replace(/[<>&"]/g,"")+'</strong><span>ผู้ส่งยอด: '+employeeName.replace(/[<>&"]/g,"")+'</span></div><iframe id="production-app" title="แบบกรอกยอดผลิต '+machineName.replace(/[<>&"]/g,"")+'"></iframe>';
+   frame=document.getElementById("production-app");
+   frame.src=appUrl;
+   let elapsed=0;
+   timer=window.setInterval(()=>{
+     elapsed+=500;
+     if(selectMachine())window.clearInterval(timer);
+     if(elapsed>=90000)window.clearInterval(timer);
+   },500);
+   frame.addEventListener("load",selectMachine);
+ });
 })();
 </script>
 </body>
