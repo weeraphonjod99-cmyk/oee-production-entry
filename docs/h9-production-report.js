@@ -92,8 +92,10 @@
       try{
         const rows=await allRows(report);
         const html=buildH9Report(rows,report);
-        popup.document.open();popup.document.write(html);popup.document.close();
-        setTimeout(()=>{try{popup.focus();popup.print();}catch{}},500);
+        const reportUrl=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+        popup.onload=()=>setTimeout(()=>{try{popup.focus();popup.print();}catch{}finally{URL.revokeObjectURL(reportUrl);}},1200);
+        popup.location.href=reportUrl;
+        setTimeout(()=>{try{URL.revokeObjectURL(reportUrl);}catch{}},60000);
       }catch(error){
         popup.close();
         alert(error instanceof Error?error.message:'สร้างรายงาน H9 ไม่สำเร็จ');
