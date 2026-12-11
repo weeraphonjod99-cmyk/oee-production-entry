@@ -173,7 +173,7 @@
     const selected=select=>select?.selectedOptions?.[0]?.textContent?.trim()||'All';
     const machineSelect=report.querySelector('[data-machine-report-select]');
     const selectValues=[...report.querySelectorAll('select')].map(selected).filter(value=>value&&value!=='All'&&!/all|ทั้งหมด/i.test(value));
-    const filterLabel='Shift: '+(selectValues.join(' · ')||'All')+' · Machine: '+selected(machineSelect);
+    const filterLabel='Selected filters: '+(selectValues.join(' · ')||'All')+' · Machine: '+selected(machineSelect);
     const issued=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Bangkok'}).format(new Date());
     const state=attainment===null?'unknown':attainment>=85?'met':attainment>=80?'close':'below';
     const rateValue=rate===null?'—':fmt(rate)+' pcs/h';
