@@ -31,7 +31,7 @@
     const picker = panel.querySelector('input[type="month"]');
     if (!picker.value) picker.value = String(selectedDate || today()).slice(0,7);
     const monthValue = picker.value;
-    const match = /^(\\d{4})-(\\d{2})$/.exec(monthValue);
+    const match = /^(\d{4})-(\d{2})$/.exec(monthValue);
     if (!match) return;
     const year = Number(match[1]), monthIndex = Number(match[2]) - 1;
     const monthStart = new Date(Date.UTC(year,monthIndex,1));
@@ -39,7 +39,7 @@
     const monthDays = monthEnd.getUTCDate();
     const source = logs.filter(row => {
       const date = String(row?.date || "").slice(0,10);
-      return /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && Number(date.slice(0,4)) === year && Number(date.slice(5,7)) === monthIndex+1;
+      return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number(date.slice(0,4)) === year && Number(date.slice(5,7)) === monthIndex+1;
     });
     const shift = document.querySelector(reportSelector+" .mr-all-machine-shift-select")?.value || "all";
     const selectedRows = source.filter(row => shift === "all" || shiftOf(row) === shift);
