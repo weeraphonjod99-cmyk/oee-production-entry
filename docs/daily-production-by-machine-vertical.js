@@ -28,6 +28,7 @@
       ".pr-daily-machine-kpi-note{display:block;margin-top:3px;color:#647c92;font-size:9px;line-height:1.35}",
       ".pr-daily-machine-kpi.warn{border-color:#f3aaaa;background:#fff5f5}.pr-daily-machine-kpi.warn .pr-daily-machine-kpi-value{color:#c32323}",
       ".pr-machine-bars.pr-machine-bars-vertical-v1{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));align-items:stretch;gap:7px;max-height:460px;overflow:auto;margin-top:8px;padding:3px;border:1px solid #e5edf5;border-radius:8px}",
+      ".pr-machine-bars-vertical-v1 .pr-machine-bar-row[hidden]{display:none!important}",
       ".pr-machine-bars-vertical-v1 .pr-machine-bar-row{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 112px auto auto;align-content:start;gap:4px;min-width:0;min-height:174px;padding:7px 6px;border:1px solid #dce8f3;border-radius:7px;background:#fff;box-sizing:border-box}",
       ".pr-machine-bars-vertical-v1 .pr-machine-label{display:flex;width:auto;height:auto;min-height:2.4em;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;line-height:1.2}",
       ".pr-machine-bars-vertical-v1 .pr-machine-label b{color:#173e65;font-size:10px;overflow-wrap:anywhere}",
@@ -88,10 +89,13 @@
       summary.replaceChildren();
       const actual = el("div", "pr-daily-machine-kpi");
       actual.append(el("span","pr-daily-machine-kpi-label","ยอดผลิตจริง / Actual Output"),el("strong","pr-daily-machine-kpi-value",numberFormat.format(outputTotal)+" ชิ้น"),el("small","pr-daily-machine-kpi-note",numberFormat.format(jobTotal)+" รายการ · "+numberFormat.format(visible.length)+" เครื่อง"));
-      const target = el("div", "pr-daily-machine-kpi"+(targeted.length < visible.length ? " warn" : ""));
+      const missingTarget = visible.length > 0 && targeted.length < visible.length;
+      const target = el("div", "pr-daily-machine-kpi"+(missingTarget ? " warn" : ""));
       target.append(el("span","pr-daily-machine-kpi-label","เป้าหมายรวม / Target"),el("strong","pr-daily-machine-kpi-value",numberFormat.format(targetTotal)+" ชิ้น"),el("small","pr-daily-machine-kpi-note","มีเป้าหมาย "+numberFormat.format(targeted.length)+" / "+numberFormat.format(visible.length)+" เครื่อง"));
-      const attainment = el("div", "pr-daily-machine-kpi"+(targeted.length < visible.length ? " warn" : ""));
-      if (targeted.length < visible.length) {
+      const attainment = el("div", "pr-daily-machine-kpi"+(missingTarget ? " warn" : ""));
+      if (!visible.length) {
+        attainment.append(el("span","pr-daily-machine-kpi-label","เทียบเป้าหมาย / Attainment"),el("strong","pr-daily-machine-kpi-value","ไม่มีรายการผลิต"),el("small","pr-daily-machine-kpi-note","ไม่พบยอดผลิตตามตัวกรองที่เลือก"));
+      } else if (missingTarget) {
         attainment.append(el("span","pr-daily-machine-kpi-label","เทียบเป้าหมาย / Attainment"),el("strong","pr-daily-machine-kpi-value","เป้าหมายไม่ครบ"),el("small","pr-daily-machine-kpi-note","ยังสรุปผลเทียบเป้าหมายทุกเครื่องไม่ได้"));
       } else {
         const percent = targetTotal > 0 ? outputTotal / targetTotal * 100 : 0;
@@ -150,5 +154,8 @@
   };
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",start,{once:true}); else start();
 })();
+
+
+
 
 
