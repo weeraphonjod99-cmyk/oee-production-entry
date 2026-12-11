@@ -104,7 +104,7 @@
       summary.append(actual,target,attainment);
     }
 
-    const noteText = "แสดงเฉพาะเครื่องที่มีรายการผลิต · แท่งสีฟ้า = ยอดจริง · เส้นสีส้ม = เป้าหมาย · แตะหรือชี้ที่เครื่องเพื่อดูยอดเทียบเป้าหมาย";
+    const noteText = "แสดงเฉพาะเครื่องที่มีรายการผลิต · แท่งสีฟ้า = ยอดจริง · เส้นสีส้ม = เป้าหมาย · แสดงยอดเปรียบเทียบแยกตามเครื่อง";
     let note = section.querySelector(".pr-daily-machine-note");
     if (!note) { note = el("p","pr-daily-machine-note",noteText); bars.insertAdjacentElement("afterend", note); }
     else if (note.textContent !== noteText) note.textContent = noteText;
@@ -154,6 +154,7 @@
   };
   if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",start,{once:true}); else start();
 })();
+
 
 
 
