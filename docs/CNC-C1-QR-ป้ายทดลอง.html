@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ป้าย QR บันทึกการผลิต CNC-C1</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#12345a}*{box-sizing:border-box}body{margin:0;background:#edf4fb;padding:24px}.sheet{width:210mm;min-height:297mm;margin:0 auto;background:white;padding:18mm 17mm;display:flex;flex-direction:column;align-items:center;text-align:center;border:1px solid #d4e1ef}.eyebrow{color:#3379b7;font-size:14pt;font-weight:700;letter-spacing:.08em}.title{font-size:29pt;margin:8mm 0 2mm;color:#12345a}.machine{font-size:38pt;font-weight:900;color:#0d69b2;margin:0 0 3mm}.line{height:2px;width:100%;background:#cfe2f4;margin:5mm 0 8mm}.qr-frame{border:2px solid #d1e2f2;border-radius:12px;padding:7mm;background:#fff}.qr-frame canvas,.qr-frame img{display:block;width:76mm!important;height:76mm!important}.scan{font-size:21pt;font-weight:800;margin:8mm 0 2mm}.steps{width:100%;text-align:left;font-size:14pt;line-height:1.9;padding:0 7mm}.steps b{color:#0d69b2}.note{margin-top:auto;width:100%;padding:5mm;border-radius:10px;background:#eef7ff;color:#395d7b;font-size:11pt}.footer{font-size:9pt;color:#7890a7;margin-top:4mm}.error{color:#a33;font-size:10pt;margin-top:3mm}@media screen{.sheet{box-shadow:0 12px 38px #18385822}}@media print{@page{size:A4;margin:0}body{padding:0;background:white}.sheet{margin:0;border:0;box-shadow:none;page-break-after:always}.no-print{display:none!important}}
+  </style>
+</head>
+<body>
+  <main class="sheet">
+    <div class="eyebrow">JRTL PRODUCTION MANAGEMENT SYSTEM</div>
+    <h1 class="title">บันทึกการผลิตประจำเครื่อง</h1>
+    <div class="machine">CNC-C1</div>
+    <div class="line"></div>
+    <div class="qr-frame"><div id="qr-code" aria-label="QR code สำหรับเปิดหน้ากรอก CNC-C1"></div></div>
+    <div class="scan">สแกน QR Code เพื่อเริ่มกรอก</div>
+    <ol class="steps">
+      <li>เปิดกล้องโทรศัพท์แล้วสแกน QR Code</li>
+      <li>เข้าสู่ระบบด้วยบัญชีพนักงาน หากระบบร้องขอ</li>
+      <li>ตรวจสอบว่าเลือกเครื่อง <b>CNC-C1</b> แล้ว กรอกยอดผลิตและข้อมูลการทำงาน</li>
+      <li>ตรวจทานข้อมูล แล้วกด <b>บันทึก</b></li>
+    </ol>
+    <div class="note">ป้ายทดลองสำหรับเครื่อง CNC-C1 · ข้อมูลจะบันทึกผ่านระบบ Production Entry เดิม<br>ห้ามแชร์บัญชีผู้ใช้ และตรวจเครื่องที่แสดงก่อนบันทึกทุกครั้ง</div>
+    <div class="footer">สแกนไม่ติดให้เปิด: weeraphonjod99-cmyk.github.io/oee-production-entry</div>
+  </main>
+  <div class="no-print" style="text-align:center;padding:18px"><button onclick="window.print()" style="font:700 16px system-ui;padding:12px 20px;border:0;border-radius:9px;background:#126bb4;color:white;cursor:pointer">พิมพ์ป้าย A4</button><div id="qr-error" class="error"></div></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" referrerpolicy="no-referrer"></script>
+  <script>
+    const entryUrl = "https://weeraphonjod99-cmyk.github.io/oee-production-entry/cnc-c1-qr-entry.html";
+    if (window.QRCode) new QRCode(document.getElementById("qr-code"), {text:entryUrl,width:320,height:320,colorDark:"#12345a",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.Q});
+    else document.getElementById("qr-error").textContent = "สร้าง QR ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วโหลดหน้านี้ใหม่";
+  </script>
+</body>
+</html>
+
