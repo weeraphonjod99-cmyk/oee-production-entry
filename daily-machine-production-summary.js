@@ -1,0 +1,165 @@
+(() => {
+  const sectionSelector = ".mr-all-machine-daily-report";
+  const summaryClass = "mr-all-machine-quick-summary";
+  const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  let lastSignature = "";
+  let renderTimer = 0;
+
+  const text = (node) => (node?.textContent || "").replace(/\s+/g, " ").trim();
+  const parseNumber = (value) => {
+    if (!value || /—|เป้าไม่ครบ|ไม่พบเป้า/i.test(value)) return null;
+    const number = Number(String(value).replace(/[^\d.-]/g, ""));
+    return Number.isFinite(number) ? number : null;
+  };
+  const element = (tag, className, value) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (value !== undefined) node.textContent = value;
+    return node;
+  };
+
+  const readRows = (section) => {
+    const rows = [];
+    section.querySelectorAll(".mr-all-machine-machine-card").forEach((machineCard) => {
+      const machineName = text(machineCard.querySelector(".mr-all-machine-card-name"));
+      if (!machineName) return;
+      machineCard.querySelectorAll(".mr-all-machine-work-card").forEach((workCard) => {
+        const heading = text(workCard.querySelector(".mr-all-machine-work-heading"));
+        const productName = heading.split(/\s+(?=\d+\s+งาน\b)/i)[0].trim();
+        if (!productName || /ไม่ระบุชิ้นงาน/i.test(productName)) return;
+        const countMatch = heading.match(/(\d+)\s+งาน\b/i);
+        const values = text(workCard.querySelector(".mr-all-machine-work-values"));
+        const match = values.match(/^\s*([\d,.]+)\s*\/\s*([^\s]+)\s*$/);
+        const output = match ? parseNumber(match[1]) : 0;
+        const target = match ? parseNumber(match[2]) : null;
+        const itemCount = countMatch ? Number(countMatch[1]) : 0;
+        if (!(itemCount > 0 || output > 0 || (target ?? 0) > 0)) return;
+        rows.push({
+          machineName,
+          productName,
+          meta: text(workCard.querySelector(".mr-all-machine-work-meta")),
+          output: output ?? 0,
+          target,
+        });
+      });
+    });
+    return rows;
+  };
+
+  const render = () => {
+    renderTimer = 0;
+    const section = document.querySelector(sectionSelector);
+    if (!section) return;
+    const rows = readRows(section);
+    let summary = section.querySelector(`.${summaryClass}`);
+    if (!summary) {
+      summary = element("section", summaryClass);
+      const kpis = section.querySelector(".mr-all-machine-kpis");
+      const legend = section.querySelector(".mr-all-machine-legend");
+      if (kpis) kpis.insertAdjacentElement("afterend", summary);
+      else if (legend) section.insertBefore(summary, legend);
+      else section.append(summary);
+    }
+    const filters = [
+      section.querySelector('input[type="date"]')?.value || "",
+      section.querySelector(".mr-all-machine-shift-select")?.value || "all",
+    ];
+    const signature = JSON.stringify([filters, rows]);
+    if (summary?.dataset.signature === signature) return;
+    summary.dataset.signature = signature;
+    summary.replaceChildren();
+
+    const header = element("div", "mr-all-machine-quick-heading");
+    const title = element("strong", "", "สรุปผลผลิตตามเครื่องและชิ้นงาน / Output by Machine & Product");
+    const caption = element("span", "", "แท่งสีฟ้า = ผลิตจริง · เส้นสีส้ม = เป้าหมาย");
+    const totalOutput = rows.reduce((sum, row) => sum + row.output, 0);
+    const totalTarget = rows.reduce((sum, row) => sum + (row.target ?? 0), 0);
+    const totals = element("span", "mr-all-machine-quick-totals", `${rows.length} รายการ · ผลิต ${numberFormat.format(totalOutput)} · เป้า ${numberFormat.format(totalTarget)}`);
+    header.append(title, caption, totals);
+    summary.append(header);
+
+    if (!rows.length) {
+      summary.append(element("p", "mr-all-machine-quick-empty", "ไม่มีรายการผลิตในวันที่และกะที่เลือก"));
+      return;
+    }
+
+    const maxValue = Math.max(1, ...rows.flatMap((row) => [row.output, row.target ?? 0]));
+    const list = element("div", "mr-all-machine-quick-list");
+    rows.forEach((row) => {
+      const item = element("div", "mr-all-machine-quick-row");
+      const machine = element("strong", "mr-all-machine-quick-machine", row.machineName);
+      const productWrap = element("div", "mr-all-machine-quick-product-wrap");
+      const product = element("span", "mr-all-machine-quick-product", row.productName);
+      const meta = element("small", "mr-all-machine-quick-meta", row.meta || "");
+      productWrap.append(product, meta);
+      const actual = element("strong", "mr-all-machine-quick-actual", numberFormat.format(row.output));
+      const target = element("span", row.target === null ? "mr-all-machine-quick-target missing" : "mr-all-machine-quick-target", row.target === null ? "ไม่มีเป้า" : numberFormat.format(row.target));
+      const plot = element("div", "mr-all-machine-quick-plot");
+      const bar = element("div", "mr-all-machine-quick-bar");
+      bar.style.width = `${Math.min(100, (row.output / maxValue) * 100)}%`;
+      plot.append(bar);
+      if (row.target !== null) {
+        const marker = element("i", "mr-all-machine-quick-marker");
+        marker.style.left = `${Math.min(100, (row.target / maxValue) * 100)}%`;
+        plot.append(marker);
+      }
+      const actualCell = element("div", "mr-all-machine-quick-cell");
+      actualCell.append(element("small", "", "ผลิตจริง"), actual);
+      const targetCell = element("div", "mr-all-machine-quick-cell");
+      targetCell.append(element("small", "", "เป้าหมาย"), target);
+      item.append(machine, productWrap, actualCell, targetCell, plot);
+      list.append(item);
+    });
+    summary.append(list);
+  };
+
+  const schedule = () => {
+    if (renderTimer) clearTimeout(renderTimer);
+    renderTimer = window.setTimeout(render, 100);
+  };
+
+  const ensureStyles = () => {
+    if (document.getElementById("mr-all-machine-quick-summary-styles")) return;
+    const style = element("style");
+    style.id = "mr-all-machine-quick-summary-styles";
+    style.textContent = `
+      .${summaryClass}{margin:10px 0 12px;padding:11px 12px;border:1px solid #d1e2f2;border-radius:10px;background:#fff;color:#17466f}
+      .mr-all-machine-quick-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 14px;margin-bottom:8px}
+      .mr-all-machine-quick-heading strong{font-size:13px}
+      .mr-all-machine-quick-heading span{color:#58738e;font-size:10px}
+      .mr-all-machine-quick-totals{margin-left:auto;font-weight:700}
+      .mr-all-machine-quick-list{max-height:250px;overflow:auto;border:1px solid #e5edf5;border-radius:8px}
+      .mr-all-machine-quick-row{display:grid;grid-template-columns:minmax(110px,.85fr) minmax(140px,1.25fr) 82px 82px minmax(110px,1.2fr);align-items:center;gap:8px;padding:7px 9px;border-bottom:1px solid #edf2f7;font-size:11px}
+      .mr-all-machine-quick-row:last-child{border-bottom:0}
+      .mr-all-machine-quick-machine{overflow-wrap:anywhere;color:#143d66}
+      .mr-all-machine-quick-product-wrap{display:flex;flex-direction:column;min-width:0;gap:2px}
+      .mr-all-machine-quick-product{overflow-wrap:anywhere;font-weight:700}
+      .mr-all-machine-quick-meta{overflow-wrap:anywhere;color:#71869b;font-size:9px}
+      .mr-all-machine-quick-cell{display:flex;flex-direction:column;gap:1px;text-align:right;white-space:nowrap}
+      .mr-all-machine-quick-cell small{color:#71869b;font-size:9px}
+      .mr-all-machine-quick-actual{color:#17466f}
+      .mr-all-machine-quick-target{font-weight:700;color:#b85b0a}
+      .mr-all-machine-quick-target.missing{color:#8798a8;font-weight:500}
+      .mr-all-machine-quick-plot{position:relative;height:9px;overflow:visible;border-radius:99px;background:#e6eef7}
+      .mr-all-machine-quick-bar{position:absolute;inset:0 auto 0 0;border-radius:99px;background:linear-gradient(90deg,#5aa8ef,#287fc8)}
+      .mr-all-machine-quick-marker{position:absolute;top:-3px;width:2px;height:15px;transform:translateX(-50%);border-radius:2px;background:#f58220}
+      .mr-all-machine-quick-empty{margin:0;padding:10px;border-radius:7px;background:#f7fafd;color:#71869b;font-size:11px}
+      @media(max-width:700px){.${summaryClass}{padding:9px}.mr-all-machine-quick-totals{margin-left:0}.mr-all-machine-quick-list{max-height:300px}.mr-all-machine-quick-row{grid-template-columns:minmax(0,1fr) auto auto;gap:5px 8px;padding:8px}.mr-all-machine-quick-machine{grid-column:1}.mr-all-machine-quick-product-wrap{grid-column:1/-1;grid-row:2}.mr-all-machine-quick-cell{grid-row:1}.mr-all-machine-quick-cell:nth-of-type(3){grid-column:2}.mr-all-machine-quick-cell:nth-of-type(4){grid-column:3}.mr-all-machine-quick-plot{grid-column:1/-1;grid-row:3}}
+    `;
+    document.head.append(style);
+  };
+
+  const observe = () => {
+    ensureStyles();
+    schedule();
+    const root = document.getElementById("root") || document.body;
+    if (!root || root.dataset.allMachineQuickSummaryObserved === "1") return;
+    root.dataset.allMachineQuickSummaryObserved = "1";
+    new MutationObserver(schedule).observe(root, { childList: true, subtree: true, characterData: true });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", observe, { once: true });
+  else observe();
+})();
+
