@@ -2,8 +2,8 @@
   // Machine cards remain in the existing app; the per-machine paper-style form opens on selection.
   document.addEventListener("click", event => {
     if (!(event.target instanceof Element)) return;
-    if (event.target.closest(".machine-qr-action")) return;
-    const card = event.target.closest("button.machine-icon-card, button.machine-card-open");
+    if (event.target.closest(".machine-qr-action, .machine-card-reset")) return;
+    const card = event.target.closest(".machine-icon-card");
     if (!card) return;
     const name = (card.querySelector(".machine-card-name")?.textContent || "").trim();
     if (!name) return;
