@@ -283,8 +283,11 @@
     try { const saved = JSON.parse(localStorage.getItem(draftKey) || "null"); if (saved?.format === "jrtl-time-sheet-v1" && saved.machineName === machineName) {
       const currentDate = $("date").value, currentShift = $("shift").value;
       applyForm(saved.form); if (Array.isArray(saved.rows) && saved.rows.length) rows = saved.rows; pendingSubmissionId = clean(saved.pendingSubmissionId);
-      if (!pendingSubmissionId && rows.every(row => !row.start && !row.end && !row.detail) && (saved.form.date !== currentDate || saved.form.shift !== currentShift)) {
+      if (!pendingSubmissionId && rows.every(row => !row.start && !row.end && !row.detail) &&
+          ["good", "ng", "test"].every(id => Number(saved.form[id] || 0) === 0) && !clean(saved.form.notes) &&
+          (saved.form.date !== currentDate || saved.form.shift !== currentShift)) {
         $("date").value = currentDate; $("shift").value = currentShift; rows = [emptyRow()];
+        for (const id of ["product", "part", "step", "material", "speed", "cavity"]) $(id).value = "";
       }
     } } catch {}
     const qrEmployee = sessionStorage.getItem(`jrtl-time-sheet-employee:${initialName.toLowerCase()}`);
