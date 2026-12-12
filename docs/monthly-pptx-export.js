@@ -822,7 +822,107 @@
       : `ข้อมูลเป้าครบ ${fmt(d.targetMatched)}/${fmt(d.productionCount)} รายการ · ขาด ${fmt(missingTargets)} รายการ · ยังสรุป % ถึงเป้ารวมไม่ได้`;
     const summaryLine = `ภาพรวม: ผลิต ${fmt(d.output)} ชิ้น (ดี ${fmt(d.good)} · เสีย ${fmt(d.ng)}) · เดินเครื่อง ${fmt(d.run)} นาที · หยุด ${fmt(d.downtime)} นาที · OEE ${d.oee === null ? "ยังคำนวณไม่ได้" : `${(d.oee * 100).toFixed(1)}%`}`;
     c += S(0.68, 5.05, 11.9, 0.95, `${summaryLine}\n${targetSummary}`, { size: 1050, color: "153C63", fill: "F8FAFC", line: "D7E4F1", radius: true });
-    c += footer(d.month, 1);
+    c += footer(d.month, slides.length + 1);
+    slides.push(slideXml(c));
+    // ---- Shared figures for the summary, downtime and manpower slides (Thai + English). ----
+    const CAUSE_EN = {
+      changeoverMinutes: "Changeover", inspectionMinutes: "Inspection", equipmentRepairMinutes: "Machine repair",
+      moldRepairMinutes: "Mold repair", materialChangeMinutes: "Material change", emergencyStopMinutes: "Unknown stop",
+      meetingMinutes: "Meeting / 5S / shift change", plannedStopMinutes: "Planned stop", newModelMinutes: "New-model trial"
+    };
+    const hours = (minutes) => (Number(minutes) || 0) / 60;
+    const fmtH = (minutes) => hours(minutes).toLocaleString("th-TH", { maximumFractionDigits: 1, minimumFractionDigits: hours(minutes) < 100 ? 1 : 0 });
+    const signedPct = (now, before) => before > 0 ? `${now >= before ? "+" : "−"}${Math.abs((now - before) / before * 100).toFixed(1)}%` : "—";
+    const signedNum = (value) => `${value > 0 ? "+" : value < 0 ? "−" : "±"}${fmt(Math.abs(value))}`;
+    const monthShort = (key) => key ? key.slice(5) + "/" + key.slice(2, 4) : "—";
+    const causeTotals = (d.downtimeCauseTotals || []).filter((item) => item.minutes > 0).sort((a, b) => b.minutes - a.minutes);
+    const causeSum = causeTotals.reduce((sum, item) => sum + item.minutes, 0);
+    const topCause = causeTotals[0] || null;
+    const causeName = (item) => item ? `${item.label} / ${CAUSE_EN[item.key] || ""}`.replace(/ \/ $/, "") : "ยังไม่มีบันทึก / Not recorded";
+    const machinesByDowntime = d.machineBreakdown.slice().filter((v) => v.downtime > 0).sort((a, b) => b.downtime - a.downtime);
+    const topMachine = machinesByDowntime[0] || null;
+    const downtimeShare = d.run + d.downtime > 0 ? d.downtime / (d.run + d.downtime) * 100 : null;
+    const prevTrend = d.trend.length > 1 ? d.trend[d.trend.length - 2] : null;
+    const prevDowntime = prevTrend ? Number(prevTrend.downtime) || 0 : 0;
+    const prevOutput = prevTrend ? Number(prevTrend.total) || 0 : 0;
+    const ngRate = d.good + d.ng > 0 ? d.ng / (d.good + d.ng) * 100 : null;
+    const mp = Array.isArray(d.manpower) && d.manpower.length ? d.manpower : null;
+    const mpNow = mp ? mp[mp.length - 1] : null;
+    const mpPrev = mp && mp.length > 1 ? mp[mp.length - 2] : null;
+    const mpChange = mpNow && mpPrev ? mpNow.headcount - mpPrev.headcount : 0;
+    const mpTurnover = mpNow ? (() => { const avg = mpPrev ? (mpNow.headcount + mpPrev.headcount) / 2 : mpNow.headcount; return avg ? mpNow.leaves / avg * 100 : 0; })() : null;
+    const perPerson = mpNow && mpNow.headcount ? d.output / mpNow.headcount : null;
+    const perPersonPrev = mpPrev && mpPrev.headcount && prevOutput ? prevOutput / mpPrev.headcount : null;
+    const slideTitle = (title, subtitle) => S(0.58, 0.32, 12.2, 0.48, title, { size: 2250, bold: true, color: "123E68" }) + S(0.6, 0.84, 12, 0.28, subtitle, { size: 1050, color: "60758B" }) + line(id++, 0.6, 1.22, 12.1, 0, "2878D0");
+
+    // ---- Executive summary: production, quality, downtime and manpower on one slide. ----
+    c = slideTitle("บทสรุปผู้บริหาร / Executive Summary", `${monthName(d.month)} (${d.month}) · ${machineLabel} · กำลังพลเป็นข้อมูลทั้งโรงงาน / manpower is plant-wide`);
+    const summaryCards = [
+      {
+        title: "การผลิต / Production", color: "2878D0", fill: "EEF5FC",
+        value: `${fmt(d.output)} ชิ้น / pcs`,
+        lines: [
+          targetComplete ? `เป้า / Plan ${fmt(d.targetTotal)} · ${targetPct.toFixed(1)}%` : `เป้าครบ / Plan data ${fmt(d.targetMatched)}/${fmt(d.productionCount)}`,
+          `OEE ${d.oee === null ? "—" : (d.oee * 100).toFixed(1) + "%"} · เป้า / target 85%`,
+          `เทียบเดือนก่อน / vs prev. ${signedPct(d.output, prevOutput)}`
+        ]
+      },
+      {
+        title: "คุณภาพ / Quality", color: "C2410C", fill: "FFF4EC",
+        value: ngRate === null ? "—" : `NG ${ngRate.toFixed(2)}%`,
+        lines: [
+          `งานดี / Good ${fmt(d.good)}`,
+          `งานเสีย / NG ${fmt(d.ng)}`,
+          `เป้างานเสีย / NG target ${d.defectTarget === null ? "—" : d.defectTarget + "%"}`
+        ]
+      },
+      {
+        title: "การหยุดเครื่อง / Downtime", color: "B42318", fill: "FDF0EF",
+        value: `${fmtH(d.downtime)} ชม. / h`,
+        lines: [
+          `${fmt(d.downtime)} นาที / min`,
+          `${downtimeShare === null ? "—" : downtimeShare.toFixed(1) + "%"} ของเวลา / of time`,
+          `สาเหตุหลัก / Top: ${topCause ? `${topCause.label} ${fmtH(topCause.minutes)} ชม.` : "—"}`,
+          `หยุดมากสุด / Most: ${topMachine ? `${topMachine.machine} ${fmtH(topMachine.downtime)} ชม.` : "—"}`
+        ]
+      },
+      {
+        title: "กำลังพล / Manpower", color: "16834A", fill: "EDF7F0",
+        value: mpNow ? `${fmt(mpNow.headcount)} คน / people` : "ไม่มีข้อมูล / No data",
+        lines: mpNow ? [
+          `เทียบเดือนก่อน / vs prev. ${mpPrev ? signedNum(mpChange) : "—"}`,
+          `รับเข้า / Hires +${fmt(mpNow.hires)} · ลาออก / Leaves −${fmt(mpNow.leaves)}`,
+          `ผลผลิตต่อคน / Per person ${perPerson === null ? "—" : fmt(Math.round(perPerson))} ชิ้น / pcs`
+        ] : ["โหลดข้อมูลพนักงานไม่สำเร็จ", "Employee data could not be loaded", ""]
+      }
+    ];
+    summaryCards.forEach((card, i) => {
+      const x = 0.6 + i * 3.06;
+      c += S(x, 1.45, 2.94, 2.35, "", { fill: card.fill, line: "D7E4F1", radius: true });
+      c += S(x + 0.1, 1.55, 2.74, 0.34, card.title, { size: 1200, bold: true, color: card.color });
+      c += S(x + 0.1, 1.92, 2.74, 0.55, card.value, { size: 2000, bold: true, color: "123E68" });
+      c += S(x + 0.1, 2.52, 2.74, 1.24, card.lines.join("\n"), { size: 1020, color: "38536D", valign: "t" });
+    });
+    const points = [];
+    if (d.oee !== null) {
+      const gap = 85 - d.oee * 100;
+      points.push(gap <= 0
+        ? `OEE ${(d.oee * 100).toFixed(1)}% ถึงเป้า 85% / OEE ${(d.oee * 100).toFixed(1)}% meets the 85% target`
+        : `OEE ${(d.oee * 100).toFixed(1)}% ต่ำกว่าเป้า 85% อยู่ ${gap.toFixed(1)} จุด / OEE is ${gap.toFixed(1)} pts below the 85% target`);
+    }
+    points.push(targetComplete
+      ? `ผลผลิตได้ ${targetPct.toFixed(1)}% ของเป้า (${d.output >= d.targetTotal ? "เกิน" : "ขาด"} ${fmt(Math.abs(d.output - d.targetTotal))} ชิ้น) / Output reached ${targetPct.toFixed(1)}% of plan (${signedNum(d.output - d.targetTotal)} pcs)`
+      : `ข้อมูลเป้าผลิตยังไม่ครบ ${fmt(d.targetMatched)}/${fmt(d.productionCount)} รายการ จึงยังสรุป % ถึงเป้าไม่ได้ / Plan data is incomplete, so attainment cannot be summarised yet`);
+    points.push(`หยุดเครื่องรวม ${fmtH(d.downtime)} ชม.${prevDowntime ? ` (${signedPct(d.downtime, prevDowntime)} จากเดือนก่อน)` : ""}${topCause ? ` สาเหตุหลัก ${topCause.label} ${causeSum ? (topCause.minutes / causeSum * 100).toFixed(1) + "%" : ""}` : ""} / Downtime ${fmtH(d.downtime)} h${prevDowntime ? ` (${signedPct(d.downtime, prevDowntime)} vs prev. month)` : ""}${topCause ? `, mainly ${CAUSE_EN[topCause.key] || topCause.label}` : ""}`);
+    if (topMachine) points.push(`เครื่อง ${topMachine.machine} หยุดมากที่สุด ${fmtH(topMachine.downtime)} ชม. (${d.downtime ? (topMachine.downtime / d.downtime * 100).toFixed(1) : "—"}% ของทั้งหมด) / ${topMachine.machine} had the most downtime: ${fmtH(topMachine.downtime)} h`);
+    if (ngRate !== null) points.push(`อัตรางานเสีย ${ngRate.toFixed(2)}%${d.defectTarget === null ? "" : ngRate <= d.defectTarget ? ` อยู่ในเป้า ${d.defectTarget}%` : ` สูงกว่าเป้า ${d.defectTarget}%`} / NG rate ${ngRate.toFixed(2)}%${d.defectTarget === null ? "" : ngRate <= d.defectTarget ? " is within target" : " is above target"}`);
+    points.push(mpNow
+      ? `กำลังพลสิ้นเดือน ${fmt(mpNow.headcount)} คน${mpPrev ? ` (${signedNum(mpChange)})` : ""} รับเข้า ${fmt(mpNow.hires)} ลาออก ${fmt(mpNow.leaves)} อัตราลาออก ${mpTurnover.toFixed(1)}% / Headcount ${fmt(mpNow.headcount)}, ${fmt(mpNow.hires)} hires, ${fmt(mpNow.leaves)} leaves, turnover ${mpTurnover.toFixed(1)}%`
+      : "ยังไม่มีข้อมูลกำลังพล / Manpower data is not available");
+    c += S(0.6, 4.0, 12.12, 2.7, "", { fill: "F8FAFC", line: "D7E4F1", radius: true });
+    c += S(0.75, 4.08, 11.8, 0.36, "ประเด็นสำคัญ / Key points", { size: 1400, bold: true, color: "123E68" });
+    c += S(0.75, 4.5, 11.85, 2.12, points.map((t) => "• " + t).join("\n"), { size: 1150, color: "153C63", valign: "t" });
+    c += footer(d.month, slides.length + 1);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E41\u0E19\u0E27\u0E42\u0E19\u0E49\u0E21\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E41\u0E25\u0E30 OEE / Production Trend", { size: 2250, bold: true, color: "123E68" });
     c += S(0.6, 0.84, 12, 0.28, `\u0E22\u0E49\u0E2D\u0E19\u0E2B\u0E25\u0E31\u0E07 12 \u0E40\u0E14\u0E37\u0E2D\u0E19 \xB7 ${machineLabel} \xB7 \u0E41\u0E17\u0E48\u0E07\u0E41\u0E2A\u0E14\u0E07\u0E1C\u0E25\u0E1C\u0E25\u0E34\u0E15\u0E08\u0E23\u0E34\u0E07\u0E23\u0E32\u0E22\u0E40\u0E14\u0E37\u0E2D\u0E19 \xB7 \u0E40\u0E2A\u0E49\u0E19\u0E40\u0E2B\u0E25\u0E37\u0E2D\u0E07=\u0E40\u0E1B\u0E49\u0E32 85% \xB7 \u0E40\u0E2A\u0E49\u0E19\u0E2A\u0E49\u0E21=OEE (\u0E41\u0E01\u0E19\u0E02\u0E27\u0E32)`, { size: 1050, color: "60758B" });
@@ -884,7 +984,7 @@
       ? "\u0E44\u0E21\u0E48\u0E21\u0E35\u0E40\u0E1B\u0E49\u0E32\u0E04\u0E23\u0E1A\u0E16\u0E49\u0E27\u0E19"
       : `${delta >= 0 ? "\u0E40\u0E01\u0E34\u0E19" : "\u0E02\u0E32\u0E14"} ${fmt(Math.abs(delta))} \u0E0A\u0E34\u0E49\u0E19 (${Math.abs(deltaPct).toFixed(1)}%)`;
     c += S(0.7, 6.45, 11.9, 0.4, `\u0E40\u0E14\u0E37\u0E2D\u0E19 ${d.month}: \u0E01\u0E33\u0E25\u0E31\u0E07\u0E1C\u0E25\u0E34\u0E15 100% ${focus?.capacity == null ? "\u2014" : fmt(focus.capacity)}  \xB7  \u0E40\u0E1B\u0E49\u0E32 85% ${focus?.target == null ? "\u2014" : fmt(focus.target)}  \xB7  Output ${fmt(focus?.total ?? d.output)}  \xB7  ${comparison}  \xB7  OEE ${d.oee === null ? "\u2014" : `${(d.oee * 100).toFixed(1)}%`}`, { size: 970, bold: true, color: "153C63" });
-    c += footer(d.month, 2);
+    c += footer(d.month, slides.length + 1);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "งานเสียแยกตามกลุ่มชิ้นงาน / Monthly Quality Mix", { size: 2250, bold: true, color: "123E68" });
     c += S(0.6, 0.84, 12, 0.28, "ภาพรวม 6 เดือน: ยอดผลิตรายเดือน · จำนวน NG แยกกลุ่ม · อัตรา NG ของแต่ละกลุ่มเทียบกับยอดผลิตเดือนนั้น", { size: 980, color: "60758B" });
@@ -980,7 +1080,7 @@
       c += S(8.64, summaryY, 3.8, 0.56, "อัตรา NG รวม\n" + overallRate, { size: 1120, bold: true, color: "153C63", fill: "EFF6FC", line: "D5E4F1", radius: true });
       c += S(0.78, 6.78, 11.5, 0.18, "เปอร์เซ็นต์ = NG ของกลุ่ม ÷ (Good + NG) ของเดือนเดียวกัน · แท่งกลางเปรียบเทียบจำนวน NG รายเดือน · ไม่รวม Test", { size: 800, color: "71849A" });
     }
-    c += footer(d.month, 3);
+    c += footer(d.month, slides.length + 1);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E04\u0E38\u0E13\u0E20\u0E32\u0E1E\u0E41\u0E25\u0E30\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22 / Quality & Defects", { size: 2250, bold: true, color: "123E68" });
     c += S(0.6, 0.84, 12, 0.28, `\u0E2A\u0E23\u0E38\u0E1B\u0E2D\u0E31\u0E15\u0E23\u0E32\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22\u0E23\u0E32\u0E22\u0E40\u0E14\u0E37\u0E2D\u0E19\u0E41\u0E22\u0E01\u0E15\u0E32\u0E21\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17 Part \xB7 \u0E40\u0E1B\u0E49\u0E32\u0E2B\u0E21\u0E32\u0E22\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22 ${d.defectTarget === null ? "\u0E44\u0E21\u0E48\u0E23\u0E30\u0E1A\u0E38" : `${d.defectTarget}%`}`, { size: 1050, color: "60758B" });
@@ -998,7 +1098,7 @@ ${fmt(d.ng)} \u0E0A\u0E34\u0E49\u0E19`, { size: 1800, bold: true, fill: "FFF5F4"
     c += S(6.55, 5.45, 5.5, 0.88, `\u0E2D\u0E31\u0E15\u0E23\u0E32\u0E07\u0E32\u0E19\u0E40\u0E2A\u0E35\u0E22\u0E23\u0E27\u0E21
 ${d.good + d.ng ? `${(d.ng / (d.good + d.ng) * 100).toFixed(2)}%` : "\u2014"}`, { size: 1800, bold: true, fill: "F1F7FC", line: "D1E3F2", radius: true });
     c += S(0.8, 6.5, 11.5, 0.35, "\u0E2B\u0E21\u0E32\u0E22\u0E40\u0E2B\u0E15\u0E38: \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E08\u0E31\u0E1A\u0E04\u0E39\u0E48 Part No. \u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E23\u0E27\u0E21\u0E2D\u0E22\u0E39\u0E48\u0E43\u0E19\u0E2B\u0E21\u0E27\u0E14 \u201C\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E1E\u0E1A\u0E2B\u0E21\u0E27\u0E14\u201D", { size: 950, color: "71849A" });
-    c += footer(d.month, 4);
+    c += footer(d.month, slides.length + 1);
     slides.push(slideXml(c));
     c = S(0.58, 0.32, 12.2, 0.48, "\u0E40\u0E27\u0E25\u0E32\u0E2A\u0E39\u0E0D\u0E40\u0E2A\u0E35\u0E22\u0E41\u0E25\u0E30\u0E41\u0E1C\u0E19\u0E1B\u0E23\u0E31\u0E1A\u0E1B\u0E23\u0E38\u0E07 / Losses & Actions", { size: 2250, bold: true, color: "123E68" });
     c += S(0.6, 0.84, 12, 0.28, `\u0E2A\u0E32\u0E40\u0E2B\u0E15\u0E38\u0E40\u0E27\u0E25\u0E32\u0E2B\u0E22\u0E38\u0E14\u0E41\u0E25\u0E30\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E1B\u0E23\u0E31\u0E1A\u0E1B\u0E23\u0E38\u0E07\u0E17\u0E35\u0E48\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E43\u0E19\u0E40\u0E14\u0E37\u0E2D\u0E19 ${d.month} \xB7 ${machineLabel}`, { size: 1050, color: "60758B" });
@@ -1025,8 +1125,111 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
 \u0E1B\u0E31\u0E0D\u0E2B\u0E32: ${a2.problem || "\u2014"}  /  \u0E41\u0E01\u0E49\u0E44\u0E02: ${a2.correction || "\u2014"}`, { size: 950, fill: i % 2 ? "FFFFFF" : "F5F8FB", line: "D7E4F1", valign: "t" });
     });
     if (!acts.length) c += S(6.55, 1.95, 5.8, 0.65, "\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E1B\u0E23\u0E31\u0E1A\u0E1B\u0E23\u0E38\u0E07\u0E17\u0E35\u0E48\u0E1A\u0E31\u0E19\u0E17\u0E36\u0E01\u0E43\u0E19\u0E40\u0E14\u0E37\u0E2D\u0E19\u0E19\u0E35\u0E49", { size: 1100, color: "526B83", fill: "F5F8FB", line: "D7E4F1" });
-    c += footer(d.month, 5);
+    c += footer(d.month, slides.length + 1);
     slides.push(slideXml(c));
+    // ---- Machine downtime overview for the selected month. ----
+    c = slideTitle("การหยุดเครื่องการผลิต / Machine Downtime Overview", `${d.month} · ${machineLabel} · จากบันทึกการผลิต / from production logs`);
+    const dtCards = [
+      ["หยุดรวม / Total downtime", `${fmtH(d.downtime)} ชม. / h`, `${fmt(d.downtime)} นาที / min`],
+      ["สัดส่วนเวลาหยุด / Share of time", downtimeShare === null ? "—" : `${downtimeShare.toFixed(1)}%`, "หยุด ÷ (เดิน + หยุด) / stop ÷ (run + stop)"],
+      ["เทียบเดือนก่อน / vs prev. month", prevDowntime ? signedPct(d.downtime, prevDowntime) : "—", `เดือนก่อน / prev. ${fmtH(prevDowntime)} ชม. / h`],
+      ["เครื่องที่มีการหยุด / Machines with stops", `${fmt(machinesByDowntime.length)} / ${fmt(d.machineBreakdown.length)}`, "เครื่องที่มีบันทึกการผลิต / machines with logs"]
+    ];
+    dtCards.forEach(([label, value, note], i) => {
+      const x = 0.6 + i * 3.06;
+      c += S(x, 1.42, 2.94, 1.08, "", { fill: i === 0 ? "FDF0EF" : "F1F7FC", line: "D7E4F1", radius: true });
+      c += S(x + 0.1, 1.48, 2.74, 0.26, label, { size: 900, color: "526B83" });
+      c += S(x + 0.1, 1.74, 2.74, 0.42, value, { size: 1800, bold: true, color: i === 0 ? "B42318" : "123E68" });
+      c += S(x + 0.1, 2.16, 2.74, 0.26, note, { size: 780, color: "71849A" });
+    });
+    c += S(0.6, 2.7, 6.0, 0.32, "แยกตามสาเหตุ / By cause", { size: 1300, bold: true, color: "153C63" });
+    const causeMax = Math.max(1, ...causeTotals.map((item) => item.minutes));
+    causeTotals.slice(0, 9).forEach((item, i) => {
+      const y = 3.1 + i * 0.4;
+      c += S(0.6, y, 2.55, 0.3, `${item.label} / ${CAUSE_EN[item.key] || ""}`, { size: 820, color: "38536D" });
+      c += S(3.2, y + 0.04, 2.05, 0.22, "", { fill: "EDF2F7", radius: true });
+      c += S(3.2, y + 0.04, Math.max(0.04, 2.05 * item.minutes / causeMax), 0.22, "", { fill: i === 0 ? "C2410C" : "EF8B32", radius: true });
+      c += S(5.28, y, 1.32, 0.3, `${fmtH(item.minutes)} ชม. · ${causeSum ? (item.minutes / causeSum * 100).toFixed(0) : 0}%`, { size: 820, bold: true, align: "r", color: "153C63" });
+    });
+    if (!causeTotals.length) c += S(0.6, 3.1, 6.0, 0.5, "ยังไม่มีการบันทึกสาเหตุการหยุด / No stop causes recorded", { size: 1000, color: "60758B", fill: "F5F8FB", line: "D7E4F1" });
+    c += S(6.9, 2.7, 5.8, 0.32, "เครื่องที่หยุดมากที่สุด / Machines with the most downtime", { size: 1300, bold: true, color: "153C63" });
+    const machineMax = Math.max(1, ...machinesByDowntime.map((v) => v.downtime));
+    machinesByDowntime.slice(0, 9).forEach((v, i) => {
+      const y = 3.1 + i * 0.4;
+      c += S(6.9, y, 1.75, 0.3, v.machine, { size: 860, bold: true, color: "153C63" });
+      c += S(8.7, y + 0.04, 1.75, 0.22, "", { fill: "EDF2F7", radius: true });
+      c += S(8.7, y + 0.04, Math.max(0.04, 1.75 * v.downtime / machineMax), 0.22, "", { fill: i === 0 ? "B42318" : "D9534F", radius: true });
+      c += S(10.48, y, 0.8, 0.3, `${fmtH(v.downtime)} ชม.`, { size: 820, bold: true, align: "r", color: "153C63" });
+      c += S(11.3, y, 1.42, 0.3, v.mainDowntimeCause, { size: 720, color: "71849A" });
+    });
+    if (!machinesByDowntime.length) c += S(6.9, 3.1, 5.8, 0.5, "ไม่มีเครื่องที่บันทึกเวลาหยุด / No machine downtime recorded", { size: 1000, color: "60758B", fill: "F5F8FB", line: "D7E4F1" });
+    c += S(0.6, 6.78, 12.1, 0.3, "ชม. = ชั่วโมง / h · สัดส่วนสาเหตุคิดจากนาทีที่ระบุสาเหตุ / cause shares use minutes with a recorded cause · ตารางรายเครื่องอยู่ในหน้าถัดไป / per-machine tables follow", { size: 800, color: "71849A" });
+    c += footer(d.month, slides.length + 1);
+    slides.push(slideXml(c));
+
+    // ---- Manpower: headcount, hires and leaves, departments, output per person. ----
+    c = slideTitle("กำลังพล / Manpower", `จำนวนพนักงาน ณ สิ้นเดือน · รับเข้า–ลาออก · รายแผนก / Headcount at month end · hires & leaves · by department · ทั้งโรงงาน / plant-wide`);
+    if (!mpNow) {
+      c += S(0.8, 2.0, 11.7, 0.9, "โหลดข้อมูลกำลังพลไม่สำเร็จ ลองดาวน์โหลดใหม่อีกครั้ง\nManpower data could not be loaded. Please download again.", { size: 1300, color: "8A5A00", fill: "FFF5D6", line: "F2D28B", radius: true });
+    } else {
+      const mpCards = [
+        ["กำลังพลสิ้นเดือน / Headcount", `${fmt(mpNow.headcount)} คน`, mpPrev ? `${signedNum(mpChange)} จากเดือนก่อน / vs prev.` : ""],
+        ["รับเข้า / Hires", `+${fmt(mpNow.hires)} คน`, mpPrev ? `เดือนก่อน / prev. ${fmt(mpPrev.hires)}` : ""],
+        ["ลาออก / Leaves", `−${fmt(mpNow.leaves)} คน`, mpPrev ? `เดือนก่อน / prev. ${fmt(mpPrev.leaves)}` : ""],
+        ["อัตราลาออก / Turnover", `${mpTurnover.toFixed(1)}%`, "ลาออก ÷ คนเฉลี่ย / leaves ÷ avg."],
+        ["ผลผลิตต่อคน / Output per person", perPerson === null ? "—" : `${fmt(Math.round(perPerson))} ชิ้น`, perPersonPrev === null ? "" : `เดือนก่อน / prev. ${fmt(Math.round(perPersonPrev))} (${signedPct(perPerson, perPersonPrev)})`]
+      ];
+      mpCards.forEach(([label, value, note], i) => {
+        const x = 0.6 + i * 2.45;
+        c += S(x, 1.42, 2.33, 1.08, "", { fill: i === 0 ? "EDF7F0" : "F1F7FC", line: "D7E4F1", radius: true });
+        c += S(x + 0.08, 1.48, 2.17, 0.26, label, { size: 820, color: "526B83" });
+        c += S(x + 0.08, 1.74, 2.17, 0.42, value, { size: 1700, bold: true, color: i === 2 && mpNow.leaves ? "B42318" : "123E68" });
+        c += S(x + 0.08, 2.16, 2.17, 0.26, note, { size: 740, color: "71849A" });
+      });
+      // 12-month headcount columns with +hires / −leaves underneath.
+      c += S(0.6, 2.68, 7.2, 0.3, `กำลังพลรายเดือน 12 เดือน / Headcount, last 12 months`, { size: 1200, bold: true, color: "153C63" });
+      const gx = 0.95, gy = 3.25, gw = 6.85, gh = 2.55;
+      const mpMax = Math.max(1, ...mp.map((m) => m.headcount));
+      [0, 0.5, 1].forEach((ratio) => {
+        const y = gy + gh * (1 - ratio);
+        c += line(id++, gx, y, gw, 0, "E3EBF3");
+        c += S(0.35, y - 0.1, 0.55, 0.2, fmt(Math.round(mpMax * ratio)), { size: 720, align: "r", color: "6F8398" });
+      });
+      const mslot = gw / mp.length;
+      mp.forEach((m, i) => {
+        const cx = gx + (i + 0.5) * mslot;
+        const bw = Math.min(0.34, mslot * 0.6);
+        const h = m.headcount > 0 ? Math.max(0.03, m.headcount / mpMax * gh * 0.9) : 0;
+        const last = i === mp.length - 1;
+        if (h) c += S(cx - bw / 2, gy + gh - h, bw, h, "", { fill: last ? "16834A" : "8CC7A3", radius: true });
+        c += S(cx - 0.3, gy + gh - h - 0.22, 0.6, 0.18, fmt(m.headcount), { size: 700, bold: last, align: "ctr", color: "38536D" });
+        c += S(cx - 0.3, gy + gh + 0.04, 0.6, 0.18, monthShort(m.month), { size: 700, align: "ctr", color: "526B83" });
+        c += S(cx - 0.3, gy + gh + 0.22, 0.6, 0.17, `+${fmt(m.hires)}`, { size: 680, align: "ctr", color: m.hires ? "16834A" : "A0AEBB" });
+        c += S(cx - 0.3, gy + gh + 0.38, 0.6, 0.17, `−${fmt(m.leaves)}`, { size: 680, align: "ctr", color: m.leaves ? "B42318" : "A0AEBB" });
+      });
+      c += S(0.6, 6.42, 7.2, 0.24, "แท่ง = คน ณ สิ้นเดือน / bars = people at month end · +รับเข้า / hires · −ลาออก / leaves", { size: 740, color: "71849A" });
+      // Departments: this month against last month.
+      c += S(8.15, 2.68, 4.6, 0.3, `รายแผนก / By department ${monthShort(mpNow.month)}${mpPrev ? ` เทียบ / vs ${monthShort(mpPrev.month)}` : ""}`, { size: 1200, bold: true, color: "153C63" });
+      const depts = [...new Set([...Object.keys(mpNow.byDept || {}), ...Object.keys(mpPrev?.byDept || {})])]
+        .map((name) => ({ name, now: mpNow.byDept?.[name] || 0, before: mpPrev?.byDept?.[name] || 0 }))
+        .sort((a, b) => b.now - a.now || a.name.localeCompare(b.name));
+      const shown = depts.slice(0, 11);
+      const deptMax = Math.max(1, ...shown.map((dept) => dept.now));
+      shown.forEach((dept, i) => {
+        const y = 3.08 + i * 0.32;
+        const delta = dept.now - dept.before;
+        c += S(8.15, y, 1.95, 0.27, dept.name.replace(/\s+Section$/i, ""), { size: 780, color: "38536D" });
+        c += S(10.12, y + 0.05, 1.45, 0.17, "", { fill: "EDF2F7", radius: true });
+        if (dept.now) c += S(10.12, y + 0.05, Math.max(0.04, 1.45 * dept.now / deptMax), 0.17, "", { fill: "2F9E62", radius: true });
+        c += S(11.6, y, 0.55, 0.27, fmt(dept.now), { size: 800, bold: true, align: "r", color: "153C63" });
+        c += S(12.15, y, 0.6, 0.27, mpPrev && delta ? signedNum(delta) : "", { size: 740, bold: true, align: "r", color: delta > 0 ? "16834A" : "B42318" });
+      });
+      if (depts.length > shown.length) c += S(8.15, 3.08 + shown.length * 0.32, 4.6, 0.25, `และอีก ${depts.length - shown.length} แผนก / and ${depts.length - shown.length} more`, { size: 740, color: "71849A" });
+      c += S(0.6, 6.72, 12.1, 0.3, "ข้อมูลจากระบบ Production People Management System · ไม่รวมแผนกที่ตัดออกจากหน้า Dashboard / excludes the departments left out on the Dashboard", { size: 760, color: "71849A" });
+    }
+    c += footer(d.month, slides.length + 1);
+    slides.push(slideXml(c));
+
     const tableSlide = (title, subtitle, headers, rows, page) => {
       let body = S(0.58, 0.32, 12.2, 0.48, title, { size: 2250, bold: true, color: "123E68" });
       body += S(0.6, 0.84, 12, 0.28, subtitle, { size: 1050, color: "60758B" });
@@ -1152,7 +1355,7 @@ ${a2.machine || "\u0E17\u0E38\u0E01\u0E40\u0E04\u0E23\u0E37\u0E48\u0E2D\u0E07"} 
         body += S(textX, y + 1.01, textW, 0.14, `หยุด ${fmt(v.downtime)} นาที · สาเหตุหลัก: ${v.mainDowntimeCause}${v.mainDowntimeCauseMinutes ? " " + fmt(v.mainDowntimeCauseMinutes) + " นาที" : ""}`, { size: 720, bold: true, color: "A44512" });
       });
       if (!machines.length) body += S(0.85, 2.1, 11.7, 0.7, "ไม่มีข้อมูลการผลิตของเครื่องจักรในเดือนที่เลือก", { size: 1300, color: "60758B", fill: "F4F8FC", line: "D7E4F1", radius: true });
-      body += footer(d.month, page + 1);
+      body += footer(d.month, slides.length + 1);
       slideImageRels[slides.length] = imageRefs;
       slides.push(slideXml(body));
     }
@@ -1541,6 +1744,7 @@ function findProductionCapacity(report) {
         const topNote = Object.entries(machineRow.issueNotes).sort((a, b) => b[1] - a[1])[0];
         return { ...machineRow, mainDowntimeCause: topCause && topCause[1] > 0 ? downtimeReasonSpecs.find((spec) => spec.key === topCause[0])?.label || "ไม่ระบุสาเหตุ" : "ไม่มีข้อมูลสาเหตุ", mainDowntimeCauseMinutes: topCause?.[1] || 0, mainNote: topNote?.[0] || "" };
       }).sort((a, b) => b.downtime - a.downtime),
+      downtimeCauseTotals: downtimeReasonSpecs.map((spec) => ({ key: spec.key, label: spec.label, minutes: Array.from(machineMap.values()).reduce((sum, row) => sum + (Number(row.downtimeCauses[spec.key]) || 0), 0) })),
       machineBreakdown: Array.from(machineMap.values()).map((machineRow) => {
         const topCause = Object.entries(machineRow.downtimeCauses).sort((a, b) => b[1] - a[1])[0];
         const topNote = Object.entries(machineRow.issueNotes).sort((a, b) => b[1] - a[1])[0];
@@ -1578,8 +1782,18 @@ function findProductionCapacity(report) {
       if (oldButton) button.className = oldButton.className;
       button.setAttribute("aria-label", "\u0E14\u0E32\u0E27\u0E19\u0E4C\u0E42\u0E2B\u0E25\u0E14\u0E23\u0E32\u0E22\u0E07\u0E32\u0E19\u0E1B\u0E23\u0E30\u0E08\u0E33\u0E40\u0E14\u0E37\u0E2D\u0E19 PowerPoint");
       button.addEventListener("click", async () => {
-        try { await downloadMonthlyPptx(readReport(report)); }
-        catch (error) { console.error("Monthly PowerPoint export failed", error); alert("สร้างไฟล์ PowerPoint ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง"); }
+        if (button.disabled) return;
+        const label = button.textContent;
+        button.disabled = true;
+        button.textContent = "กำลังสร้างไฟล์... / Building...";
+        try {
+          const data = readReport(report);
+          try { data.manpower = await globalThis.__JRTL_MANPOWER_SUMMARY__?.(data.month) || null; }
+          catch (error) { console.warn("Manpower data unavailable", error); data.manpower = null; }
+          await downloadMonthlyPptx(data);
+        }
+        catch (error) { console.error("Monthly PowerPoint export failed", error); alert("สร้างไฟล์ PowerPoint ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง / The PowerPoint file could not be created. Please try again."); }
+        finally { button.disabled = false; button.textContent = label; }
       });
       if (oldButton) oldButton.replaceWith(button);
       else {
