@@ -957,7 +957,10 @@ function updateTimeSheetSubmission_(payload) {
     }
     if (!oldRows.length) throw new Error("ไม่พบรายการที่ส่งแล้ว กรุณาโหลดหน้าใหม่");
     const first = oldRows[0].entry;
-    if (String(first.submittedAt || "") !== String(payload.expectedSubmittedAt || "")) throw new Error("ข้อมูลถูกแก้ไขไปแล้ว กรุณาโหลดหน้าใหม่ก่อนแก้ไขซ้ำ");
+    const expectedVersion = String(payload.expectedSubmittedAt || "");
+    const rawVersion = String(first.submittedAt || "");
+    const displayVersion = String(intervalSheet.getRange(oldRows[0].number, TIME_INTERVAL_HEADERS.indexOf("submittedAt") + 1).getDisplayValue() || "");
+    if (expectedVersion !== rawVersion && expectedVersion !== displayVersion) throw new Error("ข้อมูลถูกแก้ไขไปแล้ว กรุณาโหลดหน้าใหม่ก่อนแก้ไขซ้ำ");
     if (String(first.productionDate) !== String(payload.date) || toOriginalShift(first.shift) !== toOriginalShift(payload.shift) ||
         String(first.machineId) !== String(payload.machineId) || String(first.machineName) !== String(payload.machineName)) {
       throw new Error("ไม่สามารถย้ายรายการข้ามเครื่อง วันที่ หรือกะได้");
