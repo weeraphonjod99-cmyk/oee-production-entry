@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#176bb1"><title>ใบลงเวลาประจำเครื่อง · JRTL-PMS</title><link rel="stylesheet" href="./machine-time-sheet.css?v=20261212"></head>
+<body><main class="page">
+  <header class="top"><div><p class="eyebrow">JRTL PRODUCTION MANAGEMENT SYSTEM</p><h1>ใบลงเวลาประจำเครื่อง / Machine Time Sheet</h1><p class="muted">บันทึกงานเหมือนใบกระดาษ ระบุช่วงเวลาที่ทำจริงแล้วส่งยอดเข้า Google Sheet</p></div><a href="./index.html">← กลับหน้าเลือกเครื่อง</a></header>
+  <form id="time-form" novalidate>
+    <section class="panel"><div class="intro"><h2>ข้อมูลเครื่องและงานผลิต</h2><b id="machine-name">กำลังโหลดชื่อเครื่อง…</b></div>
+      <div class="form-grid">
+        <label class="field"><span>ชื่อพนักงานผู้กรอก <b class="required">*</b></span><input id="employee" name="employee" autocomplete="name" maxlength="80" required placeholder="ชื่อ–นามสกุล"></label>
+        <label class="field"><span>วันที่ผลิต <b class="required">*</b></span><input id="date" name="date" type="date" required></label>
+        <label class="field"><span>กะ <b class="required">*</b></span><select id="shift" name="shift"><option value="day">กลางวัน 08:00–20:00</option><option value="night">กลางคืน 20:00–08:00</option></select></label>
+        <label class="field"><span>เครื่องจักร <b class="required">*</b></span><input id="machine" name="machine" readonly></label>
+        <label class="field wide2"><span>รุ่น / Product <b class="required">*</b></span><input id="product" name="product" list="product-list" required placeholder="เลือกหรือพิมพ์รุ่นงาน"><datalist id="product-list"></datalist></label>
+        <label class="field"><span>Part No. <b class="required">*</b></span><input id="part" name="part" list="part-list" required placeholder="รหัสชิ้นงาน"><datalist id="part-list"></datalist></label>
+        <label class="field"><span>Step</span><input id="step" name="step" placeholder="เช่น 1/2 หรือ -"></label>
+        <label class="field wide2"><span>วัตถุดิบ / Material</span><input id="material" name="material" placeholder="ถ้ามี"></label>
+        <label class="field"><span>ความเร็วเครื่อง (ชิ้น/นาที) <b class="required">*</b></span><input id="speed" name="speed" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+        <label class="field"><span>จำนวนคาวิตี้ <b class="required">*</b></span><input id="cavity" name="cavity" type="number" min="1" step="1" inputmode="numeric" required></label>
+      </div><p class="muted" id="product-hint">เลือกจากรุ่นที่เคยผลิต หรือพิมพ์งานใหม่ได้</p>
+    </section>
+    <section class="panel"><div class="intro"><h2>ตารางช่วงเวลา / Time intervals</h2><span class="muted">ระบุเวลาเริ่ม–สิ้นสุดจริง ระบบคำนวณนาทีให้</span></div>
+      <div class="code-legend" id="code-legend"></div>
+      <div class="table-wrap"><table class="time-table"><thead><tr><th>#</th><th>เริ่ม</th><th>สิ้นสุด</th><th>รหัสงาน</th><th>ใช้เวลา</th><th>รายละเอียด / สาเหตุ เช่น ซ่อมอะไร</th><th></th></tr></thead><tbody id="time-rows"></tbody></table></div>
+      <div class="actions" style="margin-top:10px"><button class="button" id="add-row" type="button">+ เพิ่มช่วงเวลา</button><span class="muted">กะกลางคืนสามารถข้ามเที่ยงคืนได้ เช่น 23:00–01:30</span></div>
+      <div class="summary" id="time-summary"></div><div class="errors" id="time-errors" hidden></div>
+    </section>
+    <section class="panel"><h2>ยอดผลิตและบันทึก</h2><div class="form-grid">
+      <label class="field"><span>งานดี / Good <b class="required">*</b></span><input id="good" name="good" type="number" min="0" step="1" inputmode="numeric" required value="0"></label>
+      <label class="field"><span>งานเสีย / NG</span><input id="ng" name="ng" type="number" min="0" step="1" inputmode="numeric" value="0"></label>
+      <label class="field"><span>งานทดลอง / Test</span><input id="test" name="test" type="number" min="0" step="1" inputmode="numeric" value="0"></label>
+      <label class="field wide4"><span>หมายเหตุอื่น ๆ</span><textarea id="notes" name="notes" rows="2" placeholder="ข้อมูลเพิ่มเติมสำหรับหัวหน้างาน"></textarea></label>
+    </div><div class="actions"><button class="button" id="download" type="button">↓ บันทึกเป็นไฟล์แก้ไขได้</button><button class="button" id="import" type="button">↑ เปิดไฟล์เพื่อแก้ไข</button><input id="import-file" type="file" accept=".json,application/json" hidden><button class="button primary" id="submit" type="submit">ส่งยอดและตารางเวลาเข้า Google Sheet</button></div>
+    <p class="saved-note" id="saved-note">ร่างจะเก็บอัตโนมัติในเครื่องนี้ ก่อนส่งสามารถดาวน์โหลด JSON และเปิดกลับมาแก้ได้</p><p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+  </form><footer class="footer">ทุกครั้งที่กดส่ง ยอดและนาทีช่วงเวลารอบนั้นจะถูกส่งเป็นรายการเพิ่ม สามารถกรอกและส่งรอบถัดไปในวัน/กะ/งานเดียวกันได้</footer>
+</main><script src="./machine-time-sheet.js?v=20261212" defer></script></body></html>

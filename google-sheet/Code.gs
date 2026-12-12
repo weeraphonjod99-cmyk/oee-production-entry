@@ -9,6 +9,7 @@ const ONLINE_USER_SHEET = "app_online_users";
 const EMPLOYEE_STATUS_SHEET = "employee_machine_status";
 const ROLE_NOTIFICATION_SHEET = "role_notifications";
 const SUBMIT_HISTORY_SHEET = "submit_history";
+const TIME_INTERVAL_SHEET = "time_sheet_entries";
 const SUBMIT_HISTORY_SHEET_ID = 1754160605;
 const ONLINE_USER_ACTIVE_WINDOW_MS = 2 * 60 * 1000;
 const EMPLOYEE_STATUS_HEARTBEAT_MAX_AGE_MS = 16 * 60 * 60 * 1000;
@@ -348,6 +349,12 @@ const SUBMIT_HISTORY_NUMBER_HEADERS = [
   "machineSpeed",
   "cavityQty",
   "formattedRow",
+];
+
+const TIME_INTERVAL_HEADERS = [
+  "submissionId", "productionDate", "shift", "machineId", "machineName",
+  "productName", "partNo", "step", "entryUser", "startTime", "endTime",
+  "activityCode", "minutes", "detail", "submittedAt",
 ];
 
 const LOG_DATE_HEADERS = ["recordDate", "date"];
@@ -847,6 +854,12 @@ function appendLog(payload) {
       updatedAt: now.toISOString(),
       source: "google-sheet",
     }));
+    const submissionId = String(log.id);
+    const submittedDelta = Object.assign({}, log);
+    const timeIntervals = validateTimeIntervals(payload.timeIntervals);
+    if (timeIntervals.length && timeIntervalSubmissionExists(submissionId)) {
+      return log;
+    }
     const sheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
     const rows = sheet.getDataRange().getValues();
     const wantedKey = buildDuplicateOeeLogKey(log);
@@ -877,17 +890,19 @@ function appendLog(payload) {
         goodQty: nonNegativeNumber(payload.goodQty),
         ngQty: nonNegativeNumber(payload.ngQty),
       });
-      log.workMinutes = Math.max(minuteNumber(existing.workMinutes), minuteNumber(log.workMinutes));
+      [
+        "workMinutes", "normalMinutes", "changeoverMinutes", "inspectionMinutes",
+        "equipmentRepairMinutes", "moldRepairMinutes", "materialChangeMinutes",
+        "emergencyStopMinutes", "meetingMinutes", "plannedStopMinutes", "newModelMinutes",
+      ].forEach(function(field) {
+        log[field] = minuteNumber(existing[field]) + minuteNumber(submittedDelta[field]);
+      });
       log.timeSlots = log.minutesPerSlot > 0 ? roundNumber(log.workMinutes / log.minutesPerSlot) : log.timeSlots;
-      log.normalMinutes = Math.max(minuteNumber(existing.normalMinutes), minuteNumber(log.normalMinutes));
+      log.buttonDetails = [String(existing.buttonDetails || ""), String(submittedDelta.buttonDetails || "")].filter(Boolean).join("\n---\n");
+      log.note = [String(existing.note || ""), String(submittedDelta.note || "")].filter(Boolean).join("\n");
       log.updatedAt = now.toISOString();
       writeSerializedLogRow(sheet, existingRow, log);
       const formattedRow = updateFormattedOeeRow(log);
-      const submittedDelta = Object.assign({}, log, {
-        goodQty: nonNegativeNumber(payload.goodQty),
-        ngQty: nonNegativeNumber(payload.ngQty),
-        testQty: nonNegativeNumber(payload.testQty),
-      });
       appendSubmitHistory(submittedDelta, "บวกยอดรอบใหม่", formattedRow || { sheetName: LOG_SHEET, row: existingRow });
     } else {
       const formattedRow = appendFormattedOeeRow(log);
@@ -897,10 +912,70 @@ function appendLog(payload) {
     if (PRODUCTION_ORDER_SHEET_ENABLED) {
       log.productionOrderProgress = updateProductionOrderProgressFromLog(orderProgressLog);
     }
+    if (timeIntervals.length) appendTimeIntervals(submissionId, submittedDelta, timeIntervals);
     return log;
   } finally {
     lock.releaseLock();
   }
+}
+
+function validateTimeIntervals(raw) {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > 120) throw new Error("Invalid time intervals");
+  const allowed = { A: true, B: true, C: true, D: true, E: true, F: true, G: true, H: true, X: true, N: true };
+  return raw.map(function(item) {
+    const start = String(item && item.start || "");
+    const end = String(item && item.end || "");
+    const code = String(item && item.code || "");
+    const minutes = minuteNumber(item && item.minutes);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || !allowed[code] || minutes < 1 || minutes > 720) {
+      throw new Error("Invalid time interval row");
+    }
+    return { start: start, end: end, code: code, minutes: minutes, detail: String(item.detail || "").slice(0, 500) };
+  });
+}
+
+function timeIntervalSubmissionExists(submissionId) {
+  const sheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
+  const last = sheet.getLastRow();
+  return last > 1 && Boolean(sheet.getRange(2, 1, last - 1, 1).createTextFinder(submissionId).matchEntireCell(true).findNext());
+}
+
+function appendTimeIntervals(submissionId, log, intervals) {
+  const sheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
+  const values = intervals.map(function(item) {
+    return [
+      submissionId, String(log.date || ""), String(log.shift || ""), String(log.machineId || ""),
+      String(log.machineName || ""), String(log.productName || ""), String(log.partNo || ""),
+      String(log.step || "-"), String(log.entryUser || ""), item.start, item.end,
+      item.code, item.minutes, item.detail, String(log.submittedAt || ""),
+    ];
+  });
+  sheet.getRange(sheet.getLastRow() + 1, 1, values.length, TIME_INTERVAL_HEADERS.length).setValues(values);
+}
+
+function updateFormattedOeeRow(log) {
+  const sheet = findOeeMachineSheet(getWorkbook(), log.machineName, log.machineId);
+  if (!sheet) throw new Error("Machine sheet not found: " + log.machineName);
+  const layout = getOeeLayout(sheet);
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= OEE_FIRST_DATA_ROW) {
+    const width = layout.hasStep ? layout.step : layout.partNo;
+    const values = sheet.getRange(OEE_FIRST_DATA_ROW, 1, lastRow - OEE_FIRST_DATA_ROW + 1, width).getValues();
+    const wantedKey = buildDuplicateOeeLogKey(log);
+    for (let index = 0; index < values.length; index += 1) {
+      const cells = values[index];
+      const candidate = {
+        date: cells[layout.date - 1], shift: cells[layout.shift - 1], machineName: log.machineName,
+        partNo: cells[layout.partNo - 1], step: layout.hasStep ? cells[layout.step - 1] : "-",
+      };
+      if (buildDuplicateOeeLogKey(candidate) !== wantedKey) continue;
+      const row = OEE_FIRST_DATA_ROW + index;
+      writeOeeInputRow(sheet, layout, row, log);
+      return { sheetName: sheet.getName(), row: row };
+    }
+  }
+  return appendFormattedOeeRow(log);
 }
 
 function upsertLog(payload) {
