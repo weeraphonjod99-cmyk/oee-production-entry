@@ -358,6 +358,20 @@ const TIME_INTERVAL_HEADERS = [
   "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty",
 ];
 
+// One row per activity inside a 2-hour shift block, with its own quantities (machine-time-sheet.html).
+const SHIFT_BLOCK_SHEET = "บันทึกช่วงเวลา";
+const SHIFT_BLOCK_HEADERS = [
+  "submissionId", "productionDate", "shift", "machineId", "machineName", "block",
+  "startTime", "endTime", "activityCode", "activityLabel", "minutes",
+  "productName", "partNo", "step", "machineSpeed", "cavityQty",
+  "goodQty", "ngQty", "testQty", "speedTargetQty", "detail", "entryUser", "submittedAt",
+];
+const SHIFT_BLOCK_NUMBER_HEADERS = ["minutes", "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty", "speedTargetQty"];
+const SHIFT_BLOCK_CODE_LABELS = {
+  A: "ผลิตงาน", B: "เปลี่ยนรุ่น", C: "ตรวจสอบ", D: "ซ่อมเครื่อง", E: "ซ่อมแม่พิมพ์", F: "เปลี่ยนวัตถุดิบ",
+  G: "หยุดไม่ทราบสาเหตุ", H: "ประชุม / 5S / เปลี่ยนกะ", X: "หยุดตามแผน", N: "ทดลองงานใหม่",
+};
+
 const LOG_DATE_HEADERS = ["recordDate", "date"];
 
 const MACHINE_NUMBER_HEADERS = ["capacityUnits", "capacityMinutes", "rowCount"];
@@ -467,6 +481,9 @@ function doGet(e) {
     }
     if (action === "timeSheetStatus") {
       return jsonResponse({ ok: true, entries: getTimeSheetStatus(e.parameter || {}) });
+    }
+    if (action === "shiftBlocks") {
+      return jsonResponse({ ok: true, rows: getShiftBlocks_(e.parameter || {}) });
     }
     if (action === "machines") {
       return jsonResponse({ ok: true, machines: getMachines() });
@@ -867,6 +884,7 @@ function appendLog(payload) {
     const submissionId = String(log.id);
     const submittedDelta = Object.assign({}, log);
     const timeIntervals = validateTimeIntervals(payload.timeIntervals);
+    const blockRows = validateShiftBlockRows_(payload.blockRows);
     if (timeIntervals.length && timeIntervalSubmissionExists(submissionId)) {
       return log;
     }
@@ -923,6 +941,7 @@ function appendLog(payload) {
       log.productionOrderProgress = updateProductionOrderProgressFromLog(orderProgressLog);
     }
     if (timeIntervals.length) appendTimeIntervals(submissionId, submittedDelta, timeIntervals);
+    if (blockRows.length) appendShiftBlockRows_(submissionId, submittedDelta, blockRows);
     return log;
   } finally {
     lock.releaseLock();
@@ -936,6 +955,7 @@ function updateTimeSheetSubmission_(payload) {
   if (!submissionId || !String(payload.entryUser || "").trim()) throw new Error("Missing submission or employee");
   const replacement = validateTimeIntervals(payload.timeIntervals);
   if (!replacement.length) throw new Error("At least one time interval is required");
+  const replacementBlocks = validateShiftBlockRows_(payload.blockRows);
   const shiftBase = payload.shift === "night" ? 1200 : 480;
   const spans = replacement.map(function(item) {
     const startParts = item.start.split(":").map(Number), endParts = item.end.split(":").map(Number);
@@ -1006,11 +1026,120 @@ function updateTimeSheetSubmission_(payload) {
     // Keep the same submission ID, so subsequent corrections target this batch.
     oldRows.slice().reverse().forEach(function(item) { intervalSheet.deleteRow(item.number); });
     appendTimeIntervals(submissionId, updatedPayload, replacement);
+    if (replacementBlocks.length) {
+      deleteShiftBlockRowsBySubmission_(submissionId);
+      appendShiftBlockRows_(submissionId, updatedPayload, replacementBlocks);
+    }
     writeSerializedLogRow(logSheet, logRow, log);
     const formatted = updateFormattedOeeRow(log);
     appendSubmitHistory(Object.assign({}, updatedPayload, { note: "แก้ไขรอบส่งเดิม " + submissionId }), "แก้ไขยอดและช่วงเวลาที่ส่งแล้ว", formatted);
     return log;
   } finally { lock.releaseLock(); }
+}
+
+function validateShiftBlockRows_(raw) {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > 120) throw new Error("Invalid shift block rows");
+  const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
+  return raw.map(function(item) {
+    const start = String(item && item.start || ""), end = String(item && item.end || ""), code = String(item && item.code || "");
+    const block = String(item && item.block || "");
+    const minutes = minuteNumber(item && item.minutes);
+    if (!clock.test(start) || !clock.test(end) || !SHIFT_BLOCK_CODE_LABELS[code] || minutes < 1 || minutes > 720 ||
+        !/^([01]\d|2[0-3]):[0-5]\d–([01]\d|2[0-3]):[0-5]\d$/.test(block)) {
+      throw new Error("Invalid shift block row");
+    }
+    const qty = {};
+    ["goodQty", "ngQty", "testQty"].forEach(function(key) {
+      const value = Number(item[key] || 0);
+      if (!Number.isInteger(value) || value < 0 || value > 10000000) throw new Error("ยอดผลิตต้องเป็นจำนวนเต็มที่ไม่ติดลบ");
+      qty[key] = value;
+    });
+    const speed = item.machineSpeed == null || item.machineSpeed === "" ? 0 : Number(item.machineSpeed);
+    if (!Number.isFinite(speed) || speed < 0) throw new Error("Invalid block machine speed");
+    return {
+      block: block, start: start, end: end, code: code, minutes: minutes,
+      productName: String(item.productName || "").slice(0, 150), partNo: String(item.partNo || "").slice(0, 100),
+      machineSpeed: speed, goodQty: qty.goodQty, ngQty: qty.ngQty, testQty: qty.testQty,
+      detail: String(item.detail || "").slice(0, 500),
+    };
+  });
+}
+
+function ensureShiftBlockSheet_() {
+  const sheet = ensureSheet(SHIFT_BLOCK_SHEET, SHIFT_BLOCK_HEADERS);
+  if (sheet.getFrozenRows() < 1) sheet.setFrozenRows(1);
+  return sheet;
+}
+
+function appendShiftBlockRows_(submissionId, log, rows) {
+  const sheet = ensureShiftBlockSheet_();
+  const cavity = Number(log.cavityQty || 0) || 1;
+  const values = rows.map(function(item) {
+    const speedTarget = item.code === "A" && item.machineSpeed > 0 ? Math.round(item.machineSpeed * item.minutes * cavity) : "";
+    return [
+      submissionId, String(log.date || ""), String(log.shift || ""), String(log.machineId || ""), String(log.machineName || ""), item.block,
+      item.start, item.end, item.code, SHIFT_BLOCK_CODE_LABELS[item.code] || "", item.minutes,
+      item.productName || String(log.productName || ""), item.partNo || String(log.partNo || ""), String(log.step || "-"),
+      item.machineSpeed || Number(log.machineSpeed || 0), cavity,
+      item.goodQty, item.ngQty, item.testQty, speedTarget, item.detail, String(log.entryUser || ""), String(log.submittedAt || ""),
+    ];
+  });
+  const first = sheet.getLastRow() + 1;
+  const range = sheet.getRange(first, 1, values.length, SHIFT_BLOCK_HEADERS.length);
+  // Keep dates, clock times and the submission stamp as typed text so Sheets does not convert them.
+  range.setNumberFormat("@");
+  SHIFT_BLOCK_NUMBER_HEADERS.forEach(function(header) {
+    sheet.getRange(first, SHIFT_BLOCK_HEADERS.indexOf(header) + 1, values.length, 1).setNumberFormat("0.##");
+  });
+  range.setValues(values);
+}
+
+function deleteShiftBlockRowsBySubmission_(submissionId) {
+  const sheet = getWorkbook().getSheetByName(SHIFT_BLOCK_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return 0;
+  const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues();
+  const rows = [];
+  ids.forEach(function(row, index) { if (String(row[0]) === String(submissionId)) rows.push(index + 2); });
+  rows.reverse().forEach(function(row) { sheet.deleteRow(row); });
+  return rows.length;
+}
+
+function getShiftBlocks_(params) {
+  const machineId = String(params.machineId || "").trim();
+  const machineName = String(params.machineName || "").trim().toLowerCase();
+  const date = String(params.date || "").trim();
+  const shift = String(params.shift || "").trim();
+  if ((!machineId && !machineName) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (shift !== "day" && shift !== "night")) {
+    throw new Error("Machine, production date and shift are required");
+  }
+  const sheet = getWorkbook().getSheetByName(SHIFT_BLOCK_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const width = Math.min(sheet.getLastColumn(), SHIFT_BLOCK_HEADERS.length);
+  const headers = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getDisplayValues();
+  const result = [];
+  values.forEach(function(row) {
+    const entry = {};
+    headers.forEach(function(header, index) { entry[header] = row[index] || ""; });
+    if (formatRecordDate(entry.productionDate) !== date || toOriginalShift(entry.shift) !== toOriginalShift(shift)) return;
+    if (machineId && String(entry.machineId) !== machineId && (!machineName || String(entry.machineName).trim().toLowerCase() !== machineName)) return;
+    if (!machineId && String(entry.machineName).trim().toLowerCase() !== machineName) return;
+    result.push(entry);
+  });
+  // The edit check compares against the time-sheet entry stamp, so hand that back with each submission.
+  const versions = {};
+  const ids = {};
+  result.forEach(function(entry) { ids[entry.submissionId] = true; });
+  const intervalSheet = getWorkbook().getSheetByName(TIME_INTERVAL_SHEET);
+  if (intervalSheet && intervalSheet.getLastRow() > 1 && Object.keys(ids).length) {
+    const stampColumn = TIME_INTERVAL_HEADERS.indexOf("submittedAt") + 1;
+    const idValues = intervalSheet.getRange(2, 1, intervalSheet.getLastRow() - 1, 1).getDisplayValues();
+    const stampValues = intervalSheet.getRange(2, stampColumn, intervalSheet.getLastRow() - 1, 1).getDisplayValues();
+    idValues.forEach(function(row, index) { if (ids[row[0]] && !versions[row[0]]) versions[row[0]] = stampValues[index][0]; });
+  }
+  result.forEach(function(entry) { entry.version = versions[entry.submissionId] || entry.submittedAt; });
+  return result.slice(-500);
 }
 
 function validateTimeIntervals(raw) {
@@ -1180,10 +1309,21 @@ function deleteTimeSheetReport_(payload) {
     deleteRowsBottomUp(logSheet, matchingLogs.map(function(item) { return item.row; }));
     deleteRowsBottomUp(intervalSheet, intervalRows);
     if (machineSheet) deleteRowsBottomUp(machineSheet, oeeRows.map(function(item) { return item.row; }));
+    const blockSheet = getWorkbook().getSheetByName(SHIFT_BLOCK_SHEET);
+    const blockRowsToDelete = [];
+    if (blockSheet && blockSheet.getLastRow() > 1) {
+      const blockValues = blockSheet.getDataRange().getValues();
+      for (let index = 1; index < blockValues.length; index += 1) {
+        const entry = rowToObject(blockValues[0], blockValues[index]);
+        entry.productionDate = formatRecordDate(entry.productionDate);
+        if (matchesMachineShiftReport_(entry, target)) blockRowsToDelete.push(index + 1);
+      }
+      deleteRowsBottomUp(blockSheet, blockRowsToDelete);
+    }
 
     return {
       machineId: target.machineId, machineName: target.machineName, date: target.date, shift: target.shift,
-      deleted: { productionLogs: matchingLogs.length, timeIntervals: intervalRows.length, oeeRows: oeeRows.length },
+      deleted: { productionLogs: matchingLogs.length, timeIntervals: intervalRows.length, oeeRows: oeeRows.length, shiftBlockRows: blockRowsToDelete.length },
       auditRows: matchingLogs.length || oeeRows.length,
     };
   } finally { lock.releaseLock(); }
