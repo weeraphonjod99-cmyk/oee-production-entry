@@ -105,6 +105,19 @@ test("time sheet status returns the selected machine and shift with interval job
   assert.equal(result[0].goodQty, 4);
 });
 
+test("shift report deletion matcher stays scoped to the exact date, shift, and machine", () => {
+  const app = backend();
+  const target = { machineId: "M1", machineName: "Machine 1", date: "2026-12-12", shift: "day" };
+  const base = { date: "2026-12-12", shift: "白", machineId: "M1", machineName: "Machine 1" };
+  assert.equal(app.matchesMachineShiftReport_(base, target), true);
+  assert.equal(app.matchesMachineShiftReport_({ ...base, shift: "夜" }, target), false);
+  assert.equal(app.matchesMachineShiftReport_({ ...base, date: "2026-12-11" }, target), false);
+  assert.equal(app.matchesMachineShiftReport_({ ...base, machineId: "M2" }, target), false,
+    "a same-named row with a different machine ID must not be cleared");
+  assert.equal(app.matchesMachineShiftReport_({ ...base, machineId: "" }, target), true,
+    "legacy rows without machine ID can use the exact machine name");
+});
+
 test("time interval rows retain each interval's model and speed", () => {
   const app = backend();
   let saved;
