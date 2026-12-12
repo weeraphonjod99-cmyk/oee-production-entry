@@ -18,12 +18,12 @@
     { id: "pd-g-filter", order: 10, title: "ตัวกรองและสรุปช่วงที่เลือก", en: "Filters & selected period" },
     { id: "pd-g-target", order: 20, title: "ยอดผลิตเทียบเป้าหมาย", en: "Output vs target", long: true },
     { id: "pd-g-loss", order: 30, title: "การสูญเสียและ OEE", en: "Losses & OEE" },
-    { id: "pd-g-trend", order: 40, title: "แนวโน้มการผลิต", en: "Production trends" },
     { id: "pd-g-month", order: 50, title: "สรุปรายเดือน", en: "Monthly summary" },
     { id: "pd-g-maint", order: 70, title: "การเปลี่ยนรุ่นและการบำรุงรักษา", en: "Changeovers & maintenance" },
     { id: "pd-g-other", order: 80, title: "รุ่นงาน เครื่องจักร และกำลังคน", en: "Parts, machines & manpower" },
   ];
   const state = { date: "", shift: "all", signature: "" };
+  const FULL_KEY = "pd-dashboard-show-all";
 
   const num = (v) => Number(v) || 0;
   const fmt = (v, d = 0) => Number.isFinite(v) ? v.toLocaleString("th-TH", { maximumFractionDigits: d, minimumFractionDigits: d }) : "—";
@@ -233,7 +233,18 @@
     nav.id = "pd-nav";
     nav.className = "pd-nav";
     nav.setAttribute("aria-label", "หัวข้อใน Dashboard");
-    nav.innerHTML = `<a href="#pd-overview">ภาพรวม</a>` + GROUPS.map((g) => `<a href="#${g.id}">${g.title}</a>`).join("");
+    nav.innerHTML = `<button type="button" class="pd-nav-toggle" aria-pressed="false"></button><a href="#pd-overview">ภาพรวม</a>` + GROUPS.map((g) => `<a href="#${g.id}">${g.title}</a>`).join("");
+    const toggle = nav.querySelector(".pd-nav-toggle");
+    const setFull = (on) => {
+      document.body.classList.toggle("pd-full", on);
+      toggle.setAttribute("aria-pressed", String(on));
+      toggle.textContent = on ? "ซ่อนกราฟที่ซ้ำ" : "แสดงกราฟทั้งหมด";
+      toggle.title = on ? "กลับไปมุมมองแบบย่อ" : "แสดงกราฟเดิมที่ซ่อนไว้ (OEE donut, แนวโน้มรายวัน, กราฟรายกลุ่ม ฯลฯ)";
+      try { localStorage.setItem(FULL_KEY, on ? "1" : "0"); } catch {}
+    };
+    let saved = false; try { saved = localStorage.getItem(FULL_KEY) === "1"; } catch {}
+    setFull(saved);
+    toggle.addEventListener("click", () => setFull(!document.body.classList.contains("pd-full")));
     nav.addEventListener("click", (e) => {
       const a = e.target.closest("a"); if (!a) return;
       e.preventDefault();

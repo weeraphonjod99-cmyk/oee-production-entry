@@ -24,7 +24,7 @@
 .dashboard-layout > .oee-summary-chart { order: 31; }
 .dashboard-layout > .dashboard-downtime-intelligence { order: 32; }
 .dashboard-layout > .monthly-report > .mr-charts > * { order: 33; }
-/* 4 · trends */
+/* trends (hidden in the simplified view; shown after the losses group with "show all") */
 .dashboard-layout > .daily-pro-trend-panel { order: 41; }
 .dashboard-layout > .trend-panel { order: 42; }
 /* 5 · monthly */
@@ -199,3 +199,24 @@ body:not(.pd-expand-long) .dashboard-layout > .capacity-panel {
   body.monthly-report-print .dashboard-layout > .monthly-report > .mr-blue-chart-row,
   body.monthly-report-print .dashboard-layout > .monthly-report > .mr-charts { display: grid !important; }
 }
+
+/* Simplified view (default): hide charts that repeat the overview / machine tracker or are hard to read.
+   "แสดงกราฟทั้งหมด" in the section menu (body.pd-full) brings them back; the monthly PDF/print mode keeps them. */
+@media screen {
+  body:not(.pd-full):not(.monthly-report-print) .dashboard-layout > .oee-summary-chart,
+  body:not(.pd-full):not(.monthly-report-print) .dashboard-layout > .daily-pro-trend-panel,
+  body:not(.pd-full):not(.monthly-report-print) .dashboard-layout > .trend-panel,
+  body:not(.pd-full):not(.monthly-report-print) .dashboard-layout > [class="analysis-panel"],
+  body:not(.pd-full):not(.monthly-report-print) .dashboard-layout > .monthly-report > .mr-charts > *,
+  body:not(.pd-full):not(.monthly-report-print) .dashboard-layout > .monthly-report > .mr-blue-chart-row > [id$="-monthly-output-oee"],
+  body:not(.pd-full):not(.monthly-report-print) .dashboard-downtime-intelligence .dti-split,
+  body:not(.pd-full):not(.monthly-report-print) .dashboard-downtime-intelligence .dti-trend,
+  body:not(.pd-full) #pd-overview .pd-trend { display: none !important; }
+}
+.pd-nav-toggle {
+  flex: 0 0 auto; margin-right: 4px; padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600;
+  color: #fff; background: #17466f; border: 1px solid #17466f; cursor: pointer; white-space: nowrap;
+}
+.pd-nav-toggle[aria-pressed="true"] { color: #17466f; background: #fff; border-color: #9fc0e3; }
+.pd-nav-toggle:hover, .pd-nav-toggle:focus-visible { outline: 2px solid #9fc0e3; outline-offset: 1px; }
+@media print { .pd-nav-toggle { display: none; } }
