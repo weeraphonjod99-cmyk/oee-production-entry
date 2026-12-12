@@ -1834,6 +1834,7 @@ type EmployeeMachineCardView = {
   activityCode: string;
   activityStatus: string;
   isLiveActive: boolean;
+  currentShiftRecordCount: number;
   latestLog?: ProductionLog;
   localDraft?: StoredEmployeeDraft;
   logCount: number;
@@ -1859,7 +1860,7 @@ const EmployeeMachineCard = memo(function EmployeeMachineCard({
   machineOrderSummariesLoading,
   onOpen,
 }: EmployeeMachineCardProps) {
-  const { activityCode, activityStatus, isLiveActive, latestLog, localDraft, logCount, machine, orderSummary, productCount, sharedStatus, timerToneClass } = card;
+  const { activityCode, activityStatus, isLiveActive, currentShiftRecordCount, latestLog, localDraft, logCount, machine, orderSummary, productCount, sharedStatus, timerToneClass } = card;
   const sharedLiveMinutes = sharedStatus ? getSharedStatusLiveMinutes(sharedStatus, liveNowMs ? new Date(liveNowMs) : new Date()) : null;
   const sharedLiveDowntimeMinutes = sharedStatus
     ? downtimeFields.reduce((sum, field) => {
@@ -1875,12 +1876,13 @@ const EmployeeMachineCard = memo(function EmployeeMachineCard({
   const liveStatusTitle = activityStatus || "กำลังกรอกอยู่";
   const hiddenLocalDraft = localDraft as StoredEmployeeDraft;
   return (
-    <button className={`machine-icon-card ${isLiveActive ? timerToneClass : ""}`} onClick={() => onOpen(machine.id)} type="button">
+    <button className={`machine-icon-card ${isLiveActive ? timerToneClass : ""} ${currentShiftRecordCount > 0 ? "machine-has-shift-record" : ""}`} onClick={() => onOpen(machine.id)} type="button">
       <span className="machine-card-header">
         <span className="machine-icon-symbol">
           <StampingPressIcon />
         </span>
         <strong className="machine-card-name">{machine.name}</strong>
+        {currentShiftRecordCount > 0 && <span className="machine-shift-light" title={`บันทึกแล้วในกะนี้ ${currentShiftRecordCount} รายการ`} aria-label={`บันทึกแล้วในกะนี้ ${currentShiftRecordCount} รายการ`} />}
       </span>
       {isLiveActive && (
         <span className={`machine-activity-badge ${timerToneClass}`}>
@@ -2713,6 +2715,15 @@ function App() {
     }
     return map;
   }, [allLogs]);
+  const currentCardShift = getCurrentProductionShift(employeeReportNow);
+  const currentShiftRecordCountByMachineId = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const log of allLogs) {
+      if (log.date !== currentCardShift.date || normalizeShiftCode(log.shift) !== currentCardShift.shift) continue;
+      counts.set(log.machineId, (counts.get(log.machineId) ?? 0) + 1);
+    }
+    return counts;
+  }, [allLogs, currentCardShift.date, currentCardShift.shift]);
   const employeeSharedStatusByMachineId = useMemo(
     () => new Map(canonicalEmployeeSharedMachineStatuses.map((status) => [status.machineId, status])),
     [canonicalEmployeeSharedMachineStatuses],
@@ -2745,6 +2756,7 @@ function App() {
         return {
           activityCode: timerExcelCode,
           isLiveActive: Boolean(sharedStatus),
+          currentShiftRecordCount: currentShiftRecordCountByMachineId.get(machine.id) ?? 0,
           localDraft,
           machine,
           productCount: productCountByMachineId.get(machine.id) ?? 0,
@@ -2760,6 +2772,7 @@ function App() {
       draft.machineId,
       employeeStoredDraftByMachineId,
       employeeSharedStatusByMachineId,
+      currentShiftRecordCountByMachineId,
       machineLogSummaryByMachineId,
       machineOrderSummaryByMachineId,
       machines,
