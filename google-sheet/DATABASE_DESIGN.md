@@ -127,3 +127,16 @@ Recommended formula/helper columns can be created in a separate report sheet, no
 - ถ้าต้องทำ dashboard ใน Google Sheet ให้สร้าง sheet ใหม่ เช่น `dashboard` หรือ `pivot_oee` แล้วอ้างอิงจาก `production_logs`
 - ถ้ามีข้อมูลเก่าอยู่แล้ว ให้รัน `setupProductionWorkbook()` หลังวาง `Code.gs` เวอร์ชันใหม่ สคริปต์จะ rebuild header โดยอิงชื่อคอลัมน์เดิมเพื่อไม่ให้ตัวเลขเก่าเลื่อนผิดช่อง
 - `machines` และ `product_master` เป็น master data สามารถ import จาก CSV ได้ และควรล็อกหัวตารางกับคอลัมน์ key
+
+## บันทึกช่วงเวลา (shift time blocks)
+
+Written by `docs/machine-time-sheet.html` (2-hour block entry). One row per activity inside a 2-hour block.
+Totals still go through `appendLog`, so `production_logs` and the dashboard are unchanged.
+
+Columns: submissionId, productionDate, shift, machineId, machineName, block (`08:00–10:00`), startTime, endTime,
+activityCode (A–N), activityLabel, minutes, productName, partNo, step, machineSpeed, cavityQty, goodQty, ngQty,
+testQty, speedTargetQty (speed × minutes × cavity, A rows only), detail, entryUser, submittedAt.
+
+- GET `?action=shiftBlocks&machineName=…&date=…&shift=…` returns the rows with `version` for editing.
+- `updateTimeSheetSubmission` with `replacementBlocks` replaces one submission's rows.
+- `deleteTimeSheetReport` also removes the shift's rows here.
