@@ -17,7 +17,7 @@
         <label class="field"><span>จำนวนคาวิตี้ <b class="required">*</b></span><input id="cavity" name="cavity" type="number" min="1" step="1" inputmode="numeric" required></label>
       </div><p class="muted" id="product-hint">เลือกจากรุ่นที่เคยผลิต หรือพิมพ์งานใหม่ได้</p>
     </section>
-    <section class="panel"><div class="intro"><h2>บันทึกที่ส่งแล้วในกะนี้ / Shift record</h2><span class="muted" id="sent-note">กำลังตรวจสอบรายการที่ส่งเข้า Google Sheet…</span></div>
+    <section class="panel"><div class="intro"><h2>บันทึกที่ส่งแล้วในกะนี้ / Shift record</h2><div class="sent-tools"><span class="muted" id="sent-note">กำลังตรวจสอบรายการที่ส่งเข้า Google Sheet…</span><button class="button danger" id="clear-shift" type="button" hidden disabled>ล้างรายงานกะนี้ / Clear shift</button></div></div>
       <div class="summary" id="sent-summary"></div>
       <div class="table-wrap"><table class="time-table sent-table"><thead><tr><th>#</th><th>เริ่ม</th><th>สิ้นสุด</th><th>รหัส</th><th>รุ่น / Part No.</th><th>ความเร็ว</th><th>นาที</th><th>งานดี</th><th>ผู้กรอก / รายละเอียด</th></tr></thead><tbody id="sent-rows"></tbody></table></div>
     </section>
@@ -36,4 +36,4 @@
     <p class="saved-note" id="saved-note">ร่างจะเก็บอัตโนมัติในเครื่องนี้ ก่อนส่งสามารถดาวน์โหลด JSON และเปิดกลับมาแก้ได้</p><p class="status" id="status" role="status" aria-live="polite"></p>
     </section>
   </form><footer class="footer">ส่งยอดเพิ่มได้ตลอดกะ งานเดิมจะบวกสะสมใน Google Sheet เมื่อเปลี่ยนรุ่นให้ระบุรุ่นและความเร็วในช่วงเวลานั้น แล้วส่งยอดรอบใหม่</footer>
-</main><script src="./machine-time-sheet.js?v=20261212-4" defer></script></body></html>
+</main><script src="./machine-time-sheet.js?v=20261212-5" defer></script></body></html>
