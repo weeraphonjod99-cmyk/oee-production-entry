@@ -19,14 +19,19 @@
     menuButton.innerHTML = '<span aria-hidden="true">▦</span> สรุปรายงานประจำเดือน / Monthly Summary';
     menuButton.addEventListener('click', () => {
       dashboardButton.click();
-      window.setTimeout(() => {
+      let tries = 0;
+      const jump = () => {
         const report = document.querySelector('.monthly-report');
+        // On the reorganised dashboard the report box is flattened: wait for its section title, then scroll there.
+        const title = document.getElementById('pd-g-month');
+        if (report && !title && tries++ < 30) return void window.setTimeout(jump, 100);
         if (report) {
-          report.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          (title || report.querySelector('header') || report).scrollIntoView({ behavior: 'smooth', block: 'start' });
           report.setAttribute('tabindex', '-1');
           report.focus({ preventScroll: true });
         }
-      }, 180);
+      };
+      window.setTimeout(jump, 180);
     });
 
     if (reportButton?.parentElement === nav) reportButton.insertAdjacentElement('afterend', menuButton);
