@@ -434,6 +434,16 @@ function moveTimeSheetTabsFromMainWorkbook_(book) {
   });
 }
 
+// Run this once from the Apps Script editor (Run ▸ setupTimeSheetBook) to create the time record file now and
+// print its link in the execution log. Safe to run again: it only opens the existing file.
+function setupTimeSheetBook() {
+  const book = timeSheetBook_(true);
+  ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
+  ensureSheet(SHIFT_BLOCK_SHEET, SHIFT_BLOCK_HEADERS).setFrozenRows(1);
+  Logger.log("Time record file / ไฟล์บันทึกเวลา: " + book.getUrl());
+  return book.getUrl();
+}
+
 // Small helper for admins: the link to the time record file (null until the first time record is saved).
 function timeSheetSheet_(name) {
   const book = timeSheetBook_(false);
