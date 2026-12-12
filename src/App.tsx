@@ -1429,7 +1429,31 @@ function uniqueLogs(logs: ProductionLog[]) {
   for (const log of logs) {
     if (!map.has(log.id)) map.set(log.id, log);
   }
-  return [...map.values()].sort((a, b) => `${b.date}-${b.createdAt}`.localeCompare(`${a.date}-${a.createdAt}`));
+  const distinct = [...map.values()];
+  const mirrorKey = (log: ProductionLog) => [
+    log.date,
+    normalizeShiftCode(log.shift),
+    log.machineId || log.machineName,
+    log.productName,
+    log.partNo,
+    log.step || "-",
+  ].map((value) => String(value || "").trim().toLocaleLowerCase().replace(/\s+/g, " ")).join("|");
+  const amounts = (log: ProductionLog) => [log.goodQty, log.ngQty, log.testQty, log.normalMinutes]
+    .map((value) => Number(value) || 0);
+  const isLegacyMirror = (log: ProductionLog) => log.source === "excel-seed" || log.id.startsWith("legacy-");
+  const primaryByJob = new Map<string, number[]>();
+  for (const log of distinct) {
+    if (isLegacyMirror(log)) continue;
+    const key = mirrorKey(log);
+    const totals = primaryByJob.get(key) || [0, 0, 0, 0];
+    amounts(log).forEach((value, index) => { totals[index] += value; });
+    primaryByJob.set(key, totals);
+  }
+  return distinct.filter((log) => {
+    if (!isLegacyMirror(log)) return true;
+    const primary = primaryByJob.get(mirrorKey(log));
+    return !primary || !amounts(log).every((value, index) => Math.abs(value - primary[index]) < 0.01);
+  }).sort((a, b) => `${b.date}-${b.createdAt}`.localeCompare(`${a.date}-${a.createdAt}`));
 }
 
 function withCanonicalMachineName<T extends { machineId?: string; machineName?: string }>(
