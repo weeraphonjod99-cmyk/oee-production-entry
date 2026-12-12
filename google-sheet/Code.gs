@@ -595,7 +595,10 @@ function doPost(e) {
       const log = appendLog(body.payload || {});
       return jsonResponse({ ok: true, log });
     }
-    if (body.action === "upsertLog") {
+if (body.action === "deleteTimeSheetReport") {
+      return jsonResponse({ ok: true, deleted: deleteTimeSheetReport_(body.payload || {}) });
+    }
+        if (body.action === "upsertLog") {
       const log = upsertLog(body.payload || {});
       return jsonResponse({ ok: true, log });
     }
@@ -988,6 +991,115 @@ function getTimeSheetStatus(params) {
     result.push(entry);
   });
   return result.slice(-500);
+}
+
+function matchesMachineShiftReport_(record, target) {
+  if (formatRecordDate(record.date || record.productionDate) !== target.date) return false;
+  if (toOriginalShift(record.shift) !== toOriginalShift(target.shift)) return false;
+  const wantedId = String(target.machineId || "").trim();
+  const wantedName = String(target.machineName || "").trim().toLowerCase();
+  const recordId = String(record.machineId || "").trim();
+  const recordName = String(record.machineName || "").trim().toLowerCase();
+  if (wantedId && recordId) return recordId === wantedId;
+  if (wantedId && wantedName) return recordName === wantedName;
+  return Boolean(wantedName && recordName === wantedName);
+}
+
+function deleteTimeSheetReport_(payload) {
+  const user = requireDieSyncUser_(payload.token);
+  if (user.role !== "admin") throw new Error("เฉพาะ Administrator เท่านั้นที่ล้างรายงานได้");
+  const target = {
+    machineId: String(payload.machineId || "").trim(),
+    machineName: String(payload.machineName || "").trim(),
+    date: String(payload.date || "").trim(),
+    shift: String(payload.shift || "").trim(),
+  };
+  if ((!target.machineId && !target.machineName) || !/^\d{4}-\d{2}-\d{2}$/.test(target.date) || (target.shift !== "day" && target.shift !== "night")) {
+    throw new Error("กรุณาระบุเครื่อง วันที่ และกะให้ถูกต้อง");
+  }
+  if (!target.machineName && target.machineId) {
+    const machine = findMachineById(target.machineId);
+    if (machine) target.machineName = machine.name;
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const book = getWorkbook();
+    const logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
+    const logValues = logSheet.getDataRange().getValues();
+    const logHeaders = logValues[0] || LOG_HEADERS;
+    const matchingLogs = [];
+    for (let index = 1; index < logValues.length; index += 1) {
+      if (!logValues[index].some(function(cell) { return cell !== ""; })) continue;
+      const log = rowToObject(logHeaders, logValues[index]);
+      if (matchesMachineShiftReport_(log, target)) matchingLogs.push({ row: index + 1, log: log });
+    }
+
+    // Keep a full audit copy in submit_history before removing report rows.
+    matchingLogs.forEach(function(item) {
+      appendSubmitHistory(item.log, "ล้างรายงานเครื่อง/กะโดยผู้ดูแล", {
+        sheetName: LOG_SHEET, row: item.row, machineName: target.machineName, productionDate: target.date,
+        shift: target.shift, requestedBy: user.username,
+      });
+    });
+
+    const intervalSheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
+    const intervalValues = intervalSheet.getDataRange().getValues();
+    const intervalHeaders = intervalValues[0] || TIME_INTERVAL_HEADERS;
+    const intervalRows = [];
+    for (let index = 1; index < intervalValues.length; index += 1) {
+      if (!intervalValues[index].some(function(cell) { return cell !== ""; })) continue;
+      const entry = rowToObject(intervalHeaders, intervalValues[index]);
+      if (matchesMachineShiftReport_(entry, target)) intervalRows.push(index + 1);
+    }
+
+    const machineSheet = findOeeMachineSheet(book, target.machineName, target.machineId);
+    const oeeRows = [];
+    if (machineSheet && machineSheet.getLastRow() >= OEE_FIRST_DATA_ROW) {
+      const layout = getOeeLayout(machineSheet);
+      const width = machineSheet.getLastColumn();
+      const data = machineSheet.getRange(OEE_FIRST_DATA_ROW, 1, machineSheet.getLastRow() - OEE_FIRST_DATA_ROW + 1, width).getValues();
+      data.forEach(function(cells, offset) {
+        const candidate = {
+          date: cells[layout.date - 1], shift: cells[layout.shift - 1], machineId: target.machineId, machineName: target.machineName,
+        };
+        if (matchesMachineShiftReport_(candidate, target)) oeeRows.push({ row: OEE_FIRST_DATA_ROW + offset, cells: cells, layout: layout });
+      });
+    }
+
+    // Older records may exist only in the machine's OEE tab. Preserve their
+    // production values in the audit history before deleting those rows.
+    if (!matchingLogs.length && oeeRows.length) {
+      oeeRows.forEach(function(item) {
+        const cells = item.cells, layout = item.layout;
+        const archived = {
+          machineId: target.machineId, machineName: target.machineName,
+          date: cells[layout.date - 1], shift: cells[layout.shift - 1],
+          productName: cells[layout.productName - 1], partNo: cells[layout.partNo - 1],
+          step: layout.hasStep ? cells[layout.step - 1] : "-",
+          goodQty: cells[layout.goodQty - 1], ngQty: cells[layout.ngQty - 1], testQty: cells[layout.testQty - 1],
+          entryUser: "", note: "Archived from OEE machine row " + item.row,
+        };
+        appendSubmitHistory(archived, "ล้างรายงานเครื่อง/กะโดยผู้ดูแล", {
+          sheetName: machineSheet.getName(), row: item.row, requestedBy: user.username,
+        });
+      });
+    }
+
+    function deleteRowsBottomUp(sheet, rows) {
+      rows.sort(function(a, b) { return b - a; }).forEach(function(row) { sheet.deleteRow(row); });
+    }
+    deleteRowsBottomUp(logSheet, matchingLogs.map(function(item) { return item.row; }));
+    deleteRowsBottomUp(intervalSheet, intervalRows);
+    if (machineSheet) deleteRowsBottomUp(machineSheet, oeeRows.map(function(item) { return item.row; }));
+
+    return {
+      machineId: target.machineId, machineName: target.machineName, date: target.date, shift: target.shift,
+      deleted: { productionLogs: matchingLogs.length, timeIntervals: intervalRows.length, oeeRows: oeeRows.length },
+      auditRows: matchingLogs.length || oeeRows.length,
+    };
+  } finally { lock.releaseLock(); }
 }
 
 function updateFormattedOeeRow(log) {
