@@ -17,9 +17,13 @@
         <label class="field"><span>จำนวนคาวิตี้ <b class="required">*</b></span><input id="cavity" name="cavity" type="number" min="1" step="1" inputmode="numeric" required></label>
       </div><p class="muted" id="product-hint">เลือกจากรุ่นที่เคยผลิต หรือพิมพ์งานใหม่ได้</p>
     </section>
-    <section class="panel"><div class="intro"><h2>ตารางช่วงเวลา / Time intervals</h2><span class="muted">ระบุเวลาเริ่ม–สิ้นสุดจริง ระบบคำนวณนาทีให้</span></div>
+    <section class="panel"><div class="intro"><h2>บันทึกที่ส่งแล้วในกะนี้ / Shift record</h2><span class="muted" id="sent-note">กำลังตรวจสอบรายการที่ส่งเข้า Google Sheet…</span></div>
+      <div class="summary" id="sent-summary"></div>
+      <div class="table-wrap"><table class="time-table sent-table"><thead><tr><th>#</th><th>เริ่ม</th><th>สิ้นสุด</th><th>รหัส</th><th>รุ่น / Part No.</th><th>ความเร็ว</th><th>นาที</th><th>งานดี</th><th>ผู้กรอก / รายละเอียด</th></tr></thead><tbody id="sent-rows"></tbody></table></div>
+    </section>
+    <section class="panel"><div class="intro"><h2>เพิ่มช่วงเวลาและยอดรอบถัดไป / New entry</h2><span class="muted">รายการที่ส่งแล้วอยู่ด้านบน กรอกเพิ่มได้ตลอดกะ</span></div>
       <div class="code-legend" id="code-legend"></div>
-      <div class="table-wrap"><table class="time-table"><thead><tr><th>#</th><th>เริ่ม</th><th>สิ้นสุด</th><th>รหัสงาน</th><th>ใช้เวลา</th><th>รายละเอียด / สาเหตุ เช่น ซ่อมอะไร</th><th></th></tr></thead><tbody id="time-rows"></tbody></table></div>
+      <div class="table-wrap"><table class="time-table"><thead><tr><th>#</th><th>เริ่ม</th><th>สิ้นสุด</th><th>รหัสงาน</th><th>รุ่น / Product</th><th>Part No.</th><th>ความเร็ว ชิ้น/นาที</th><th>ใช้เวลา</th><th>รายละเอียด / สาเหตุ</th><th></th></tr></thead><tbody id="time-rows"></tbody></table></div>
       <div class="actions" style="margin-top:10px"><button class="button" id="add-row" type="button">+ เพิ่มช่วงเวลา</button><span class="muted">กะกลางคืนสามารถข้ามเที่ยงคืนได้ เช่น 23:00–01:30</span></div>
       <div class="summary" id="time-summary"></div><div class="errors" id="time-errors" hidden></div>
     </section>
@@ -31,5 +35,5 @@
     </div><div class="actions"><button class="button" id="download" type="button">↓ บันทึกเป็นไฟล์แก้ไขได้</button><button class="button" id="import" type="button">↑ เปิดไฟล์เพื่อแก้ไข</button><input id="import-file" type="file" accept=".json,application/json" hidden><button class="button primary" id="submit" type="submit">ส่งยอดและตารางเวลาเข้า Google Sheet</button></div>
     <p class="saved-note" id="saved-note">ร่างจะเก็บอัตโนมัติในเครื่องนี้ ก่อนส่งสามารถดาวน์โหลด JSON และเปิดกลับมาแก้ได้</p><p class="status" id="status" role="status" aria-live="polite"></p>
     </section>
-  </form><footer class="footer">ทุกครั้งที่กดส่ง ยอดและนาทีช่วงเวลารอบนั้นจะถูกส่งเป็นรายการเพิ่ม สามารถกรอกและส่งรอบถัดไปในวัน/กะ/งานเดียวกันได้</footer>
-</main><script src="./machine-time-sheet.js?v=20261212" defer></script></body></html>
+  </form><footer class="footer">ส่งยอดเพิ่มได้ตลอดกะ งานเดิมจะบวกสะสมใน Google Sheet เมื่อเปลี่ยนรุ่นให้ระบุรุ่นและความเร็วในช่วงเวลานั้น แล้วส่งยอดรอบใหม่</footer>
+</main><script src="./machine-time-sheet.js?v=20261212-2" defer></script></body></html>

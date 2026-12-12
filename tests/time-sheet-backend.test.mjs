@@ -68,3 +68,59 @@ test("another submission adds quantities and minutes, retaining each time sheet 
   app.appendLog(payload);
   assert.equal(calls.writes.length, 1, "retry with the same submission ID must not add again");
 });
+
+test("a machine sheet without Step updates its existing row", () => {
+  const app = backend();
+  const written = [];
+  const sheet = {
+    getLastRow: () => 4,
+    getRange: () => ({ getValues: () => [[1, "2026-12-11", "夜", "TEST ONLY", "TEST-PART"]] }),
+    getName: () => "1# OCP-80T",
+  };
+  app.getWorkbook = () => ({});
+  app.findOeeMachineSheet = () => sheet;
+  app.getOeeLayout = () => ({ hasStep: false, date: 2, shift: 3, partNo: 5 });
+  app.buildDuplicateOeeLogKey = log => String(log.step || "-");
+  app.writeOeeInputRow = (_sheet, _layout, row) => written.push(row);
+  app.appendFormattedOeeRow = () => { throw new Error("must update, not append"); };
+  const result = app.updateFormattedOeeRow({ machineName: "1# OCP-80T", partNo: "TEST-PART", step: "TEST" });
+  assert.equal(result.row, 4);
+  assert.deepEqual(written, [4]);
+});
+
+test("time sheet status returns the selected machine and shift with interval job details", () => {
+  const app = backend();
+  const headers = Array.from(vm.runInContext("TIME_INTERVAL_HEADERS", app));
+  const make = values => headers.map(header => values[header] ?? "");
+  const rows = [headers,
+    make({ submissionId: "one", productionDate: "2026-12-12", shift: "day", machineId: "M1", machineName: "Machine 1", productName: "Part A", partNo: "A1", startTime: "08:00", endTime: "08:05", activityCode: "A", minutes: 5, machineSpeed: 110, goodQty: 4 }),
+    make({ submissionId: "two", productionDate: "2026-12-12", shift: "night", machineId: "M1", machineName: "Machine 1", productName: "Part B", partNo: "B1", startTime: "20:00", endTime: "20:05", activityCode: "A", minutes: 5, machineSpeed: 90, goodQty: 2 }),
+    make({ submissionId: "three", productionDate: "2026-12-12", shift: "day", machineId: "M2", machineName: "Machine 2", productName: "Part C", startTime: "08:00", endTime: "08:05", activityCode: "A", minutes: 5 }),
+  ];
+  app.ensureSheet = () => ({ getLastRow: () => rows.length, getRange: (row, column, height) => ({ getDisplayValues: () => rows.slice(row - 1, row - 1 + height).map(item => item.slice(column - 1)) }) });
+  const result = app.getTimeSheetStatus({ machineId: "M1", machineName: "Machine 1", date: "2026-12-12", shift: "day" });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].productName, "Part A");
+  assert.equal(result[0].machineSpeed, 110);
+  assert.equal(result[0].goodQty, 4);
+});
+
+test("time interval rows retain each interval's model and speed", () => {
+  const app = backend();
+  let saved;
+  const sheet = { getLastRow: () => 1, getRange: () => ({ setValues: values => { saved = values; } }) };
+  app.ensureSheet = () => sheet;
+  const log = { date: "2026-12-12", shift: "day", machineId: "M1", machineName: "Machine 1", productName: "Part A", partNo: "A1", entryUser: "Operator", machineSpeed: 110, goodQty: 7 };
+  app.appendTimeIntervals("submission", log, [
+    { start: "08:00", end: "08:05", code: "A", minutes: 5, productName: "Part A", partNo: "A1", machineSpeed: 110 },
+    { start: "08:05", end: "08:10", code: "B", minutes: 5, productName: "Part B", partNo: "B1", machineSpeed: 90 },
+  ]);
+  const headers = Array.from(vm.runInContext("TIME_INTERVAL_HEADERS", app));
+  const speed = headers.indexOf("machineSpeed");
+  const product = headers.indexOf("productName");
+  const good = headers.indexOf("goodQty");
+  assert.equal(saved[0][good], 7);
+  assert.equal(saved[1][good], "");
+  assert.equal(saved[1][product], "Part B");
+  assert.equal(saved[1][speed], 90);
+});

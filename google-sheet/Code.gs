@@ -355,6 +355,7 @@ const TIME_INTERVAL_HEADERS = [
   "submissionId", "productionDate", "shift", "machineId", "machineName",
   "productName", "partNo", "step", "entryUser", "startTime", "endTime",
   "activityCode", "minutes", "detail", "submittedAt",
+  "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty",
 ];
 
 const LOG_DATE_HEADERS = ["recordDate", "date"];
@@ -463,6 +464,9 @@ function doGet(e) {
     if (action === "logs") {
       const limit = Number(e.parameter.limit || 500);
       return jsonResponse({ ok: true, logs: getLogs(limit) });
+    }
+    if (action === "timeSheetStatus") {
+      return jsonResponse({ ok: true, entries: getTimeSheetStatus(e.parameter || {}) });
     }
     if (action === "machines") {
       return jsonResponse({ ok: true, machines: getMachines() });
@@ -931,7 +935,13 @@ function validateTimeIntervals(raw) {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || !allowed[code] || minutes < 1 || minutes > 720) {
       throw new Error("Invalid time interval row");
     }
-    return { start: start, end: end, code: code, minutes: minutes, detail: String(item.detail || "").slice(0, 500) };
+    const machineSpeed = item.machineSpeed == null || item.machineSpeed === "" ? null : Number(item.machineSpeed);
+    if (machineSpeed != null && (!Number.isFinite(machineSpeed) || machineSpeed <= 0)) throw new Error("Invalid interval machine speed");
+    return {
+      start: start, end: end, code: code, minutes: minutes, detail: String(item.detail || "").slice(0, 500),
+      productName: String(item.productName || "").slice(0, 150), partNo: String(item.partNo || "").slice(0, 100),
+      machineSpeed: machineSpeed,
+    };
   });
 }
 
@@ -943,15 +953,41 @@ function timeIntervalSubmissionExists(submissionId) {
 
 function appendTimeIntervals(submissionId, log, intervals) {
   const sheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
-  const values = intervals.map(function(item) {
+  const values = intervals.map(function(item, index) {
     return [
       submissionId, String(log.date || ""), String(log.shift || ""), String(log.machineId || ""),
-      String(log.machineName || ""), String(log.productName || ""), String(log.partNo || ""),
+      String(log.machineName || ""), item.productName || String(log.productName || ""), item.partNo || String(log.partNo || ""),
       String(log.step || "-"), String(log.entryUser || ""), item.start, item.end,
       item.code, item.minutes, item.detail, String(log.submittedAt || ""),
+      item.machineSpeed == null ? Number(log.machineSpeed || 0) : item.machineSpeed, Number(log.cavityQty || 0),
+      index === 0 ? Number(log.goodQty || 0) : "", index === 0 ? Number(log.ngQty || 0) : "", index === 0 ? Number(log.testQty || 0) : "",
     ];
   });
   sheet.getRange(sheet.getLastRow() + 1, 1, values.length, TIME_INTERVAL_HEADERS.length).setValues(values);
+}
+
+function getTimeSheetStatus(params) {
+  const machineId = String(params.machineId || "").trim();
+  const machineName = String(params.machineName || "").trim().toLowerCase();
+  const date = String(params.date || "").trim();
+  const shift = String(params.shift || "").trim();
+  if ((!machineId && !machineName) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (shift !== "day" && shift !== "night")) {
+    throw new Error("Machine, production date and shift are required");
+  }
+  const sheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  const values = sheet.getRange(2, 1, last - 1, TIME_INTERVAL_HEADERS.length).getDisplayValues();
+  const result = [];
+  values.forEach(function(row) {
+    const entry = {};
+    TIME_INTERVAL_HEADERS.forEach(function(header, index) { entry[header] = row[index] || ""; });
+    if (String(entry.productionDate) !== date || toOriginalShift(entry.shift) !== toOriginalShift(shift)) return;
+    if (machineId && String(entry.machineId) !== machineId && (!machineName || String(entry.machineName).trim().toLowerCase() !== machineName)) return;
+    if (!machineId && String(entry.machineName).trim().toLowerCase() !== machineName) return;
+    result.push(entry);
+  });
+  return result.slice(-500);
 }
 
 function updateFormattedOeeRow(log) {
@@ -962,7 +998,9 @@ function updateFormattedOeeRow(log) {
   if (lastRow >= OEE_FIRST_DATA_ROW) {
     const width = layout.hasStep ? layout.step : layout.partNo;
     const values = sheet.getRange(OEE_FIRST_DATA_ROW, 1, lastRow - OEE_FIRST_DATA_ROW + 1, width).getValues();
-    const wantedKey = buildDuplicateOeeLogKey(log);
+    const wantedKey = buildDuplicateOeeLogKey(Object.assign({}, log, {
+      step: layout.hasStep ? log.step : "-",
+    }));
     for (let index = 0; index < values.length; index += 1) {
       const cells = values[index];
       const candidate = {

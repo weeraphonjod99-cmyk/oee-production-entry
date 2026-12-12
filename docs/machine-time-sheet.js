@@ -29,6 +29,8 @@
   let pendingSubmissionId = "";
   let sending = false;
   let saveTimer = null;
+  let sentEntries = [];
+  let statusRequest = 0;
 
   function setStatus(message, kind = "") { $("status").textContent = message; $("status").className = `status ${kind}`; }
   function getForm() { return Object.fromEntries(formIds.map(id => [id, $(id).value])); }
@@ -76,6 +78,15 @@
       const codeCell = tr.insertCell(); codeCell.className = "code-cell"; const select = document.createElement("select"); select.setAttribute("aria-label", `แถว ${index + 1} รหัสงาน`);
       codes.forEach(([code, label]) => select.add(new Option(`${code} · ${label}`, code))); select.value = row.code;
       select.addEventListener("change", () => { row.code = select.value; updateSummary(); scheduleSave(); }); codeCell.append(select);
+      for (const [field, className, placeholder] of [["productName", "job-cell", "ใช้รุ่นด้านบน"], ["partNo", "part-cell", "ใช้ Part No. ด้านบน"], ["machineSpeed", "speed-cell", "ใช้ความเร็วด้านบน"]]) {
+        const cell = tr.insertCell(); cell.className = className;
+        const input = document.createElement("input"); input.value = row[field] || ""; input.placeholder = placeholder;
+        input.setAttribute("aria-label", `แถว ${index + 1} ${field}`);
+        if (field === "machineSpeed") { input.type = "number"; input.min = "0.01"; input.step = "0.01"; input.inputMode = "decimal"; }
+        else if (field === "productName") input.setAttribute("list", "product-list");
+        else input.setAttribute("list", "part-list");
+        input.addEventListener("input", () => { row[field] = input.value; scheduleSave(); }); cell.append(input);
+      }
       const durationCell = tr.insertCell(); durationCell.className = "duration-cell"; durationCell.dataset.durationFor = row.id;
       const detailCell = tr.insertCell(); detailCell.className = "detail-cell"; const detail = document.createElement("input"); detail.value = row.detail; detail.placeholder = "เช่น ซ่อมเซนเซอร์ / เปลี่ยนแม่พิมพ์"; detail.setAttribute("aria-label", `แถว ${index + 1} รายละเอียด`);
       detail.addEventListener("input", () => { row.detail = detail.value; updateSummary(); scheduleSave(); }); detailCell.append(detail);
@@ -84,6 +95,63 @@
       body.append(tr);
     });
     updateSummary();
+  }
+  function jobFor(row) {
+    return {
+      productName: clean(row.productName) || clean($("product").value),
+      partNo: clean(row.partNo) || clean($("part").value),
+      machineSpeed: Number(row.machineSpeed || $("speed").value),
+    };
+  }
+  function localSentEntries() {
+    try {
+      const history = JSON.parse(localStorage.getItem(sentKey) || "[]");
+      return history.filter(item => item.payload?.date === $("date").value && item.payload?.shift === $("shift").value)
+        .flatMap(item => (item.payload.timeIntervals || []).map((row, index) => ({
+          submissionId: item.payload.id, productionDate: item.payload.date, shift: item.payload.shift,
+          machineId, machineName, productName: row.productName || item.payload.productName,
+          partNo: row.partNo || item.payload.partNo, machineSpeed: row.machineSpeed || item.payload.machineSpeed,
+          entryUser: item.payload.entryUser, startTime: row.start, endTime: row.end, activityCode: row.code,
+          minutes: row.minutes, detail: row.detail, goodQty: index === 0 ? item.payload.goodQty : "",
+          ngQty: index === 0 ? item.payload.ngQty : "", testQty: index === 0 ? item.payload.testQty : "",
+        })));
+    } catch { return []; }
+  }
+  function renderSent(entries = sentEntries, source = "Google Sheet") {
+    sentEntries = entries;
+    const body = $("sent-rows"); body.replaceChildren();
+    const totals = { minutes: 0, good: 0, ng: 0, test: 0 };
+    entries.forEach((entry, index) => {
+      totals.minutes += Number(entry.minutes || 0); totals.good += Number(entry.goodQty || 0);
+      totals.ng += Number(entry.ngQty || 0); totals.test += Number(entry.testQty || 0);
+      const tr = document.createElement("tr");
+      const cells = [index + 1, entry.startTime, entry.endTime, entry.activityCode, `${entry.productName || "—"} / ${entry.partNo || "—"}`,
+        entry.machineSpeed ? `${entry.machineSpeed} ชิ้น/นาที` : "—", `${entry.minutes || 0} นาที`, entry.goodQty === "" ? "—" : Number(entry.goodQty || 0).toLocaleString(),
+        `${entry.entryUser || "—"}${entry.detail ? ` · ${entry.detail}` : ""}`];
+      cells.forEach((value, position) => { const td = tr.insertCell(); td.textContent = String(value ?? ""); if (position === 7) td.className = "qty"; });
+      body.append(tr);
+    });
+    if (!entries.length) { const tr = document.createElement("tr"); const td = tr.insertCell(); td.colSpan = 9; td.className = "empty-record"; td.textContent = "กะนี้ยังไม่มีช่วงเวลาที่ส่งแล้ว"; body.append(tr); }
+    $("sent-summary").replaceChildren();
+    const hasUnknownQty = entries.some(entry => entry.goodQty === "" || entry.ngQty === "" || entry.testQty === "");
+    for (const [label, value] of [["ช่วงเวลา", `${entries.length} รายการ`], ["เวลารวม", duration(totals.minutes)], ["งานดี", `${totals.good.toLocaleString()}${hasUnknownQty ? "+" : ""}`], ["NG", `${totals.ng.toLocaleString()}${hasUnknownQty ? "+" : ""}`], ["Test", `${totals.test.toLocaleString()}${hasUnknownQty ? "+" : ""}`]]) {
+      const span = document.createElement("span"); const strong = document.createElement("strong"); strong.textContent = value; span.append(`${label} `, strong); $("sent-summary").append(span);
+    }
+    $("sent-note").textContent = `${dateLabel($("date").value)} · ${$("shift").value === "day" ? "กะเช้า" : "กะดึก"} · ข้อมูลจาก ${source}${hasUnknownQty ? " · ยอดบางช่วงเก่าที่ไม่บันทึกแยกช่วงแสดงเป็น +" : ""}`;
+  }
+  async function loadShiftStatus() {
+    const request = ++statusRequest, date = $("date").value, shift = $("shift").value;
+    renderSent(localSentEntries(), "รายการในเครื่องนี้");
+    if (!machineName || !date) return;
+    try {
+      const url = new URL(API); url.searchParams.set("action", "timeSheetStatus"); url.searchParams.set("machineId", machineId);
+      url.searchParams.set("machineName", machineName); url.searchParams.set("date", date); url.searchParams.set("shift", shift);
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 30000);
+      let response; try { response = await fetch(url, { cache: "no-store", signal: controller.signal }); } finally { clearTimeout(timer); }
+      const result = await response.json();
+      if (!response.ok || result.ok === false || !Array.isArray(result.entries)) throw new Error(result.error || "โหลดข้อมูลไม่ได้");
+      if (request === statusRequest && date === $("date").value && shift === $("shift").value) renderSent(result.entries, "Google Sheet");
+    } catch { if (request === statusRequest) $("sent-note").textContent += " · เชื่อมต่อชีตไม่ได้ แสดงข้อมูลที่เคยส่งจากเครื่องนี้"; }
   }
   function updateSummary() {
     const result = evaluate();
@@ -148,8 +216,8 @@
       if (data.machineId !== machineId && clean(data.machineName).toLowerCase() !== machineName.toLowerCase()) throw new Error("ไฟล์นี้เป็นของเครื่องอื่น กรุณาเปิดที่เครื่องให้ตรง");
       if (data.rows.length > 120 || data.rows.some(row => !codes.some(([code]) => code === row.code))) throw new Error("ข้อมูลช่วงเวลาไม่ถูกต้อง");
       applyForm(data.form);
-      rows = data.rows.map(row => ({ id: clean(row.id) || emptyRow().id, code: row.code, start: clean(row.start), end: clean(row.end), detail: clean(row.detail) }));
-      if (!rows.length) rows = [emptyRow()]; pendingSubmissionId = ""; render(); saveDraft(); setStatus("เปิดไฟล์แล้ว แก้ไขและส่งยอดได้", "success");
+      rows = data.rows.map(row => ({ id: clean(row.id) || emptyRow().id, code: row.code, start: clean(row.start), end: clean(row.end), detail: clean(row.detail), productName: clean(row.productName), partNo: clean(row.partNo), machineSpeed: clean(row.machineSpeed) }));
+      if (!rows.length) rows = [emptyRow()]; pendingSubmissionId = ""; render(); saveDraft(); void loadShiftStatus(); setStatus("เปิดไฟล์แล้ว แก้ไขและส่งยอดได้", "success");
     } catch (error) { setStatus(error.message || "เปิดไฟล์ไม่สำเร็จ", "error"); }
     $("import-file").value = "";
   }
@@ -161,6 +229,11 @@
     if (!(Number($("speed").value) > 0) || !(Number($("cavity").value) > 0)) return "กรุณาระบุความเร็วเครื่องและจำนวนคาวิตี้";
     if (result.errors.length) return result.errors[0];
     if (!result.intervals.length) return "กรุณาเพิ่มช่วงเวลาเริ่ม–สิ้นสุดอย่างน้อย 1 ช่วง";
+    const runningJobs = result.intervals.filter(item => item.row.code === "A").map(item => jobFor(item.row));
+    if (runningJobs.some(job => !job.productName || !job.partNo || !(job.machineSpeed > 0))) return "ช่วงเวลาผลิต A ต้องมีรุ่น Part No. และความเร็ว";
+    if (new Set(runningJobs.map(job => `${job.productName.toLowerCase()}|${job.partNo.toLowerCase()}|${job.machineSpeed}`)).size > 1) {
+      return "ในหนึ่งรอบส่งยอดให้มีรุ่นงานและความเร็วเดียวกัน กรุณาส่งยอดรุ่นเดิมก่อน แล้วเปลี่ยนรุ่นส่งรอบใหม่";
+    }
     const quantities = ["good", "ng", "test"].map(id => Number($(id).value || 0));
     if (quantities.some(number => !Number.isInteger(number) || number < 0)) return "ยอดผลิตต้องเป็นจำนวนเต็มที่ไม่ติดลบ";
     if (quantities.some(number => number > 0) && result.totals.A <= 0) return "มียอดผลิตแต่ยังไม่มีช่วงเวลา A ผลิตงาน";
@@ -168,15 +241,17 @@
   }
   function payloadFor(result) {
     const now = new Date(), date = $("date").value, shift = $("shift").value;
+    const running = result.intervals.find(item => item.row.code === "A");
+    const currentJob = running ? jobFor(running.row) : { productName: clean($("product").value), partNo: clean($("part").value), machineSpeed: Number($("speed").value) };
     const nextDate = localDate(new Date(Date.parse(`${date}T08:00:00+07:00`) + 86400000));
-    const details = result.intervals.sort((a, b) => a.from - b.from).map(item => `${item.row.start}–${item.row.end} | ${item.row.code} ${codes.find(([code]) => code === item.row.code)?.[1] || ""} | ${item.minutes} นาที${clean(item.row.detail) ? ` | ${clean(item.row.detail).replace(/\s+/g, " ")}` : ""}`);
+    const details = [...result.intervals].sort((a, b) => a.from - b.from).map(item => { const job = jobFor(item.row); return `${item.row.start}–${item.row.end} | ${item.row.code} ${codes.find(([code]) => code === item.row.code)?.[1] || ""} | ${item.minutes} นาที | ${job.productName} / ${job.partNo} · ${job.machineSpeed} ชิ้น/นาที${clean(item.row.detail) ? ` | ${clean(item.row.detail).replace(/\s+/g, " ")}` : ""}`; });
     const data = {
       id: pendingSubmissionId || (crypto.randomUUID ? crypto.randomUUID() : `time-${Date.now()}`), recordDate: localDate(now), recordTime: localTime(now), entryUser: clean($("employee").value), submittedAt: `${localDate(now)} ${localTime(now)}`,
-      timeIntervals: result.intervals.map(item => ({ start: item.row.start, end: item.row.end, code: item.row.code, minutes: item.minutes, detail: clean(item.row.detail).replace(/\s+/g, " ") })),
+      timeIntervals: result.intervals.map(item => ({ start: item.row.start, end: item.row.end, code: item.row.code, minutes: item.minutes, detail: clean(item.row.detail).replace(/\s+/g, " "), ...jobFor(item.row) })),
       buttonDetails: [`ตารางเวลา / Time Sheet | ${date} | ${shift} | ผู้กรอก ${clean($("employee").value)}`, ...details, `รวม ${result.total} นาที · A ${result.totals.A} นาที · หยุด ${result.total - result.totals.A} นาที`].join("\n"),
       date, shift, shiftStartAt: `${date}T${shift === "night" ? "20:00" : "08:00"}:00+07:00`, shiftEndAt: shift === "night" ? `${nextDate}T08:00:00+07:00` : `${date}T20:00:00+07:00`,
-      machineId, machineName, productName: clean($("product").value), partNo: clean($("part").value), step: clean($("step").value) || "-", materialOfProduction: clean($("material").value),
-      workMinutes: result.total, timeSlots: Math.round(result.total / 5), minutesPerSlot: 5, normalMinutes: result.totals.A, machineSpeed: Number($("speed").value), cavityQty: Number($("cavity").value),
+      machineId, machineName, productName: currentJob.productName, partNo: currentJob.partNo, step: clean($("step").value) || "-", materialOfProduction: clean($("material").value),
+      workMinutes: result.total, timeSlots: Math.round(result.total / 5), minutesPerSlot: 5, normalMinutes: result.totals.A, machineSpeed: currentJob.machineSpeed, cavityQty: Number($("cavity").value),
       goodQty: Number($("good").value || 0), ngQty: Number($("ng").value || 0), testQty: Number($("test").value || 0), note: clean($("notes").value), createdAt: now.toISOString(), updatedAt: now.toISOString(), source: "google-sheet",
     };
     codes.forEach(([code, , field]) => { if (field) data[field] = result.totals[code]; });
@@ -188,15 +263,15 @@
     if (error) { setStatus(error, "error"); return; }
     const payload = payloadFor(result); pendingSubmissionId = payload.id; saveDraft(); sending = true; $("submit").disabled = true; $("submit").textContent = "กำลังส่งตามคิว…"; setStatus("กำลังส่งข้อมูลไป Google Sheet กรุณารอการยืนยัน");
     try {
-      const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 60000);
+      const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 180000);
       let response;
       try { response = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "appendLog", payload }), signal: controller.signal }); }
       finally { clearTimeout(timeout); }
       const text = await response.text(); let answer; try { answer = JSON.parse(text); } catch { throw new Error("คำตอบจาก Google Sheet ไม่ถูกต้อง"); }
       if (!response.ok || answer.ok === false) throw new Error(answer.error || "ส่งยอดไม่สำเร็จ");
-      try { const history = JSON.parse(localStorage.getItem(sentKey) || "[]"); history.unshift({ payload, sentAt: new Date().toISOString() }); localStorage.setItem(sentKey, JSON.stringify(history.slice(0, 20))); } catch {}
+      try { const history = JSON.parse(localStorage.getItem(sentKey) || "[]"); if (!history.some(item => item.payload?.id === payload.id)) history.unshift({ payload, sentAt: new Date().toISOString() }); localStorage.setItem(sentKey, JSON.stringify(history.slice(0, 120))); } catch {}
       pendingSubmissionId = ""; rows = [emptyRow()]; ["good", "ng", "test"].forEach(id => { $(id).value = "0"; }); $("notes").value = "";
-      render(); saveDraft(); setStatus(`ส่งยอดและตารางเวลาเข้า Google Sheet แล้ว · ${machineName} · ${dateLabel(payload.date)} · ${payload.entryUser}`, "success");
+      render(); saveDraft(); void loadShiftStatus(); setStatus(`ส่งยอดและตารางเวลาเข้า Google Sheet แล้ว · ${machineName} · ${dateLabel(payload.date)} · ${payload.entryUser}`, "success");
     } catch (caught) { setStatus(`ยังยืนยันการบันทึกไม่ได้: ${caught.message || "เครือข่ายขัดข้อง"} · ร่างยังอยู่ กดส่งซ้ำได้ด้วยรหัสรายการเดิม`, "error"); saveDraft(); }
     finally { sending = false; $("submit").disabled = false; $("submit").textContent = "ส่งยอดและตารางเวลาเข้า Google Sheet"; }
   }
@@ -205,7 +280,13 @@
     $("machine").value = machineName; $("machine-name").textContent = machineName || "ไม่พบชื่อเครื่อง"; document.title = `${machineName || "ใบลงเวลา"} · JRTL-PMS`;
     $("date").value = localDate(); $("shift").value = Number(localTime().slice(0, 2)) >= 20 || Number(localTime().slice(0, 2)) < 8 ? "night" : "day";
     if ($("shift").value === "night" && Number(localTime().slice(0, 2)) < 8) $("date").value = localDate(new Date(Date.now() - 86400000));
-    try { const saved = JSON.parse(localStorage.getItem(draftKey) || "null"); if (saved?.format === "jrtl-time-sheet-v1" && saved.machineName === machineName) { applyForm(saved.form); if (Array.isArray(saved.rows) && saved.rows.length) rows = saved.rows; pendingSubmissionId = clean(saved.pendingSubmissionId); } } catch {}
+    try { const saved = JSON.parse(localStorage.getItem(draftKey) || "null"); if (saved?.format === "jrtl-time-sheet-v1" && saved.machineName === machineName) {
+      const currentDate = $("date").value, currentShift = $("shift").value;
+      applyForm(saved.form); if (Array.isArray(saved.rows) && saved.rows.length) rows = saved.rows; pendingSubmissionId = clean(saved.pendingSubmissionId);
+      if (!pendingSubmissionId && rows.every(row => !row.start && !row.end && !row.detail) && (saved.form.date !== currentDate || saved.form.shift !== currentShift)) {
+        $("date").value = currentDate; $("shift").value = currentShift; rows = [emptyRow()];
+      }
+    } } catch {}
     const qrEmployee = sessionStorage.getItem(`jrtl-time-sheet-employee:${initialName.toLowerCase()}`);
     if (qrEmployee) { $("employee").value = clean(qrEmployee); sessionStorage.removeItem(`jrtl-time-sheet-employee:${initialName.toLowerCase()}`); }
     else if (params.get("employee")) $("employee").value = clean(params.get("employee"));
@@ -214,7 +295,8 @@
     $("download").addEventListener("click", downloadDraft); $("import").addEventListener("click", () => $("import-file").click()); $("import-file").addEventListener("change", event => importDraft(event.target.files[0]));
     $("product").addEventListener("change", matchProduct); $("part").addEventListener("change", matchProduct);
     $("time-form").addEventListener("input", scheduleSave); $("time-form").addEventListener("change", () => { updateSummary(); scheduleSave(); }); $("time-form").addEventListener("submit", submit);
-    render(); void loadMachineData();
+    for (const id of ["date", "shift"]) $(id).addEventListener("change", () => { void loadShiftStatus(); });
+    render(); void loadMachineData().then(() => loadShiftStatus());
   }
   init();
 })();
