@@ -15,7 +15,6 @@
   ];
   const GROUPS = [
     { id: "pd-g-machine", order: 5, title: "ติดตามกำลังผลิตรายเครื่อง", en: "Machine performance tracker" },
-    { id: "pd-g-filter", order: 10, title: "ตัวกรองและสรุปช่วงที่เลือก", en: "Filters & selected period" },
     { id: "pd-g-target", order: 20, title: "ยอดผลิตเทียบเป้าหมาย", en: "Output vs target", long: true },
     { id: "pd-g-loss", order: 30, title: "การสูญเสียและ OEE", en: "Losses & OEE" },
     { id: "pd-g-month", order: 50, title: "สรุปรายเดือน", en: "Monthly summary" },
