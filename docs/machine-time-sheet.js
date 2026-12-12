@@ -133,7 +133,12 @@
     });
     if (!entries.length) { const tr = document.createElement("tr"); const td = tr.insertCell(); td.colSpan = 9; td.className = "empty-record"; td.textContent = "กะนี้ยังไม่มีช่วงเวลาที่ส่งแล้ว"; body.append(tr); }
     $("sent-summary").replaceChildren();
-    const hasUnknownQty = entries.some(entry => entry.goodQty === "" || entry.ngQty === "" || entry.testQty === "");
+    const quantitiesBySubmission = new Map();
+    entries.forEach(entry => {
+      const id = entry.submissionId || `${entry.startTime}-${entry.endTime}`;
+      quantitiesBySubmission.set(id, (quantitiesBySubmission.get(id) || false) || entry.goodQty !== "");
+    });
+    const hasUnknownQty = [...quantitiesBySubmission.values()].some(known => !known);
     for (const [label, value] of [["ช่วงเวลา", `${entries.length} รายการ`], ["เวลารวม", duration(totals.minutes)], ["งานดี", `${totals.good.toLocaleString()}${hasUnknownQty ? "+" : ""}`], ["NG", `${totals.ng.toLocaleString()}${hasUnknownQty ? "+" : ""}`], ["Test", `${totals.test.toLocaleString()}${hasUnknownQty ? "+" : ""}`]]) {
       const span = document.createElement("span"); const strong = document.createElement("strong"); strong.textContent = value; span.append(`${label} `, strong); $("sent-summary").append(span);
     }
