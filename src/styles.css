@@ -612,6 +612,31 @@ h3 {
   transform: translateY(-1px);
 }
 
+.machine-card-open {
+  display: contents;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.machine-card-reset {
+  justify-self: start;
+  border: 1px solid #b9d4c3;
+  border-radius: 7px;
+  padding: 6px 10px;
+  background: #f1faf4;
+  color: #17683a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.machine-card-reset:hover,
+.machine-card-reset:focus-visible { background: #dcfce7; border-color: #22a35a; outline: 2px solid #bbf7d0; }
+
 .machine-has-shift-record { border-color: #22c55e; }
 .machine-shift-light {
   width: 28px;
