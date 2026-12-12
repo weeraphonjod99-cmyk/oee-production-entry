@@ -175,8 +175,11 @@
     render();
   }
 
-  function compute() {
-    const keys = monthKeys();
+  function compute(endKey) {
+    const keys = endKey ? Array.from({ length: MONTHS }, (_, index) => {
+      const [year, month] = endKey.split("-").map(Number);
+      return monthKey(new Date(year, month - 1 - (MONTHS - 1 - index), 1));
+    }) : monthKeys();
     const activeAt = (person, day) => (!person.start || person.start <= day) && (!person.end || person.end > day);
     const months = keys.map((key, index) => {
       const end = monthEnd(key);
@@ -337,4 +340,26 @@
   if (document.documentElement) observer.observe(document.documentElement, { childList: true, subtree: true });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, { once: true });
   else mount();
+
+  // Used by the monthly PowerPoint export: 12 months of headcount ending at endKey ("YYYY-MM").
+  // Loads the employee data first if the dashboard has not loaded it yet. Resolves to null when
+  // the data cannot be loaded.
+  window.__JRTL_MANPOWER_SUMMARY__ = async endKey => {
+    if (state !== "ready") {
+      if (state === "loading") {
+        for (let i = 0; i < 60 && state === "loading"; i += 1) await new Promise(resolve => setTimeout(resolve, 250));
+      } else {
+        await load(true);
+      }
+    }
+    if (state !== "ready") return null;
+    return compute(endKey).map(month => ({
+      month: month.key,
+      end: month.end,
+      headcount: month.headcount,
+      hires: month.hires,
+      leaves: month.leaves,
+      byDept: Object.fromEntries(month.byDept),
+    }));
+  };
 })();
