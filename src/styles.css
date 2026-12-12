@@ -614,16 +614,16 @@ h3 {
 
 .machine-has-shift-record { border-color: #22c55e; }
 .machine-shift-light {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   border-radius: 50%;
   background: #16a34a;
-  box-shadow: 0 0 0 3px #dcfce7, 0 0 12px #22c55e;
-  animation: machine-shift-light-pulse 1.4s ease-in-out infinite;
+  box-shadow: 0 0 0 5px #dcfce7, 0 0 20px 5px #22c55e;
+  animation: machine-shift-light-pulse 1s ease-in-out infinite;
 }
 @keyframes machine-shift-light-pulse {
-  50% { opacity: .35; box-shadow: 0 0 0 3px #dcfce7, 0 0 2px #22c55e; }
+  50% { opacity: .2; box-shadow: 0 0 0 9px #bbf7d0, 0 0 2px #22c55e; }
 }
 @media (prefers-reduced-motion: reduce) {
   .machine-shift-light { animation: none; }

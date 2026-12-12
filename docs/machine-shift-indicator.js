@@ -13,6 +13,8 @@
   };
   const machineName = card => card.querySelector('.machine-card-name')?.textContent?.trim() || '';
   const update = (card, count) => {
+    const duplicates = card.querySelectorAll('.machine-shift-light');
+    duplicates.forEach((item, index) => { if (index > 0) item.remove(); });
     let light = card.querySelector('.machine-shift-light');
     if (count > 0 && !light) {
       light = document.createElement('span');
@@ -72,6 +74,7 @@
       document.querySelectorAll('.machine-icon-card').forEach(card => update(card, 0));
     }
     document.querySelectorAll('.machine-icon-card').forEach(card => {
+      card.querySelectorAll('.machine-shift-light').forEach((item, index) => { if (index > 0) item.remove(); });
       if (!seen.has(card)) { seen.add(card); observer.observe(card); }
     });
   };
