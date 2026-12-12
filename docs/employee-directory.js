@@ -208,6 +208,13 @@
     return true;
   };
 
+  window.__JRTL_OPEN_EMPLOYEE_DEPARTMENT__ = name => {
+    searchText = "";
+    departmentFilter = String(name || "");
+    openDirectory();
+    return true;
+  };
+
   function closeDirectory() {
     document.body.classList.remove("jrtl-directory-open");
     document.querySelector(".employee-directory-nav")?.classList.remove("active");
