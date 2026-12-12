@@ -39,6 +39,42 @@
       return session?.role === "admin" && session?.dieSyncToken ? session : null;
     } catch { return null; }
   }
+  function adminTokenExpired(session) {
+    try {
+      const body = JSON.parse(atob(session.dieSyncToken.split(".")[0].replace(/-/g, "+").replace(/_/g, "/")));
+      return !Number.isFinite(body.e) || body.e <= Date.now();
+    } catch { return true; }
+  }
+  function showClearAuth(session = currentAdminSession()) {
+    $("clear-auth").hidden = false;
+    $("clear-auth-user").value = session?.username || "";
+    $("clear-auth-status").textContent = "";
+    $("clear-auth-password").focus();
+  }
+  async function reauthenticateClear() {
+    const username = clean($("clear-auth-user").value).toLowerCase();
+    const password = $("clear-auth-password").value;
+    if (!username || !password) { $("clear-auth-status").textContent = "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน"; return; }
+    const button = $("clear-auth-submit"); button.disabled = true;
+    $("clear-auth-status").textContent = "กำลังยืนยันบัญชีผู้ดูแล…";
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 30000);
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(password));
+      $("clear-auth-password").value = "";
+      const passwordHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      const response = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "signIn", payload: { username, passwordHash } }), signal: controller.signal });
+      const answer = await response.json();
+      if (!response.ok || !answer.ok || answer.session?.role !== "admin" || !answer.session?.dieSyncToken) {
+        throw new Error(answer.error || "บัญชีนี้ไม่มีสิทธิ์ผู้ดูแล หรือรหัสผ่านไม่ถูกต้อง");
+      }
+      localStorage.setItem("oee-production-session-v1", JSON.stringify(answer.session));
+      $("clear-auth").hidden = true;
+      setStatus("เข้าสู่ระบบผู้ดูแลอีกครั้งแล้ว หากต้องการล้างรายงาน กรุณากดปุ่มล้างและยืนยันใหม่", "success");
+    } catch (error) {
+      $("clear-auth-status").textContent = error.name === "AbortError" ? "การยืนยันหมดเวลา กรุณาลองอีกครั้ง" : (error.message || "ยืนยันบัญชีไม่สำเร็จ");
+    } finally { clearTimeout(timer); $("clear-auth-password").value = ""; button.disabled = false; }
+  }
   function getForm() { return Object.fromEntries(formIds.map(id => [id, $(id).value])); }
   function applyForm(values = {}) { formIds.forEach(id => { if (values[id] != null) $(id).value = String(values[id]); }); }
   function saveDraft() {
@@ -168,7 +204,8 @@
   }
   async function clearShiftReport() {
     const session = currentAdminSession();
-    if (!session) { setStatus("ต้องเข้าสู่ระบบด้วยบัญชี Administrator เพื่อจัดการรายงาน", "error"); return; }
+    if (!session) { showClearAuth(); setStatus("ต้องเข้าสู่ระบบด้วยบัญชี Administrator เพื่อจัดการรายงาน", "error"); return; }
+    if (adminTokenExpired(session)) { showClearAuth(session); setStatus("สิทธิ์ผู้ดูแลหมดอายุ กรุณาเข้าสู่ระบบอีกครั้งก่อนล้างรายงาน", "error"); return; }
     if (!sentEntries.length) { setStatus("ไม่พบรายการของเครื่อง วันที่ และกะนี้", "error"); return; }
     const date = $("date").value, shift = $("shift").value;
     const shiftLabel = shift === "day" ? "กะเช้า" : "กะดึก";
@@ -190,7 +227,10 @@
       const removed = answer.deleted?.deleted || {};
       setStatus(`ล้างรายงานแล้ว · ${target} · ยอด ${Number(removed.productionLogs || 0).toLocaleString()} รายการ · ช่วงเวลา ${Number(removed.timeIntervals || 0).toLocaleString()} แถว`, "success");
     } catch (error) {
-      setStatus(`ล้างรายงานไม่สำเร็จ: ${error.message || "กรุณาลองอีกครั้ง"}`, "error");
+      if (String(error.message).includes("SYNC_LOGIN_REQUIRED")) {
+        showClearAuth(session);
+        setStatus("สิทธิ์ผู้ดูแลหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง แล้วกดล้างรายงานใหม่", "error");
+      } else setStatus(`ล้างรายงานไม่สำเร็จ: ${error.message || "กรุณาลองอีกครั้ง"}`, "error");
     } finally { button.textContent = "ล้างรายงานกะนี้ / Clear shift"; button.disabled = !sentEntries.length || !$('sent-note').textContent.includes('ข้อมูลจาก Google Sheet'); }
   }
   function updateSummary() {
@@ -336,6 +376,10 @@
     $("code-legend").replaceChildren(...codes.map(([code, label]) => { const span = document.createElement("span"); const b = document.createElement("b"); b.textContent = code; span.append(b, ` ${label}`); return span; }));
     $("add-row").addEventListener("click", () => { if (rows.length >= 120) { setStatus("เพิ่มได้สูงสุด 120 ช่วงเวลาต่อร่าง", "error"); return; } rows.push(emptyRow()); render(); scheduleSave(); });
     $("clear-shift")?.addEventListener("click", clearShiftReport);
+    $("clear-auth-submit").addEventListener("click", reauthenticateClear);
+    for (const id of ["clear-auth-user", "clear-auth-password"]) $(id).addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); void reauthenticateClear(); }
+    });
     $("download").addEventListener("click", downloadDraft); $("import").addEventListener("click", () => $("import-file").click()); $("import-file").addEventListener("change", event => importDraft(event.target.files[0]));
     $("product").addEventListener("change", matchProduct); $("part").addEventListener("change", matchProduct);
     $("time-form").addEventListener("input", scheduleSave); $("time-form").addEventListener("change", () => { updateSummary(); scheduleSave(); }); $("time-form").addEventListener("submit", submit);
