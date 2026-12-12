@@ -10,6 +10,21 @@
   let lastError = "";
   let searchText = "";
   let departmentFilter = "";
+  let viewMode = "list";
+  try { if (localStorage.getItem("jrtl-employee-view") === "org") viewMode = "org"; } catch {}
+  // Org chart tiers, from the head of a department down to operators.
+  const TIERS = [
+    { th: "ผู้จัดการ", en: "Manager", test: position => /manager|ผู้จัดการ/.test(position) },
+    { th: "หัวหน้างาน / ผู้เชี่ยวชาญ", en: "Supervisor / Specialist", test: position => /supervisor|specialist|หัวหน้าแผนก|หัวหน้างาน/.test(position) },
+    { th: "วิศวกร", en: "Engineer", test: position => /engineer|วิศวกร/.test(position) },
+    { th: "หัวหน้าทีม", en: "Leader", test: position => /leader|หัวหน้า/.test(position) && !/sub\s*leader|รองหัวหน้า/.test(position) },
+    { th: "รองหัวหน้าทีม", en: "Sub Leader", test: position => /sub\s*leader|รองหัวหน้า/.test(position) },
+    { th: "เจ้าหน้าที่ / ช่างเทคนิค", en: "Staff / Technician", test: position => !/^operator|พนักงาน/.test(position) && /technician|admin|document|store|support|qc|qa|ช่าง|เจ้าหน้าที่/.test(position) },
+    { th: "พนักงาน", en: "Operator", test: () => true },
+  ];
+  const tierIndex = employee => TIERS.findIndex(tier => tier.test(norm(employee.position)));
+  // Within a tier: "Head …" before others, then by name.
+  const seniority = employee => (/head/i.test(employee.position) ? 0 : 1);
   const GROUP_FILTERS = {
     press: { label: "ปั๊ม / Press", match: /ปั๊ม|ปั้ม|press|stamping|stamp/ },
     bending: { label: "Bending", match: /bending/ },
@@ -54,6 +69,34 @@
     }
   }
 
+  function avatarHtml(employee) {
+    const photo = normalizedPhoto(employeePhoto(employee));
+    const fallback = makeInitials(employee);
+    return photo ? `<img src="${escapeHtml(photo)}" alt="รูปพนักงาน ${escapeHtml(employeeName(employee))}" loading="lazy" referrerpolicy="no-referrer" data-fallback="${escapeHtml(fallback)}">` : `<span>${escapeHtml(fallback)}</span>`;
+  }
+
+  function renderOrgChart(rows) {
+    const departments = new Map();
+    rows.forEach(employee => {
+      const key = employeeDepartment(employee);
+      if (!departments.has(key)) departments.set(key, []);
+      departments.get(key).push(employee);
+    });
+    const blocks = [...departments.entries()].map(([department, members]) => {
+      const tiers = TIERS.map(() => []);
+      members.forEach(employee => tiers[tierIndex(employee)].push(employee));
+      tiers.forEach(list => list.sort((a, b) => seniority(a) - seniority(b) || a.name.localeCompare(b.name, "th") || a.id.localeCompare(b.id, "en", { numeric: true })));
+      const top = tiers.findIndex(list => list.length);
+      return { department, members, tiers, top };
+    }).sort((a, b) => a.top - b.top || b.members.length - a.members.length || a.department.localeCompare(b.department, "th"));
+
+    return `<div class="jed-org">${blocks.map(block => {
+      const head = block.tiers[block.top]?.[0];
+      const tierRows = block.tiers.map((list, index) => list.length ? `<div class="jed-tier jed-tier-${index}${index === block.top ? " jed-tier-top" : ""}"><div class="jed-tier-label"><b>${escapeHtml(TIERS[index].th)}</b><span>${escapeHtml(TIERS[index].en)} · ${list.length} คน</span></div><div class="jed-tier-people">${list.map(employee => `<article class="jed-person" title="${escapeHtml(`${employee.name} · ${employee.position} · ${employee.id}`)}"><div class="jed-person-avatar">${avatarHtml(employee)}</div><div><h4>${escapeHtml(employee.name)}</h4><p>${escapeHtml(employee.position)}</p><small>${escapeHtml(employee.id)}</small></div></article>`).join("")}</div></div>` : "").join("");
+      return `<details class="jed-dept" open><summary><span class="jed-dept-name">${escapeHtml(block.department)}</span><span class="jed-dept-meta">${block.members.length.toLocaleString("th-TH")} คน${head && block.top < TIERS.length - 1 ? ` · หัวหน้าสูงสุด: ${escapeHtml(head.name)} (${escapeHtml(head.position)})` : ""}</span></summary><div class="jed-dept-body">${tierRows}</div></details>`;
+    }).join("")}</div>`;
+  }
+
   function filteredEmployees() {
     const query = norm(searchText);
     return employees.filter(employee => {
@@ -77,15 +120,13 @@
     const departmentOptions = [`<option value="">ทุกแผนก</option>`, `<optgroup label="กลุ่มตามกราฟกำลังพล">${groupOptions}</optgroup>`, ...departments.map(department =>
       `<option value="${escapeHtml(department)}" ${department === departmentFilter ? "selected" : ""}>${escapeHtml(department)}</option>`
     )].join("");
-    const cards = rows.map(employee => {
-      const photo = normalizedPhoto(employeePhoto(employee));
+    const cards = viewMode === "org" ? "" : rows.map(employee => {
       const name = employeeName(employee);
       const englishName = employeeEnglishName(employee);
-      const fallback = makeInitials(employee);
-      return `<article class="jed-card"><div class="jed-avatar">${photo ? `<img src="${escapeHtml(photo)}" alt="รูปพนักงาน ${escapeHtml(name)}" loading="lazy" referrerpolicy="no-referrer" data-fallback="${escapeHtml(fallback)}">` : `<span>${escapeHtml(fallback)}</span>`}</div><div class="jed-identity"><h3>${escapeHtml(name)}</h3>${englishName ? `<p class="jed-english-name">${escapeHtml(englishName)}</p>` : ""}<p class="jed-employee-id"><span>รหัสพนักงาน</span><b>${escapeHtml(employeeId(employee) || "—")}</b></p><p><span>ตำแหน่ง</span><b>${escapeHtml(employeePosition(employee))}</b></p><p><span>แผนก</span><b>${escapeHtml(employeeDepartment(employee))}</b></p></div></article>`;
+      return `<article class="jed-card"><div class="jed-avatar">${avatarHtml(employee)}</div><div class="jed-identity"><h3>${escapeHtml(name)}</h3>${englishName ? `<p class="jed-english-name">${escapeHtml(englishName)}</p>` : ""}<p class="jed-employee-id"><span>รหัสพนักงาน</span><b>${escapeHtml(employeeId(employee) || "—")}</b></p><p><span>ตำแหน่ง</span><b>${escapeHtml(employeePosition(employee))}</b></p><p><span>แผนก</span><b>${escapeHtml(employeeDepartment(employee))}</b></p></div></article>`;
     }).join("");
 
-    panel.innerHTML = `<header class="jed-header"><div><span class="jed-eyebrow">PERSONNEL DIRECTORY</span><h1>ข้อมูลพนักงาน / Employee Directory</h1><p>ข้อมูลอ่านจากระบบ Production People Management System โดยตรง · ไม่สามารถแก้ไขข้อมูลต้นทางจากเมนูนี้</p></div><a href="https://wachirawitro070899.github.io/Production-People-Management-System-V5/" target="_blank" rel="noopener noreferrer">เปิดระบบต้นทาง ↗</a></header><div class="jed-toolbar"><label>ค้นหาพนักงาน<input class="jed-search" type="search" placeholder="ชื่อ หรือ รหัสพนักงาน" value="${escapeHtml(searchText)}"></label><label>แผนก<select class="jed-department">${departmentOptions}</select></label><button class="jed-refresh" type="button" ${loading ? "disabled" : ""}>${loading ? "กำลังโหลด…" : "รีเฟรชข้อมูล"}</button><div class="jed-count"><b>${rows.length.toLocaleString("th-TH")}</b><span>จาก ${employees.length.toLocaleString("th-TH")} คน</span></div></div><div class="jed-status${lastError ? " error" : ""}" role="status">${escapeHtml(loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError || (loaded ? `อัปเดตข้อมูล ${new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}` : "กำลังเตรียมโหลดข้อมูล…"))}</div>${rows.length ? `<div class="jed-grid">${cards}</div>` : `<div class="jed-empty">${loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError ? "โหลดข้อมูลไม่สำเร็จ กรุณากดรีเฟรชข้อมูล" : "ไม่พบรายชื่อที่ตรงกับการค้นหา"}</div>`}`;
+    panel.innerHTML = `<header class="jed-header"><div><span class="jed-eyebrow">PERSONNEL DIRECTORY</span><h1>ข้อมูลพนักงาน / Employee Directory</h1><p>ข้อมูลอ่านจากระบบ Production People Management System โดยตรง · ไม่สามารถแก้ไขข้อมูลต้นทางจากเมนูนี้</p></div><a href="https://wachirawitro070899.github.io/Production-People-Management-System-V5/" target="_blank" rel="noopener noreferrer">เปิดระบบต้นทาง ↗</a></header><div class="jed-toolbar"><label>ค้นหาพนักงาน<input class="jed-search" type="search" placeholder="ชื่อ หรือ รหัสพนักงาน" value="${escapeHtml(searchText)}"></label><label>แผนก<select class="jed-department">${departmentOptions}</select></label><div class="jed-view" role="group" aria-label="รูปแบบการแสดงผล"><button type="button" data-view="list" aria-pressed="${viewMode === "list"}">รายชื่อ / List</button><button type="button" data-view="org" aria-pressed="${viewMode === "org"}">ผังองค์กร / Org chart</button></div><button class="jed-refresh" type="button" ${loading ? "disabled" : ""}>${loading ? "กำลังโหลด…" : "รีเฟรชข้อมูล"}</button><div class="jed-count"><b>${rows.length.toLocaleString("th-TH")}</b><span>จาก ${employees.length.toLocaleString("th-TH")} คน</span></div></div><div class="jed-status${lastError ? " error" : ""}" role="status">${escapeHtml(loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError || (loaded ? `อัปเดตข้อมูล ${new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}` : "กำลังเตรียมโหลดข้อมูล…"))}</div>${rows.length ? (viewMode === "org" ? renderOrgChart(rows) : `<div class="jed-grid">${cards}</div>`) : `<div class="jed-empty">${loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError ? "โหลดข้อมูลไม่สำเร็จ กรุณากดรีเฟรชข้อมูล" : "ไม่พบรายชื่อที่ตรงกับการค้นหา"}</div>`}`;
 
     panel.querySelector(".jed-search")?.addEventListener("input", event => {
       searchText = event.target.value;
@@ -101,7 +142,12 @@
       renderDirectory();
     });
     panel.querySelector(".jed-refresh")?.addEventListener("click", () => loadEmployees(true));
-    panel.querySelectorAll(".jed-avatar img").forEach(image => image.addEventListener("error", () => {
+    panel.querySelectorAll(".jed-view button").forEach(button => button.addEventListener("click", () => {
+      viewMode = button.dataset.view === "org" ? "org" : "list";
+      try { localStorage.setItem("jrtl-employee-view", viewMode); } catch {}
+      renderDirectory();
+    }));
+    panel.querySelectorAll(".jed-avatar img, .jed-person-avatar img").forEach(image => image.addEventListener("error", () => {
       const placeholder = document.createElement("span");
       placeholder.textContent = image.dataset.fallback || "พน";
       image.replaceWith(placeholder);

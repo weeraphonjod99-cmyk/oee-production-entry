@@ -20,7 +20,7 @@
     { id: "pd-g-loss", order: 30, title: "การสูญเสียและ OEE", en: "Losses & OEE" },
     { id: "pd-g-month", order: 50, title: "สรุปรายเดือน", en: "Monthly summary" },
     { id: "pd-g-maint", order: 70, title: "การเปลี่ยนรุ่นและการบำรุงรักษา", en: "Changeovers & maintenance" },
-    { id: "pd-g-other", order: 80, title: "รุ่นงาน เครื่องจักร และกำลังคน", en: "Parts, machines & manpower" },
+    { id: "pd-g-other", order: 80, title: "กำลังคน", en: "Manpower" },
   ];
   const state = { date: "", shift: "all", signature: "" };
   const FULL_KEY = "pd-dashboard-show-all";
