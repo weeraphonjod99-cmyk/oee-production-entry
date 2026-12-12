@@ -12,10 +12,12 @@
 /* 0 · overview */
 .dashboard-layout > #pd-nav { order: 0; }
 .dashboard-layout > #pd-overview { order: 1; }
-/* 1 · filters and the selected period */
-.dashboard-layout > .dashboard-filter-panel { order: 11; }
-.dashboard-layout > .kpi-grid { order: 12; }
-.dashboard-layout > .capacity-target-warning { order: 13; }
+/* The "Filters & selected period" section (filter panel, KPI cards, target warning) was removed on request.
+   The filters are left empty, so every dashboard panel shows all data. */
+.dashboard-layout > .dashboard-filter-panel,
+.dashboard-layout > .kpi-grid,
+.dashboard-layout > .capacity-target-warning,
+.dashboard-layout > #pd-g-filter { display: none !important; }
 /* 2 · output vs target */
 .dashboard-layout > .monthly-report > .mr-blue-chart-row > .mr-all-machine-daily-report { order: 21; }
 .dashboard-layout > .capacity-panel { order: 22; }
