@@ -595,10 +595,13 @@ function doPost(e) {
       const log = appendLog(body.payload || {});
       return jsonResponse({ ok: true, log });
     }
-if (body.action === "deleteTimeSheetReport") {
+    if (body.action === "updateTimeSheetSubmission") {
+      return jsonResponse({ ok: true, log: updateTimeSheetSubmission_(body.payload || {}) });
+    }
+    if (body.action === "deleteTimeSheetReport") {
       return jsonResponse({ ok: true, deleted: deleteTimeSheetReport_(body.payload || {}) });
     }
-        if (body.action === "upsertLog") {
+    if (body.action === "upsertLog") {
       const log = upsertLog(body.payload || {});
       return jsonResponse({ ok: true, log });
     }
@@ -924,6 +927,87 @@ function appendLog(payload) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Correct one submitted batch in place. Its original quantities and minutes are
+// subtracted from the machine/part aggregate before the replacement is applied.
+function updateTimeSheetSubmission_(payload) {
+  const submissionId = String(payload.id || "").trim();
+  if (!submissionId || !String(payload.entryUser || "").trim()) throw new Error("Missing submission or employee");
+  const replacement = validateTimeIntervals(payload.timeIntervals);
+  if (!replacement.length) throw new Error("At least one time interval is required");
+  const shiftBase = payload.shift === "night" ? 1200 : 480;
+  const spans = replacement.map(function(item) {
+    const startParts = item.start.split(":").map(Number), endParts = item.end.split(":").map(Number);
+    let from = startParts[0] * 60 + startParts[1], to = endParts[0] * 60 + endParts[1];
+    if (payload.shift === "night" && from < 480) from += 1440;
+    if (payload.shift === "night" && to <= 480) to += 1440;
+    if (from < shiftBase || to > shiftBase + 720 || to - from !== item.minutes) throw new Error("ช่วงเวลาไม่ตรงกับวันที่และกะ");
+    return { from: from, to: to };
+  }).sort(function(a, b) { return a.from - b.from; });
+  for (let i = 1; i < spans.length; i++) if (spans[i].from < spans[i - 1].to) throw new Error("ช่วงเวลาทับกัน");
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const intervalSheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
+    const intervalValues = intervalSheet.getDataRange().getValues();
+    const oldRows = [];
+    for (let i = 1; i < intervalValues.length; i++) {
+      if (String(intervalValues[i][0]) === submissionId) oldRows.push({ number: i + 1, entry: rowToObject(TIME_INTERVAL_HEADERS, intervalValues[i]) });
+    }
+    if (!oldRows.length) throw new Error("ไม่พบรายการที่ส่งแล้ว กรุณาโหลดหน้าใหม่");
+    const first = oldRows[0].entry;
+    if (String(first.submittedAt || "") !== String(payload.expectedSubmittedAt || "")) throw new Error("ข้อมูลถูกแก้ไขไปแล้ว กรุณาโหลดหน้าใหม่ก่อนแก้ไขซ้ำ");
+    if (String(first.productionDate) !== String(payload.date) || toOriginalShift(first.shift) !== toOriginalShift(payload.shift) ||
+        String(first.machineId) !== String(payload.machineId) || String(first.machineName) !== String(payload.machineName)) {
+      throw new Error("ไม่สามารถย้ายรายการข้ามเครื่อง วันที่ หรือกะได้");
+    }
+    if (replacement.some(function(row) { return String(row.partNo).trim().toLowerCase() !== String(first.partNo).trim().toLowerCase(); }) ||
+        String(payload.partNo).trim().toLowerCase() !== String(first.partNo).trim().toLowerCase() ||
+        String(payload.step || "-").trim() !== String(first.step || "-").trim()) {
+      throw new Error("การแก้ Part No. หรือ Step ต้องให้ผู้ดูแลตรวจสอบก่อน เพราะอาจกระทบรายการรวมของรุ่นอื่น");
+    }
+    const oldQty = { goodQty: Number(first.goodQty || 0), ngQty: Number(first.ngQty || 0), testQty: Number(first.testQty || 0) };
+    const newQty = { goodQty: Number(payload.goodQty || 0), ngQty: Number(payload.ngQty || 0), testQty: Number(payload.testQty || 0) };
+    if (Object.keys(newQty).some(function(key) { return !Number.isInteger(newQty[key]) || newQty[key] < 0; })) throw new Error("ยอดผลิตต้องเป็นจำนวนเต็มที่ไม่ติดลบ");
+    const codeFields = { A: "normalMinutes", B: "changeoverMinutes", C: "inspectionMinutes", D: "equipmentRepairMinutes",
+      E: "moldRepairMinutes", F: "materialChangeMinutes", G: "emergencyStopMinutes", H: "meetingMinutes",
+      X: "plannedStopMinutes", N: "newModelMinutes" };
+    const oldMinutes = { workMinutes: 0 }, newMinutes = { workMinutes: 0 };
+    oldRows.forEach(function(item) { const minutes = Number(item.entry.minutes || 0); oldMinutes.workMinutes += minutes;
+      const field = codeFields[item.entry.activityCode]; if (field) oldMinutes[field] = (oldMinutes[field] || 0) + minutes; });
+    replacement.forEach(function(item) { newMinutes.workMinutes += item.minutes;
+      const field = codeFields[item.code]; if (field) newMinutes[field] = (newMinutes[field] || 0) + item.minutes; });
+    const logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
+    const logs = logSheet.getDataRange().getValues();
+    const wantedKey = buildDuplicateOeeLogKey({ date: first.productionDate, shift: first.shift, machineName: first.machineName, partNo: first.partNo, step: first.step });
+    let logRow = -1, log = null;
+    for (let i = 1; i < logs.length; i++) {
+      const candidate = rowToObject(logs[0], logs[i]);
+      if (buildDuplicateOeeLogKey(candidate) === wantedKey) { logRow = i + 1; log = candidate; break; }
+    }
+    if (!log) throw new Error("ไม่พบยอดรวมของรายการนี้ กรุณาให้ผู้ดูแลตรวจสอบ");
+    Object.keys(newQty).forEach(function(key) { const corrected = Number(log[key] || 0) - oldQty[key] + newQty[key];
+      if (corrected < 0) throw new Error("ยอดรวมไม่ตรงกับช่วงเวลาเดิม กรุณาให้ผู้ดูแลตรวจสอบ"); log[key] = corrected; });
+    Object.keys(codeFields).forEach(function(code) { const field = codeFields[code]; const corrected = Number(log[field] || 0) - Number(oldMinutes[field] || 0) + Number(newMinutes[field] || 0);
+      if (corrected < 0) throw new Error("เวลารวมไม่ตรงกับช่วงเวลาเดิม กรุณาให้ผู้ดูแลตรวจสอบ"); log[field] = corrected; });
+    log.workMinutes = Number(log.workMinutes || 0) - oldMinutes.workMinutes + newMinutes.workMinutes;
+    if (log.workMinutes < 0) throw new Error("เวลารวมไม่ถูกต้อง");
+    log.timeSlots = Number(log.minutesPerSlot) > 0 ? roundNumber(log.workMinutes / Number(log.minutesPerSlot)) : log.timeSlots;
+    log.machineSpeed = Number(payload.machineSpeed || log.machineSpeed);
+    log.productName = String(payload.productName || log.productName);
+    log.entryUser = String(payload.entryUser);
+    log.updatedAt = new Date().toISOString();
+    const submittedAt = new Date().toISOString();
+    const updatedPayload = Object.assign({}, payload, { submittedAt: submittedAt });
+    // Keep the same submission ID, so subsequent corrections target this batch.
+    oldRows.slice().reverse().forEach(function(item) { intervalSheet.deleteRow(item.number); });
+    appendTimeIntervals(submissionId, updatedPayload, replacement);
+    writeSerializedLogRow(logSheet, logRow, log);
+    const formatted = updateFormattedOeeRow(log);
+    appendSubmitHistory(Object.assign({}, updatedPayload, { note: "แก้ไขรอบส่งเดิม " + submissionId }), "แก้ไขยอดและช่วงเวลาที่ส่งแล้ว", formatted);
+    return log;
+  } finally { lock.releaseLock(); }
 }
 
 function validateTimeIntervals(raw) {
