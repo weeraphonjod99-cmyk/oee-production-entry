@@ -22,12 +22,20 @@ pnpm dev
 
 แล้วเปิด `http://127.0.0.1:5173/`
 
-ทดสอบไฟล์สำหรับ GitHub Pages:
+ตรวจว่าโค้ดใน `src/` build ผ่าน (ผลลัพธ์อยู่ใน `dist/` ซึ่งไม่ถูก commit):
 
 ```powershell
 pnpm build
 pnpm preview
 ```
+
+รันชุดทดสอบทั้งหมด:
+
+```powershell
+pnpm test
+```
+
+`tests/capacitySource.test.ts` ต้องใช้ไฟล์ XLSX กำลังผลิตที่ดาวน์โหลดมา: ตั้ง `CAPACITY_XLSX=path\to\file.xlsx` ก่อนรัน ถ้าไม่ตั้งจะถูกข้าม
 
 ## Google Sheet
 
@@ -41,11 +49,6 @@ VITE_APPS_SCRIPT_URL=https://script.google.com/macros/s/xxxx/exec
 
 ## Deploy GitHub Pages
 
-Push repo นี้ขึ้น GitHub แล้วตั้ง Pages source เป็น branch `main` และ folder `/docs`
+GitHub Pages ใช้ branch `main` โฟลเดอร์ `/docs`
 
-ถ้า GitHub CLI OAuth authorize ไม่ผ่าน ให้ใช้ token:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\github-token-login.ps1
-powershell -ExecutionPolicy Bypass -File .\deploy-github.ps1
-```
+เว็บที่ใช้งานจริงใน `docs/` ถูกแก้ไขโดยตรง (มี patch ที่ไม่มีใน `src/`) จึง **ไม่ได้** สร้างจาก `pnpm build` อีกแล้ว: `pnpm build` เขียนลง `dist/` เพื่อไม่ให้ทับเว็บจริง เมื่อแก้ไฟล์ใน `docs/` ให้เปลี่ยนค่า `?v=` ของไฟล์นั้นใน `docs/index.html` ด้วย เพื่อให้เบราว์เซอร์โหลดไฟล์ใหม่

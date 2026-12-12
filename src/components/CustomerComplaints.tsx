@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import type {AppSession} from '../lib/auth';
-const complaintEndpoint=import.meta.env.VITE_APPS_SCRIPT_URL?.trim()||'';
+const complaintEndpoint=import.meta.env?.VITE_APPS_SCRIPT_URL?.trim()||'';
 type ComplaintPhoto={name:string;data:string};
 type CaseRecord={photos?:ComplaintPhoto[];id:string;revision:number;customer:string;part:string;problem:string;occurredAt:string;due:string;team:string;owner:string;priority:string;status:string;createdAt:string;createdBy:string;rootCause?:string;containment?:string;action?:string;response?:string;evidence?:string;review?:string;reviewedBy?:string;closedAt?:string;history:{at:string;by:string;event:string;note:string}[]};
 const states=['เปิดใหม่','กำลังแก้ไข','รอตรวจสอบ','ส่งกลับแก้ไข','ปิดแล้ว'];

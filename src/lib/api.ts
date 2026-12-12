@@ -1,7 +1,7 @@
 import type { Machine, ProductionLog, ProductionOrder } from "../types";
 import {fetchCurrentCapacity} from './capacitySource';
 
-const APPS_SCRIPT_URL = import.meta.env.VITE_APPS_SCRIPT_URL?.trim() ?? "";
+const APPS_SCRIPT_URL = import.meta.env?.VITE_APPS_SCRIPT_URL?.trim() ?? "";
 
 export const remoteEnabled = APPS_SCRIPT_URL.length > 0;
 
