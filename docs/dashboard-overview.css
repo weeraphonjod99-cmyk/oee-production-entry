@@ -44,7 +44,9 @@
 .dashboard-layout > .monthly-report > .mr-blue-chart-row > #mr-changeover-trends { order: 72; }
 .dashboard-layout > .reliability-panel { order: 73; }
 /* 7 · parts, machines, manpower */
-/* Part No. summary and machine ranking were removed on request (they repeat the machine tracker and history table). */
+/* Part No. summary, machine ranking and "Output vs Target by Recorded Time" were removed on request
+   (they repeat the machine tracker, the Output by Machine chart and the history table). */
+.dashboard-layout > .capacity-panel,
 .dashboard-layout > .part-summary-panel,
 .dashboard-layout > [class="analysis-panel"]:has(> .ranking-list) { display: none !important; }
 .dashboard-layout > .monthly-report > .mr-blue-chart-row > .jrtl-employee-count { order: 83; }
