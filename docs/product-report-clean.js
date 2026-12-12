@@ -101,6 +101,17 @@
       frame.srcdoc=buildH9Report(selectedRows,report,choice,dateLabel);
       modal.querySelector('[data-preview]').hidden=false;
     });
+    modal.querySelector('[data-download]').addEventListener('click',()=>{
+      const frame=modal.querySelector('.product-report-frame');
+      const html=frame.srcdoc;
+      if(!html)return;
+      const machine=machineSelect.value==='*'?'all-machines':machineSelect.value;
+      const safeName=machine.replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-|-$/g,'')||'machine';
+      const file=new Blob([html],{type:'text/html;charset=utf-8'});
+      const url=URL.createObjectURL(file);
+      const link=document.createElement('a');link.href=url;link.download='Product-Report-'+safeName+'-'+(dateLabel.match(/\d{4}-\d{2}-\d{2}/)?.[0]||'report')+'.html';
+      document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    });
     modal.querySelector('[data-print]').addEventListener('click',()=>{
       const frame=modal.querySelector('.product-report-frame');
       try{frame.contentWindow.focus();frame.contentWindow.print();}catch(error){alert('ไม่สามารถเปิดหน้าพิมพ์ได้ กรุณาใช้เมนูพิมพ์ของเบราว์เซอร์');}
