@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#176bb1"><title>ใบลงเวลาประจำเครื่อง · JRTL-PMS</title><link rel="stylesheet" href="./machine-time-sheet.css?v=20261212"></head>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#176bb1"><title>ใบลงเวลาประจำเครื่อง · JRTL-PMS</title><link rel="stylesheet" href="./machine-time-sheet.css?v=20261212-2"></head>
 <body><main class="page">
   <header class="top"><div><p class="eyebrow">JRTL PRODUCTION MANAGEMENT SYSTEM</p><h1>ใบลงเวลาประจำเครื่อง / Machine Time Sheet</h1><p class="muted">บันทึกงานเหมือนใบกระดาษ ระบุช่วงเวลาที่ทำจริงแล้วส่งยอดเข้า Google Sheet</p></div><a href="./index.html">← กลับหน้าเลือกเครื่อง</a></header>
   <form id="time-form" novalidate>
@@ -18,6 +18,7 @@
       </div><p class="muted" id="product-hint">เลือกจากรุ่นที่เคยผลิต หรือพิมพ์งานใหม่ได้</p>
     </section>
     <section class="panel"><div class="intro"><h2>บันทึกที่ส่งแล้วในกะนี้ / Shift record</h2><div class="sent-tools"><span class="muted" id="sent-note">กำลังตรวจสอบรายการที่ส่งเข้า Google Sheet…</span><button class="button danger" id="clear-shift" type="button" hidden disabled>ล้างรายงานกะนี้ / Clear shift</button></div></div>
+      <div class="clear-auth" id="clear-auth" hidden><strong>สิทธิ์ผู้ดูแลหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง</strong><p class="muted">ยืนยันตัวตนแล้วกด “ล้างรายงานกะนี้” ใหม่ ระบบจะขอให้ยืนยันการลบอีกครั้ง</p><div class="clear-auth-fields"><label class="field"><span>ชื่อผู้ใช้ผู้ดูแล / Username</span><input id="clear-auth-user" autocomplete="username"></label><label class="field"><span>รหัสผ่าน / Password</span><input id="clear-auth-password" type="password" autocomplete="current-password"></label><button class="button primary" id="clear-auth-submit" type="button">เข้าสู่ระบบใหม่</button></div><p class="status" id="clear-auth-status" role="status" aria-live="polite"></p></div>
       <div class="summary" id="sent-summary"></div>
       <div class="table-wrap"><table class="time-table sent-table"><thead><tr><th>#</th><th>เริ่ม</th><th>สิ้นสุด</th><th>รหัส</th><th>รุ่น / Part No.</th><th>ความเร็ว</th><th>นาที</th><th>งานดี</th><th>ผู้กรอก / รายละเอียด</th></tr></thead><tbody id="sent-rows"></tbody></table></div>
     </section>
@@ -36,4 +37,4 @@
     <p class="saved-note" id="saved-note">ร่างจะเก็บอัตโนมัติในเครื่องนี้ ก่อนส่งสามารถดาวน์โหลด JSON และเปิดกลับมาแก้ได้</p><p class="status" id="status" role="status" aria-live="polite"></p>
     </section>
   </form><footer class="footer">ส่งยอดเพิ่มได้ตลอดกะ งานเดิมจะบวกสะสมใน Google Sheet เมื่อเปลี่ยนรุ่นให้ระบุรุ่นและความเร็วในช่วงเวลานั้น แล้วส่งยอดรอบใหม่</footer>
-</main><script src="./machine-time-sheet.js?v=20261212-5" defer></script></body></html>
+</main><script src="./machine-time-sheet.js?v=20261212-6" defer></script></body></html>
