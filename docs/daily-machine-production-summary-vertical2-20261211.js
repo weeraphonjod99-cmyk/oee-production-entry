@@ -89,13 +89,14 @@
     const completeMachines = machines.filter((machine) => machine.targetComplete).length;
     const heading = element("div", "mr-all-machine-quick-heading");
     const title = element("strong", "", "สรุปผลผลิตรวมรายเครื่อง / Output by Machine");
-    const caption = element("span", "", "รวมทุกชิ้นงานของแต่ละเครื่อง · แท่งสีฟ้า = ผลิตจริง · เส้นสีส้ม = เป้าหมาย");
+    const caption = element("span", "", "แท่ง = ผลิตจริง (สีตาม % เทียบเป้า) · เส้นตั้งสีเข้ม = เป้าหมาย · เรียงจากผลิตมากไปน้อย");
+    const totalPct = totalTarget > 0 ? Math.round((machines.reduce((sum, machine) => sum + (machine.targetComplete ? machine.output : 0), 0) / totalTarget) * 100) : null;
     const totals = element(
       "span",
       "mr-all-machine-quick-totals",
       numberFormat.format(machines.length) + " เครื่อง · " + numberFormat.format(rows.length) +
-        " รายการ · ผลิต " + numberFormat.format(totalOutput) + " · เป้าครบ " +
-        numberFormat.format(completeMachines) + " เครื่อง (" + numberFormat.format(totalTarget) + " ชิ้น)",
+        " รายการ · ผลิต " + numberFormat.format(totalOutput) + " ชิ้น" +
+        (totalPct !== null ? " · เทียบเป้า " + totalPct + "% (" + numberFormat.format(completeMachines) + " เครื่องที่มีเป้าครบ)" : ""),
     );
     heading.append(title, caption, totals);
     summary.append(heading);
@@ -106,32 +107,48 @@
     }
 
     const maxValue = Math.max(1, ...machines.flatMap((machine) => [machine.output, machine.targetComplete ? machine.target : 0]));
+    const scale = (value) => Math.min(100, (value / maxValue) * 100);
     const list = element("div", "mr-all-machine-quick-list");
+    const legend = element("div", "mr-all-machine-quick-legend");
+    [["good", "≥ 100% ของเป้า"], ["warn", "80–99%"], ["bad", "< 80%"], ["none", "ไม่มีเป้าครบ"]].forEach(([tone, label]) => {
+      const key = element("span", "", label);
+      key.dataset.jrtlTargetAlertDone = "1"; // legend text, not a status: keep target-status-alerts.js from turning it into a red pill
+      key.prepend(element("i", "mr-all-machine-quick-swatch " + tone));
+      legend.append(key);
+    });
+    const targetKey = element("span", "", "เป้าหมาย");
+    targetKey.prepend(element("i", "mr-all-machine-quick-swatch target"));
+    legend.append(targetKey);
     machines.forEach((machine) => {
-      const item = element("div", "mr-all-machine-quick-row");
-      const name = element("strong", "mr-all-machine-quick-machine", machine.machineName);
+      const pct = machine.targetComplete && machine.target > 0 ? Math.round((machine.output / machine.target) * 100) : null;
+      const tone = pct === null ? "none" : pct >= 100 ? "good" : pct >= 80 ? "warn" : "bad";
+      const item = element("div", "mr-all-machine-quick-row " + tone);
+      item.title = machine.machineName + " · ผลิต " + numberFormat.format(machine.output) +
+        (machine.targetComplete ? " / เป้า " + numberFormat.format(machine.target) + " (" + pct + "%)" : " · เป้าไม่ครบ " + machine.targetRows + "/" + machine.rows) +
+        " · " + numberFormat.format(machine.jobs) + " งาน";
+      const name = element("span", "mr-all-machine-quick-machine", machine.machineName);
       const plot = element("div", "mr-all-machine-quick-plot");
       const bar = element("div", "mr-all-machine-quick-bar");
-      bar.style.height = (machine.output > 0 ? Math.max(4, Math.min(100, (machine.output / maxValue) * 100)) : 0) + "%";
+      bar.style.width = (machine.output > 0 ? Math.max(0.8, scale(machine.output)) : 0) + "%";
       plot.append(bar);
-      if (machine.targetComplete) {
+      if (machine.targetComplete && machine.target > 0) {
         const marker = element("i", "mr-all-machine-quick-marker");
-        marker.style.bottom = Math.min(100, (machine.target / maxValue) * 100) + "%";
+        marker.style.left = scale(machine.target) + "%";
         plot.append(marker);
       }
-      const actual = element("strong", "mr-all-machine-quick-actual", numberFormat.format(machine.output));
-      const targetText = machine.targetComplete
-        ? "เป้า " + numberFormat.format(machine.target)
-        : "เป้าไม่ครบ " + machine.targetRows + "/" + machine.rows;
-      const target = element(
+      const numbers = element("span", "mr-all-machine-quick-numbers");
+      numbers.append(element("span", "mr-all-machine-quick-actual", numberFormat.format(machine.output)));
+      numbers.append(element(
         "span",
         machine.targetComplete ? "mr-all-machine-quick-target" : "mr-all-machine-quick-target missing",
-        targetText,
-      );
-      const jobs = element("small", "mr-all-machine-quick-jobs", numberFormat.format(machine.jobs) + " งาน");
-      item.append(name, plot, actual, target, jobs);
+        machine.targetComplete ? "/ " + numberFormat.format(machine.target) : "เป้าไม่ครบ " + machine.targetRows + "/" + machine.rows,
+      ));
+      numbers.append(element("small", "mr-all-machine-quick-jobs", numberFormat.format(machine.jobs) + " งาน"));
+      const badge = element("b", "mr-all-machine-quick-pct", pct === null ? "—" : pct + "%");
+      item.append(name, plot, numbers, badge);
       list.append(item);
     });
+    summary.append(legend);
     summary.append(list);
   };
 
@@ -150,19 +167,33 @@
       ".mr-all-machine-quick-heading strong{font-size:13px}",
       ".mr-all-machine-quick-heading span{color:#58738e;font-size:10px}",
       ".mr-all-machine-quick-totals{margin-left:auto;font-weight:700}",
-      ".mr-all-machine-quick-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:7px;max-height:270px;overflow:auto;padding:3px;border:1px solid #e5edf5;border-radius:8px}",
-      ".mr-all-machine-quick-row{display:grid;grid-template-rows:auto 84px auto auto auto;align-items:center;gap:4px;padding:7px 6px;border:1px solid #e5edf5;border-radius:7px;font-size:10px;min-width:0;min-height:145px;box-sizing:border-box}",
-      ".mr-all-machine-quick-row:last-child{border-bottom:1px solid #e5edf5}",
-      ".mr-all-machine-quick-machine{overflow-wrap:anywhere;color:#143d66;text-align:center;line-height:1.2;min-height:2.4em}",
-      ".mr-all-machine-quick-plot{position:relative;height:84px;overflow:hidden;align-self:stretch;border-radius:5px 5px 2px 2px;background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),#dce8f3 calc(25% - 1px) 25%);border-bottom:1px solid #aebfd0}",
-      ".mr-all-machine-quick-bar{position:absolute;bottom:0;left:30%;width:40%;border-radius:5px 5px 0 0;background:linear-gradient(to top,#287fc8,#5aa8ef)}",
-      ".mr-all-machine-quick-marker{position:absolute;left:0;right:0;height:2px;transform:translateY(50%);background:#f58220}",
-      ".mr-all-machine-quick-actual{color:#17466f;text-align:center;white-space:nowrap;font-size:11px}",
-      ".mr-all-machine-quick-target{color:#b85b0a;text-align:center;white-space:nowrap;font-weight:700;font-size:9px}",
-      ".mr-all-machine-quick-target.missing{color:#8798a8;font-weight:500}",
-      ".mr-all-machine-quick-jobs{color:#71869b;text-align:center;white-space:nowrap;font-size:9px}",
+      ".mr-all-machine-quick-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 7px;color:#58738e;font-size:10px}",
+      ".mr-all-machine-quick-legend span{display:inline-flex;align-items:center;gap:5px}",
+      ".mr-all-machine-quick-swatch{display:inline-block;width:14px;height:9px;border-radius:2px}",
+      ".mr-all-machine-quick-swatch.target{width:3px;height:13px;border-radius:1px;background:#1d3550}",
+      ".mr-all-machine-quick-list{display:grid;gap:2px;max-height:360px;overflow:auto;padding:4px 6px;border:1px solid #e5edf5;border-radius:8px}",
+      ".mr-all-machine-quick-row{display:grid;grid-template-columns:minmax(96px,150px) minmax(120px,1fr) minmax(150px,auto) 50px;align-items:center;gap:10px;padding:5px 4px;border-bottom:1px solid #eef3f8;font-size:11px;min-width:0}",
+      ".mr-all-machine-quick-row:last-child{border-bottom:0}",
+      ".mr-all-machine-quick-row:hover{background:#f5f9fd}",
+      "." + summaryClass + " .mr-all-machine-quick-machine{overflow:hidden;color:#143d66;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:700}",
+      ".mr-all-machine-quick-plot{position:relative;height:16px;border-radius:4px;background:#eef3f8}",
+      ".mr-all-machine-quick-bar{position:absolute;top:0;bottom:0;left:0;border-radius:4px;background:#7a9cc0}",
+      ".good .mr-all-machine-quick-bar,.mr-all-machine-quick-swatch.good{background:#2f9e68}",
+      ".warn .mr-all-machine-quick-bar,.mr-all-machine-quick-swatch.warn{background:#e3a21a}",
+      ".bad .mr-all-machine-quick-bar,.mr-all-machine-quick-swatch.bad{background:#d65a4a}",
+      ".mr-all-machine-quick-swatch.none{background:#7a9cc0}",
+      ".mr-all-machine-quick-marker{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1.5px;border-radius:1px;background:#1d3550}",
+      "." + summaryClass + " .mr-all-machine-quick-numbers{display:flex;align-items:baseline;gap:5px;white-space:nowrap;font-variant-numeric:tabular-nums}",
+      "." + summaryClass + " .mr-all-machine-quick-actual{color:#17466f;font-size:13px;font-weight:800}",
+      "." + summaryClass + " .mr-all-machine-quick-target{color:#5f7a92;font-size:11px}",
+      "." + summaryClass + " .mr-all-machine-quick-target.missing{color:#8798a8;font-size:10px}",
+      "." + summaryClass + " .mr-all-machine-quick-jobs{color:#8a9bab;font-size:10px}",
+      "." + summaryClass + " .mr-all-machine-quick-pct{justify-self:end;min-width:44px;padding:2px 6px;border-radius:999px;background:#eef3f8;color:#5f7a92;text-align:center;font-size:11px;font-variant-numeric:tabular-nums;box-sizing:border-box}",
+      "." + summaryClass + " .good .mr-all-machine-quick-pct{background:#e3f4ea;color:#1c7a4b}",
+      "." + summaryClass + " .warn .mr-all-machine-quick-pct{background:#fbf0d6;color:#8a5d00}",
+      "." + summaryClass + " .bad .mr-all-machine-quick-pct{background:#fbe5e1;color:#a93a2c}",
       ".mr-all-machine-quick-empty{margin:0;padding:10px;border-radius:7px;background:#f7fafd;color:#71869b;font-size:11px}",
-      "@media(max-width:700px){." + summaryClass + "{padding:9px}.mr-all-machine-quick-totals{margin-left:0}.mr-all-machine-quick-list{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));max-height:300px;gap:5px}.mr-all-machine-quick-row{grid-template-rows:auto 68px auto auto auto;min-height:130px;padding:6px 4px}.mr-all-machine-quick-plot{height:68px}}",
+      "@media(max-width:700px){." + summaryClass + "{padding:9px}.mr-all-machine-quick-totals{margin-left:0}.mr-all-machine-quick-list{max-height:420px}.mr-all-machine-quick-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:6px 2px}.mr-all-machine-quick-plot{grid-column:1/-1;grid-row:2}.mr-all-machine-quick-numbers{grid-column:1/-1;grid-row:3}.mr-all-machine-quick-pct{grid-column:2;grid-row:1}}",
     ].join("");
     document.head.append(style);
   };
