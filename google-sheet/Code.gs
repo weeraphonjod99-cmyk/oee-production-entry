@@ -516,7 +516,7 @@ function doGet(e) {
       return jsonResponse({ ok: true, summaries: getProductionOrderSummaries() });
     }
     if (action === "productionCapacity") {
-      return jsonResponse({ ok: true, capacity: getProductionCapacityData(e.parameter || {}) });
+      return jsonResponse({ ok: true, capacity: getPublicProductionCapacityData(e.parameter || {}) });
     }
     if (action === "auditEmployeeMachineStatuses") {
       return jsonResponse({ ok: true, result: auditEmployeeMachineStatuses() });
@@ -603,19 +603,16 @@ function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents || "{}");
     if (body.action === "customerComplaints") return jsonResponse(customerComplaints_(body.payload));
-    if (body.action === "backupMachineMaintenance") return jsonResponse(backupMachineMaintenance_(body.payload));
-    if (body.action === "listMachineMaintenanceBackups") return jsonResponse(listMachineMaintenanceBackups_(body.payload));
-    if (body.action === "getMachineMaintenanceBackup") return jsonResponse(getMachineMaintenanceBackup_(body.payload));
     if (body.action === "syncDieMaintenance") return jsonResponse(syncDieMaintenance_(body.payload));
     if (body.action === "backupDieMaintenance") return jsonResponse(backupDieMaintenance_(body.payload));
     if (body.action === "appendLog") {
       const log = appendLog(body.payload || {});
       return jsonResponse({ ok: true, log });
     }
-    if (body.action === "updateTimeSheetSubmission") {
+        if (body.action === "updateTimeSheetSubmission") {
       return jsonResponse({ ok: true, log: updateTimeSheetSubmission_(body.payload || {}) });
     }
-    if (body.action === "deleteTimeSheetReport") {
+if (body.action === "deleteTimeSheetReport") {
       return jsonResponse({ ok: true, deleted: deleteTimeSheetReport_(body.payload || {}) });
     }
     if (body.action === "upsertLog") {
@@ -948,95 +945,6 @@ function appendLog(payload) {
   }
 }
 
-// Correct one submitted batch in place. Its original quantities and minutes are
-// subtracted from the machine/part aggregate before the replacement is applied.
-function updateTimeSheetSubmission_(payload) {
-  const submissionId = String(payload.id || "").trim();
-  if (!submissionId || !String(payload.entryUser || "").trim()) throw new Error("Missing submission or employee");
-  const replacement = validateTimeIntervals(payload.timeIntervals);
-  if (!replacement.length) throw new Error("At least one time interval is required");
-  const replacementBlocks = validateShiftBlockRows_(payload.blockRows);
-  const shiftBase = payload.shift === "night" ? 1200 : 480;
-  const spans = replacement.map(function(item) {
-    const startParts = item.start.split(":").map(Number), endParts = item.end.split(":").map(Number);
-    let from = startParts[0] * 60 + startParts[1], to = endParts[0] * 60 + endParts[1];
-    if (payload.shift === "night" && from < 480) from += 1440;
-    if (payload.shift === "night" && to <= 480) to += 1440;
-    if (from < shiftBase || to > shiftBase + 720 || to - from !== item.minutes) throw new Error("ช่วงเวลาไม่ตรงกับวันที่และกะ");
-    return { from: from, to: to };
-  }).sort(function(a, b) { return a.from - b.from; });
-  for (let i = 1; i < spans.length; i++) if (spans[i].from < spans[i - 1].to) throw new Error("ช่วงเวลาทับกัน");
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
-    const intervalSheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
-    const intervalValues = intervalSheet.getDataRange().getValues();
-    const oldRows = [];
-    for (let i = 1; i < intervalValues.length; i++) {
-      if (String(intervalValues[i][0]) === submissionId) oldRows.push({ number: i + 1, entry: rowToObject(TIME_INTERVAL_HEADERS, intervalValues[i]) });
-    }
-    if (!oldRows.length) throw new Error("ไม่พบรายการที่ส่งแล้ว กรุณาโหลดหน้าใหม่");
-    const first = oldRows[0].entry;
-    const expectedVersion = String(payload.expectedSubmittedAt || "");
-    const rawVersion = String(first.submittedAt || "");
-    const displayVersion = String(intervalSheet.getRange(oldRows[0].number, TIME_INTERVAL_HEADERS.indexOf("submittedAt") + 1).getDisplayValue() || "");
-    if (expectedVersion !== rawVersion && expectedVersion !== displayVersion) throw new Error("ข้อมูลถูกแก้ไขไปแล้ว กรุณาโหลดหน้าใหม่ก่อนแก้ไขซ้ำ");
-    if (String(first.productionDate) !== String(payload.date) || toOriginalShift(first.shift) !== toOriginalShift(payload.shift) ||
-        String(first.machineId) !== String(payload.machineId) || String(first.machineName) !== String(payload.machineName)) {
-      throw new Error("ไม่สามารถย้ายรายการข้ามเครื่อง วันที่ หรือกะได้");
-    }
-    if (replacement.some(function(row) { return String(row.partNo).trim().toLowerCase() !== String(first.partNo).trim().toLowerCase(); }) ||
-        String(payload.partNo).trim().toLowerCase() !== String(first.partNo).trim().toLowerCase() ||
-        String(payload.step || "-").trim() !== String(first.step || "-").trim()) {
-      throw new Error("การแก้ Part No. หรือ Step ต้องให้ผู้ดูแลตรวจสอบก่อน เพราะอาจกระทบรายการรวมของรุ่นอื่น");
-    }
-    const oldQty = { goodQty: Number(first.goodQty || 0), ngQty: Number(first.ngQty || 0), testQty: Number(first.testQty || 0) };
-    const newQty = { goodQty: Number(payload.goodQty || 0), ngQty: Number(payload.ngQty || 0), testQty: Number(payload.testQty || 0) };
-    if (Object.keys(newQty).some(function(key) { return !Number.isInteger(newQty[key]) || newQty[key] < 0; })) throw new Error("ยอดผลิตต้องเป็นจำนวนเต็มที่ไม่ติดลบ");
-    const codeFields = { A: "normalMinutes", B: "changeoverMinutes", C: "inspectionMinutes", D: "equipmentRepairMinutes",
-      E: "moldRepairMinutes", F: "materialChangeMinutes", G: "emergencyStopMinutes", H: "meetingMinutes",
-      X: "plannedStopMinutes", N: "newModelMinutes" };
-    const oldMinutes = { workMinutes: 0 }, newMinutes = { workMinutes: 0 };
-    oldRows.forEach(function(item) { const minutes = Number(item.entry.minutes || 0); oldMinutes.workMinutes += minutes;
-      const field = codeFields[item.entry.activityCode]; if (field) oldMinutes[field] = (oldMinutes[field] || 0) + minutes; });
-    replacement.forEach(function(item) { newMinutes.workMinutes += item.minutes;
-      const field = codeFields[item.code]; if (field) newMinutes[field] = (newMinutes[field] || 0) + item.minutes; });
-    const logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
-    const logs = logSheet.getDataRange().getValues();
-    const wantedKey = buildDuplicateOeeLogKey({ date: first.productionDate, shift: first.shift, machineName: first.machineName, partNo: first.partNo, step: first.step });
-    let logRow = -1, log = null;
-    for (let i = 1; i < logs.length; i++) {
-      const candidate = rowToObject(logs[0], logs[i]);
-      if (buildDuplicateOeeLogKey(candidate) === wantedKey) { logRow = i + 1; log = candidate; break; }
-    }
-    if (!log) throw new Error("ไม่พบยอดรวมของรายการนี้ กรุณาให้ผู้ดูแลตรวจสอบ");
-    Object.keys(newQty).forEach(function(key) { const corrected = Number(log[key] || 0) - oldQty[key] + newQty[key];
-      if (corrected < 0) throw new Error("ยอดรวมไม่ตรงกับช่วงเวลาเดิม กรุณาให้ผู้ดูแลตรวจสอบ"); log[key] = corrected; });
-    Object.keys(codeFields).forEach(function(code) { const field = codeFields[code]; const corrected = Number(log[field] || 0) - Number(oldMinutes[field] || 0) + Number(newMinutes[field] || 0);
-      if (corrected < 0) throw new Error("เวลารวมไม่ตรงกับช่วงเวลาเดิม กรุณาให้ผู้ดูแลตรวจสอบ"); log[field] = corrected; });
-    log.workMinutes = Number(log.workMinutes || 0) - oldMinutes.workMinutes + newMinutes.workMinutes;
-    if (log.workMinutes < 0) throw new Error("เวลารวมไม่ถูกต้อง");
-    log.timeSlots = Number(log.minutesPerSlot) > 0 ? roundNumber(log.workMinutes / Number(log.minutesPerSlot)) : log.timeSlots;
-    log.machineSpeed = Number(payload.machineSpeed || log.machineSpeed);
-    log.productName = String(payload.productName || log.productName);
-    log.entryUser = String(payload.entryUser);
-    log.updatedAt = new Date().toISOString();
-    const submittedAt = new Date().toISOString();
-    const updatedPayload = Object.assign({}, payload, { submittedAt: submittedAt });
-    // Keep the same submission ID, so subsequent corrections target this batch.
-    oldRows.slice().reverse().forEach(function(item) { intervalSheet.deleteRow(item.number); });
-    appendTimeIntervals(submissionId, updatedPayload, replacement);
-    if (replacementBlocks.length) {
-      deleteShiftBlockRowsBySubmission_(submissionId);
-      appendShiftBlockRows_(submissionId, updatedPayload, replacementBlocks);
-    }
-    writeSerializedLogRow(logSheet, logRow, log);
-    const formatted = updateFormattedOeeRow(log);
-    appendSubmitHistory(Object.assign({}, updatedPayload, { note: "แก้ไขรอบส่งเดิม " + submissionId }), "แก้ไขยอดและช่วงเวลาที่ส่งแล้ว", formatted);
-    return log;
-  } finally { lock.releaseLock(); }
-}
-
 function validateShiftBlockRows_(raw) {
   if (raw == null) return [];
   if (!Array.isArray(raw) || raw.length > 120) throw new Error("Invalid shift block rows");
@@ -1251,8 +1159,6 @@ function deleteTimeSheetReport_(payload) {
       const log = rowToObject(logHeaders, logValues[index]);
       if (matchesMachineShiftReport_(log, target)) matchingLogs.push({ row: index + 1, log: log });
     }
-
-    // Keep a full audit copy in submit_history before removing report rows.
     matchingLogs.forEach(function(item) {
       appendSubmitHistory(item.log, "ล้างรายงานเครื่อง/กะโดยผู้ดูแล", {
         sheetName: LOG_SHEET, row: item.row, machineName: target.machineName, productionDate: target.date,
@@ -1283,9 +1189,6 @@ function deleteTimeSheetReport_(payload) {
         if (matchesMachineShiftReport_(candidate, target)) oeeRows.push({ row: OEE_FIRST_DATA_ROW + offset, cells: cells, layout: layout });
       });
     }
-
-    // Older records may exist only in the machine's OEE tab. Preserve their
-    // production values in the audit history before deleting those rows.
     if (!matchingLogs.length && oeeRows.length) {
       oeeRows.forEach(function(item) {
         const cells = item.cells, layout = item.layout;
@@ -1381,6 +1284,7 @@ function upsertLog(payload) {
     updatedAt: payload.updatedAt || now.toISOString(),
     source: "google-sheet",
   }));
+  assertNoDuplicateOeeLog(log, payload.id, false);
 
   if (rowIndex >= 0) {
     writeSerializedLogRow(sheet, rowIndex + 1, log);
@@ -6470,5 +6374,46 @@ function importToolingMaintenancePeriods20261016(){
  if(updated){data.dies=result.dies;var text=JSON.stringify(data);if(text.length>1900000)throw Error('Shared storage limit');var count=Math.ceil(text.length/40000),revision=Utilities.getUuid(),now=new Date().toISOString(),write=[];for(var i=0;i<count;i++)write.push([revision,now,'maintenance-period-import',i+1,count,'json:'+text.slice(i*40000,(i+1)*40000)]);var start=shared.getLastRow()+1;ensureSheetSize(shared,start+count-1,6);shared.getRange(start,1,count,6).setNumberFormat('@').setValues(write);}
  }
  SpreadsheetApp.flush();console.log(JSON.stringify({sourceRows:values.length,sheetId:sheet.getSheetId(),sheetUrl:sheet.getParent().getUrl()+'#gid='+sheet.getSheetId(),sharedMatched:matched,sharedUpdated:updated,missingToolingNo:source.filter(function(r){return !r.toolingNo;}).map(function(r){return r.row;})}));
+ }finally{lock.releaseLock();}
+}
+
+/** Customer complaints: authenticated append-only revisions in Google Sheet. */
+function customerComplaints_(p){
+ var user=requireDieSyncUser_(p&&p.token),lock=LockService.getScriptLock();lock.waitLock(30000);
+ try{
+  var sheet=ensureSheet('customer_complaints',['id','revision','updated_at','updated_by','json']);
+  var all=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,5).getValues():[],map={};
+  var pieces={};all.forEach(function(r){var key=r[0]+'@'+r[1];if(!pieces[key])pieces[key]=[];pieces[key].push(String(r[4]).slice(5));});Object.keys(pieces).forEach(function(key){var c=JSON.parse(pieces[key].join(''));map[c.id]=c;});
+  function result(){return {ok:true,cases:Object.keys(map).map(function(k){return map[k];}).sort(function(a,b){return b.createdAt.localeCompare(a.createdAt);})};}
+  if(p.op==='list')return result();
+  var now=new Date().toISOString(),c,note='',event=p.op;
+  function required(value,label){if(typeof value!=='string'||!value.trim()||value.length>5000)throw Error('กรุณาระบุ '+label);return value.trim();}
+  if(p.op==='create'){
+   var r=p.record||{};if(!/^[a-zA-Z0-9-]{8,100}$/.test(r.id||''))throw Error('Invalid id');
+   if(map[r.id])return result();
+   c={id:r.id,revision:0,createdAt:now,createdBy:user.username,status:'เปิดใหม่',history:[]};
+   ['customer','part','problem','occurredAt','due','team','owner','priority'].forEach(function(k){c[k]=required(r[k],k);});
+   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(c.occurredAt)||!/^\d{4}-\d{2}-\d{2}$/.test(c.due))throw Error('วันที่ไม่ถูกต้อง');
+   if(c.due<c.occurredAt.slice(0,10))throw Error('กำหนดเสร็จต้องไม่ก่อนวันที่พบปัญหา');
+   c.photos=r.photos||[];if(!Array.isArray(c.photos)||c.photos.length>3)throw Error('แนบได้สูงสุด 3 รูป');c.photos=c.photos.map(function(photo){if(!photo||typeof photo.data!=='string'||photo.data.length>90000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(photo.data))throw Error('ข้อมูลรูปภาพไม่ถูกต้อง');return {name:String(photo.name||'photo').slice(0,150),data:photo.data};});
+   event='บันทึกและเปิดแผนแก้ไข';
+  }else{
+   c=map[p.id];if(!c)throw Error('ไม่พบรายการ');if(c.revision!==p.revision)throw Error('รายการถูกแก้ไขโดยผู้ใช้อื่น กรุณาอัปเดตข้อมูลแล้วตรวจอีกครั้ง');
+   if(c.status==='ปิดแล้ว')throw Error('รายการปิดแล้ว ไม่สามารถเปลี่ยนผลย้อนหลัง');
+   if(p.op==='start'||p.op==='respond'){
+    if(user.role!=='admin'&&user.username!==c.owner)throw Error('เฉพาะผู้รับผิดชอบหรือ Admin');
+    if(p.op==='start'){if(c.status==='รอตรวจสอบ')throw Error('รายการอยู่ระหว่างตรวจสอบ');c.status='กำลังแก้ไข';event='รับงาน';}
+    else{var response=p.response||{};['containment','rootCause','action','response','evidence'].forEach(function(k){c[k]=required(response[k],k);});if(!/^https:\/\//i.test(c.evidence))throw Error('หลักฐานต้องเป็นลิงก์ HTTPS');c.status='รอตรวจสอบ';c.respondedBy=user.username;event='ส่งคำตอบและหลักฐาน';note=c.response;}
+   }else if(p.op==='review'){
+    if(['admin','qc'].indexOf(user.role)<0)throw Error('เฉพาะ QC / Admin ตรวจรับได้');
+    if(c.status!=='รอตรวจสอบ'||!c.evidence||!c.response)throw Error('ต้องมีคำตอบและเอกสารส่งตรวจก่อน');
+    c.review=required(p.review,'ผลตรวจสอบ');c.reviewedBy=user.username;note=c.review;
+    if(p.decision==='close'){c.status='ปิดแล้ว';c.closedAt=now;event='ตรวจผ่านและปิดปัญหา';}
+    else if(p.decision==='return'){c.status='ส่งกลับแก้ไข';event='ส่งกลับแก้ไข';}else throw Error('Invalid decision');
+   }else throw Error('Unknown operation');
+  }
+  c.revision++;c.history.push({at:now,by:user.username,event:event,note:note});
+  var json=JSON.stringify(c);if(json.length>350000)throw Error('ประวัติรายการมีขนาดเกินขีดจำกัด กรุณาติดต่อผู้ดูแล');
+  var writeRows=[];for(var pos=0;pos<json.length;pos+=40000)writeRows.push([c.id,c.revision,now,user.username,'json:'+json.slice(pos,pos+40000)]);sheet.getRange(sheet.getLastRow()+1,1,writeRows.length,5).setValues(writeRows);SpreadsheetApp.flush();map[c.id]=c;return result();
  }finally{lock.releaseLock();}
 }
