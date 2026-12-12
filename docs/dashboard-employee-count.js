@@ -13,8 +13,8 @@
     former: DB + "/formerEmployees.json",
     formerHistory: DB + "/formerEmployeeHistory.json",
   };
-  // Departments left out of the manpower figures on request (Quality, aluminium melting).
-  const EXCLUDED_DEPARTMENTS = /^quality$|อลูมิเนียม|aluminium|aluminum/i;
+  // Departments left out of the manpower figures on request (Quality, aluminium melting, powder coating, die-casting mold maintenance, deburring/sand blasting/X-ray).
+  const EXCLUDED_DEPARTMENTS = /^quality$|อลูมิเนียม|aluminium|aluminum|powder\s*coating|die-?casting\s*mold|คัดครีบ|พ่นทราย|x-?ray/i;
   const MONTHS = 12;
   const TABLE_MONTHS = 6;
   const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -244,7 +244,7 @@
     if (panel.dataset.signature === signature) return;
     panel.dataset.signature = signature;
 
-    const head = `<div class="jrtl-mp-head"><div><h3>กำลังพล / Manpower</h3><p>จำนวนพนักงาน ณ สิ้นเดือน · รับเข้า–ลาออก · เทียบรายแผนกกับเดือนก่อน · ไม่รวมแผนก Quality และหลอมอลูมิเนียม</p></div>`;
+    const head = `<div class="jrtl-mp-head"><div><h3>กำลังพล / Manpower</h3><p>จำนวนพนักงาน ณ สิ้นเดือน · รับเข้า–ลาออก · เทียบรายแผนกกับเดือนก่อน · ไม่รวมแผนก Quality, หลอมอลูมิเนียม, Powder Coating, Die-Casting Mold Maintenance และคัดครีบ-พ่นทราย-X-Ray</p></div>`;
     if (state !== "ready") {
       panel.innerHTML = head + `<div class="jrtl-mp-actions"><button class="jrtl-mp-refresh" type="button" ${state === "loading" ? "disabled" : ""}>รีเฟรช</button></div></div><div class="jrtl-mp-note${state === "error" ? " error" : ""}" role="status">${esc(state === "error" ? error : "กำลังโหลดข้อมูลกำลังพล…")}</div>`;
       panel.querySelector(".jrtl-mp-refresh")?.addEventListener("click", () => load(true));
