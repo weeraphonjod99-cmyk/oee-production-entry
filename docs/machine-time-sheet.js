@@ -33,6 +33,12 @@
   let statusRequest = 0;
 
   function setStatus(message, kind = "") { $("status").textContent = message; $("status").className = `status ${kind}`; }
+  function currentAdminSession() {
+    try {
+      const session = JSON.parse(localStorage.getItem("oee-production-session-v1") || "null");
+      return session?.role === "admin" && session?.dieSyncToken ? session : null;
+    } catch { return null; }
+  }
   function getForm() { return Object.fromEntries(formIds.map(id => [id, $(id).value])); }
   function applyForm(values = {}) { formIds.forEach(id => { if (values[id] != null) $(id).value = String(values[id]); }); }
   function saveDraft() {
@@ -119,6 +125,8 @@
   }
   function renderSent(entries = sentEntries, source = "Google Sheet") {
     sentEntries = entries;
+    const clearButton = $("clear-shift");
+    if (clearButton) { clearButton.hidden = !currentAdminSession(); clearButton.disabled = !entries.length || source !== "Google Sheet"; }
     const body = $("sent-rows"); body.replaceChildren();
     const totals = { minutes: 0, good: 0, ng: 0, test: 0 };
     entries.forEach((entry, index) => {
@@ -157,6 +165,33 @@
       if (!response.ok || result.ok === false || !Array.isArray(result.entries)) throw new Error(result.error || "โหลดข้อมูลไม่ได้");
       if (request === statusRequest && date === $("date").value && shift === $("shift").value) renderSent(result.entries, "Google Sheet");
     } catch { if (request === statusRequest) $("sent-note").textContent += " · เชื่อมต่อชีตไม่ได้ แสดงข้อมูลที่เคยส่งจากเครื่องนี้"; }
+  }
+  async function clearShiftReport() {
+    const session = currentAdminSession();
+    if (!session) { setStatus("ต้องเข้าสู่ระบบด้วยบัญชี Administrator เพื่อจัดการรายงาน", "error"); return; }
+    if (!sentEntries.length) { setStatus("ไม่พบรายการของเครื่อง วันที่ และกะนี้", "error"); return; }
+    const date = $("date").value, shift = $("shift").value;
+    const shiftLabel = shift === "day" ? "กะเช้า" : "กะดึก";
+    const target = `${machineName} · ${dateLabel(date)} · ${shiftLabel}`;
+    if (!window.confirm(`ล้างยอดและช่วงเวลาทั้งหมดของ ${target} ออกจากรายงาน Google Sheet ใช่หรือไม่?\n\nจะลบเฉพาะเครื่อง วันที่ และกะนี้ ประวัติการดำเนินการจะเก็บไว้ตรวจสอบ`)) return;
+    if (window.prompt(`พิมพ์ ลบ เพื่อยืนยันการล้างรายงานของ ${target}`) !== "ลบ") return;
+    const button = $("clear-shift"); button.disabled = true; button.textContent = "กำลังล้างรายงาน…";
+    setStatus(`กำลังล้างรายงาน ${target}…`);
+    try {
+      const response = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "deleteTimeSheetReport", payload: { token: session.dieSyncToken, machineId, machineName, date, shift } }) });
+      const answer = await response.json();
+      if (!response.ok || answer.ok === false) throw new Error(answer.error || "ล้างรายงานไม่สำเร็จ");
+      try {
+        const history = JSON.parse(localStorage.getItem(sentKey) || "[]");
+        localStorage.setItem(sentKey, JSON.stringify(history.filter(item => item.payload?.date !== date || item.payload?.shift !== shift)));
+      } catch {}
+      await loadShiftStatus();
+      const removed = answer.deleted?.deleted || {};
+      setStatus(`ล้างรายงานแล้ว · ${target} · ยอด ${Number(removed.productionLogs || 0).toLocaleString()} รายการ · ช่วงเวลา ${Number(removed.timeIntervals || 0).toLocaleString()} แถว`, "success");
+    } catch (error) {
+      setStatus(`ล้างรายงานไม่สำเร็จ: ${error.message || "กรุณาลองอีกครั้ง"}`, "error");
+    } finally { button.textContent = "ล้างรายงานกะนี้ / Clear shift"; button.disabled = !sentEntries.length || !$('sent-note').textContent.includes('ข้อมูลจาก Google Sheet'); }
   }
   function updateSummary() {
     const result = evaluate();
@@ -300,6 +335,7 @@
     else if (params.get("employee")) $("employee").value = clean(params.get("employee"));
     $("code-legend").replaceChildren(...codes.map(([code, label]) => { const span = document.createElement("span"); const b = document.createElement("b"); b.textContent = code; span.append(b, ` ${label}`); return span; }));
     $("add-row").addEventListener("click", () => { if (rows.length >= 120) { setStatus("เพิ่มได้สูงสุด 120 ช่วงเวลาต่อร่าง", "error"); return; } rows.push(emptyRow()); render(); scheduleSave(); });
+    $("clear-shift")?.addEventListener("click", clearShiftReport);
     $("download").addEventListener("click", downloadDraft); $("import").addEventListener("click", () => $("import-file").click()); $("import-file").addEventListener("change", event => importDraft(event.target.files[0]));
     $("product").addEventListener("change", matchProduct); $("part").addEventListener("change", matchProduct);
     $("time-form").addEventListener("input", scheduleSave); $("time-form").addEventListener("change", () => { updateSummary(); scheduleSave(); }); $("time-form").addEventListener("submit", submit);
