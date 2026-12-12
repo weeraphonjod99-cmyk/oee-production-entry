@@ -5,7 +5,7 @@
       style.textContent=".machine-icon-card{position:relative!important;padding-bottom:48px!important}.machine-qr-action{position:absolute;right:8px;bottom:8px;z-index:5;border:1px solid #b9d7f1;border-radius:8px;background:#eef7ff;color:#0d5fa8;padding:6px 9px;font:700 11px/1.2 system-ui,-apple-system,sans-serif;cursor:pointer;box-shadow:0 1px 3px #12345a18}.machine-qr-action:hover{background:#dceeff}.machine-qr-action:focus-visible{outline:3px solid #f4ae24;outline-offset:2px}";
       document.head.appendChild(style);
     }
-    document.querySelectorAll("button.machine-icon-card").forEach(card=>{
+    document.querySelectorAll(".machine-icon-card").forEach(card=>{
       if(card.querySelector(":scope > .machine-qr-action"))return;
       const label=(card.querySelector(".machine-card-name")?.textContent||"").trim();
       if(!label)return;
