@@ -13,6 +13,8 @@
     former: DB + "/formerEmployees.json",
     formerHistory: DB + "/formerEmployeeHistory.json",
   };
+  // Departments left out of the manpower figures on request (Quality, aluminium melting).
+  const EXCLUDED_DEPARTMENTS = /^quality$|อลูมิเนียม|aluminium|aluminum/i;
   const MONTHS = 12;
   const TABLE_MONTHS = 6;
   const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -150,6 +152,7 @@
         const id = employeeId(employee);
         if (!id || deleted.has(id) || seen.has(id)) return;
         seen.add(id);
+        if (EXCLUDED_DEPARTMENTS.test(department(employee))) return;
         next.push({ id, department: department(employee), start: isoDay(employee.startDate), end: "" });
       });
       // Former employees: the most recent resignation record per id; skip anyone who is active again.
@@ -158,7 +161,7 @@
         const id = employeeId(employee);
         if (!id || seen.has(id)) return;
         const end = isoDay(employee.resignationDate) || isoDay(employee.resignedAt);
-        if (!end) return;
+        if (!end || EXCLUDED_DEPARTMENTS.test(department(employee))) return;
         const previous = former.get(id);
         if (!previous || end > previous.end) former.set(id, { id, department: department(employee), start: isoDay(employee.startDate), end });
       });
@@ -241,7 +244,7 @@
     if (panel.dataset.signature === signature) return;
     panel.dataset.signature = signature;
 
-    const head = `<div class="jrtl-mp-head"><div><h3>กำลังพล / Manpower</h3><p>จำนวนพนักงาน ณ สิ้นเดือน · รับเข้า–ลาออก · เทียบรายแผนกกับเดือนก่อน</p></div>`;
+    const head = `<div class="jrtl-mp-head"><div><h3>กำลังพล / Manpower</h3><p>จำนวนพนักงาน ณ สิ้นเดือน · รับเข้า–ลาออก · เทียบรายแผนกกับเดือนก่อน · ไม่รวมแผนก Quality และหลอมอลูมิเนียม</p></div>`;
     if (state !== "ready") {
       panel.innerHTML = head + `<div class="jrtl-mp-actions"><button class="jrtl-mp-refresh" type="button" ${state === "loading" ? "disabled" : ""}>รีเฟรช</button></div></div><div class="jrtl-mp-note${state === "error" ? " error" : ""}" role="status">${esc(state === "error" ? error : "กำลังโหลดข้อมูลกำลังพล…")}</div>`;
       panel.querySelector(".jrtl-mp-refresh")?.addEventListener("click", () => load(true));
