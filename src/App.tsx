@@ -1850,6 +1850,7 @@ type EmployeeMachineCardProps = {
   machineOrderSummariesError: string;
   machineOrderSummariesLoading: boolean;
   onOpen: (machineId: string) => void;
+  onReset: (machineId: string) => void;
 };
 
 const EmployeeMachineCard = memo(function EmployeeMachineCard({
@@ -1858,6 +1859,7 @@ const EmployeeMachineCard = memo(function EmployeeMachineCard({
   machineOrderSummariesError,
   machineOrderSummariesLoading,
   onOpen,
+  onReset,
 }: EmployeeMachineCardProps) {
   const { activityCode, activityStatus, isLiveActive, currentShiftRecordCount, latestLog, localDraft, logCount, machine, orderSummary, productCount, sharedStatus, timerToneClass } = card;
   const sharedLiveMinutes = sharedStatus ? getSharedStatusLiveMinutes(sharedStatus, liveNowMs ? new Date(liveNowMs) : new Date()) : null;
@@ -1875,7 +1877,9 @@ const EmployeeMachineCard = memo(function EmployeeMachineCard({
   const liveStatusTitle = activityStatus || "กำลังกรอกอยู่";
   const hiddenLocalDraft = localDraft as StoredEmployeeDraft;
   return (
-    <button className={`machine-icon-card ${isLiveActive ? timerToneClass : ""} ${currentShiftRecordCount > 0 ? "machine-has-shift-record" : ""}`} onClick={() => onOpen(machine.id)} type="button">
+    <article className={`machine-icon-card ${isLiveActive ? timerToneClass : ""} ${currentShiftRecordCount > 0 ? "machine-has-shift-record" : ""}`}>
+      <button className="machine-card-open" onClick={() => onOpen(machine.id)} type="button" aria-label={`เปิดเครื่อง ${machine.name}`}>
+
       <span className="machine-card-header">
         <span className="machine-icon-symbol">
           <StampingPressIcon />
@@ -1965,7 +1969,11 @@ const EmployeeMachineCard = memo(function EmployeeMachineCard({
       <span className="machine-card-detail">
         {latestLog ? `${latestLog.date} · ${shiftLabel(latestLog.shift)} · Good ${formatNumber(latestLog.goodQty)}` : "ยังไม่มีประวัติล่าสุด"}
       </span>
-    </button>
+      </button>
+      <button className="machine-card-reset" onClick={() => onReset(machine.id)} type="button" title="ล้างร่างและสถานะค้างเฉพาะเครื่องนี้ ไม่ลบประวัติใน Google Sheet">
+        รีเซ็ตสถานะ / Reset
+      </button>
+    </article>
   );
 });
 
@@ -4786,6 +4794,13 @@ function App() {
                   machineOrderSummariesError={machineOrderSummariesError}
                   machineOrderSummariesLoading={machineOrderSummariesLoading}
                   onOpen={openEmployeeMachineEntry}
+                  onReset={(machineId) => {
+                    const machineName = machines.find((item) => item.id === machineId)?.name || machineId;
+                    if (!window.confirm(`รีเซ็ตสถานะการกรอกของ ${machineName} ใช่หรือไม่?\n\nระบบจะล้างร่างและสถานะค้างของเครื่องนี้เท่านั้น ไม่ลบประวัติที่บันทึกใน Google Sheet`)) return;
+                    clearEmployeeStoredDraft(machineId);
+                    if (draft.machineId === machineId) resetDraft({ clearProduct: true });
+                    setStatus(`รีเซ็ตสถานะการกรอกของ ${machineName} แล้ว (ประวัติ Google Sheet ยังคงอยู่)`);
+                  }}
                 />
               ))}
             </div>
@@ -4801,6 +4816,20 @@ function App() {
                 {isEmployeeEntry && !editingLog && (
                   <button className="ghost-button machine-menu-back" onClick={returnToEmployeeMachineMenu} type="button">
                     <ArrowLeft size={16} /> เลือกเครื่อง
+                  </button>
+                )}
+                {isEmployeeEntry && !editingLog && (
+                  <button
+                    className="ghost-button"
+                    onClick={() => {
+                      if (!window.confirm(`รีเซ็ตสถานะการกรอกของ ${currentMachine.name} ใช่หรือไม่?\n\nระบบจะล้างร่างและสถานะค้างของเครื่องนี้เท่านั้น ไม่ลบประวัติที่บันทึกใน Google Sheet`)) return;
+                      clearEmployeeStoredDraft(currentMachine.id);
+                      resetDraft({ clearProduct: true });
+                      setStatus(`รีเซ็ตสถานะการกรอกของ ${currentMachine.name} แล้ว (ประวัติ Google Sheet ยังคงอยู่)`);
+                    }}
+                    type="button"
+                  >
+                    รีเซ็ตเครื่องนี้ / Reset machine
                   </button>
                 )}
               </div>
