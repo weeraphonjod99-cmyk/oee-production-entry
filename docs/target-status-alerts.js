@@ -35,7 +35,7 @@
     nodes.push(...root.querySelectorAll?.("strong,span,small,b,td,th,button,[role=status],[class*=badge],[class*=status]") || []);
     for (const node of nodes) {
       if (node.dataset.jrtlTargetAlertDone === "1") continue;
-      if (node.closest?.("#pd-overview")) continue; // the production overview colours its own status labels
+      if (node.closest?.("#pd-overview, #pd-machine-tracker")) continue; // the overview and machine tracker colour their own status labels
       const label = (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim();
       if (!label || label.length > 150) continue;
       if ([...node.children].some(child => (child.innerText || child.textContent || "").trim() === label)) continue;
