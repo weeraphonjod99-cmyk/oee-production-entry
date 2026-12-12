@@ -408,7 +408,7 @@
   }
   const dateLabel = value => value.split("-").reverse().join("/");
   function init() {
-    $("machine").value = machineName; $("machine-name").textContent = machineName || "ไม่พบชื่อเครื่อง"; document.title = `${machineName || "ใบลงเวลา"} · JRTL-PMS`;
+    $("machine").value = machineName; $("machine-name").textContent = machineName || "ไม่พบชื่อเครื่อง"; document.title = `${machineName || "ใบลงเวลา"} · JRTL-PS`;
     $("date").value = localDate(); $("shift").value = Number(localTime().slice(0, 2)) >= 20 || Number(localTime().slice(0, 2)) < 8 ? "night" : "day";
     if ($("shift").value === "night" && Number(localTime().slice(0, 2)) < 8) $("date").value = localDate(new Date(Date.now() - 86400000));
     try { const saved = JSON.parse(localStorage.getItem(draftKey) || "null"); if (saved?.format === "jrtl-time-sheet-v1" && saved.machineName === machineName) {

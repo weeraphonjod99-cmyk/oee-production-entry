@@ -374,7 +374,7 @@
       h2{font-size:12px;margin:10px 0 2px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}.sign div{border-top:1px solid #0f2a44;padding-top:4px;text-align:center;color:#4a647d}
       .ft{margin-top:10px;color:#7890a6;font-size:9px}tfoot td{font-weight:700;background:#f1f6fb}
     </style></head><body>
-      <div class="hd"><div><h1>ใบรายงานการผลิตประจำกะ</h1><p>Shift Production Report · JRTL-PMS</p></div><div class="r"><b>${esc(machineName)}</b><p>พิมพ์ ${dateLabel(issued.date)} ${issued.time}</p></div></div>
+      <div class="hd"><div><h1>ใบรายงานการผลิตประจำกะ</h1><p>Shift Production Report · JRTL-PS</p></div><div class="r"><b>${esc(machineName)}</b><p>พิมพ์ ${dateLabel(issued.date)} ${issued.time}</p></div></div>
       <div class="meta"><div><span>เครื่องจักร</span><b>${esc(machineName)}</b></div><div><span>วันที่ผลิต</span><b>${dateLabel(h.date)}</b></div><div><span>กะ</span><b>${shiftLabel(h.shift)}</b></div><div><span>ผู้กรอก</span><b>${esc(people.join(", ") || h.employee || "—")}</b></div></div>
       <div class="kp"><div><span>งานดี</span><b>${fmt(good)}</b></div><div><span>NG</span><b>${fmt(ng)}</b>${test ? ` <small>Test ${fmt(test)}</small>` : ""}</div><div><span>เวลาผลิต (A)</span><b>${fmt(aMin / 60, 1)} ชม.</b></div><div><span>เวลาหยุด/อื่น ๆ</span><b>${fmt((allMin - aMin) / 60, 1)} ชม.</b></div><div><span>เทียบความเร็วเครื่อง</span><b>${tgt ? fmt((good + ng) / tgt * 100, 0) + "%" : "—"}</b></div></div>
       <table><thead><tr><th>ช่วง</th><th>เวลา</th><th>รหัส / กิจกรรม</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ยอดตามความเร็ว</th><th class="n">%</th><th>ผู้กรอก</th><th>หมายเหตุ / สาเหตุ</th></tr></thead><tbody>${body}</tbody>
@@ -450,7 +450,7 @@
   }
   function setMachineLabels() {
     $("machine").value = machineName; $("machine-name").textContent = machineName || "ไม่พบเครื่องจักร";
-    document.title = `${machineName || "ใบลงเวลา"} · ใบลงเวลา 2 ชม. · JRTL-PMS`;
+    document.title = `${machineName || "ใบลงเวลา"} · ใบลงเวลา 2 ชม. · JRTL-PS`;
     if (!machineName) setStatus("กรุณาเปิดจากบัตรเครื่องหรือสแกน QR ประจำเครื่อง", "error");
   }
   function matchProduct(changed) {
