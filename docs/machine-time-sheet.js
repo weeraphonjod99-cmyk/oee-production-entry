@@ -80,12 +80,16 @@
   function applyForm(values = {}) { formIds.forEach(id => { if (values[id] != null) $(id).value = String(values[id]); }); }
   function saveDraft() {
     try {
-      localStorage.setItem(draftKey, JSON.stringify({ format: "jrtl-time-sheet-v1", machineId, machineName, form: getForm(), rows, pendingSubmissionId, savedAt: new Date().toISOString() }));
+      localStorage.setItem(draftKey, JSON.stringify({ format: "jrtl-time-sheet-v1", machineId, machineName, form: getForm(), rows, pendingSubmissionId, editSubmission, savedAt: new Date().toISOString() }));
       $("saved-note").textContent = `บันทึกร่างอัตโนมัติ ${localDate()} ${localTime()} · ยังไม่ส่ง Google Sheet`;
     } catch { $("saved-note").textContent = "พื้นที่เก็บร่างในเบราว์เซอร์ไม่พร้อม กรุณาดาวน์โหลดไฟล์ร่างไว้"; }
   }
   function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveDraft, 350); }
   function clockMinutes(value) { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null; const [h, m] = value.split(":").map(Number); return h * 60 + m; }
+  function normalizeClock(value) {
+    const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(clean(value));
+    return match ? `${match[1].padStart(2, "0")}:${match[2]}` : clean(value);
+  }
   function evaluate() {
     const night = $("shift").value === "night";
     const base = night ? 1200 : 480;
@@ -208,18 +212,22 @@
     applyForm({ employee: first.entryUser, date: first.productionDate, shift: first.shift, product: first.productName,
       part: first.partNo, step: first.step || "-", speed: first.machineSpeed, cavity: first.cavityQty || 1,
       good: first.goodQty || 0, ng: first.ngQty || 0, test: first.testQty || 0 });
-    rows = entries.map(entry => ({ id: emptyRow().id, start: entry.startTime, end: entry.endTime, code: entry.activityCode,
+    rows = entries.map(entry => ({ id: emptyRow().id, start: normalizeClock(entry.startTime), end: normalizeClock(entry.endTime), code: entry.activityCode,
       detail: entry.detail || "", productName: entry.productName || "", partNo: entry.partNo || "", machineSpeed: entry.machineSpeed || "" }));
     pendingSubmissionId = ""; render(); scheduleSave();
-    $("edit-note").hidden = false; $("edit-note").textContent = `กำลังแก้ไขรอบที่ส่งแล้ว (${entries.length} ช่วงเวลา) · บันทึกจะปรับยอดเดิม ไม่บวกซ้ำ`;
-    $("cancel-edit").hidden = false; $("submit").textContent = "บันทึกแก้ไขเข้า Google Sheet";
+    syncEditUi();
     $("time-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function syncEditUi() {
+    $("edit-note").hidden = !editSubmission;
+    $("cancel-edit").hidden = !editSubmission;
+    $("edit-note").textContent = editSubmission ? `กำลังแก้ไขรอบที่ส่งแล้ว (${rows.length} ช่วงเวลา) · บันทึกจะปรับยอดเดิม ไม่บวกซ้ำ` : "";
+    $("submit").textContent = editSubmission ? "บันทึกแก้ไขเข้า Google Sheet" : "ส่งยอดและตารางเวลาเข้า Google Sheet";
   }
   function cancelEdit() {
     editSubmission = null; rows = [emptyRow()]; pendingSubmissionId = "";
     ["good", "ng", "test"].forEach(id => { $(id).value = "0"; });
-    $("edit-note").hidden = true; $("cancel-edit").hidden = true;
-    $("submit").textContent = "ส่งยอดและตารางเวลาเข้า Google Sheet"; render(); saveDraft();
+    syncEditUi(); render(); saveDraft();
   }
   async function loadShiftStatus() {
     const request = ++statusRequest, date = $("date").value, shift = $("shift").value;
@@ -316,7 +324,7 @@
   }
   function downloadDraft() {
     saveDraft();
-    const payload = { format: "jrtl-time-sheet-v1", machineId, machineName, form: getForm(), rows, savedAt: new Date().toISOString() };
+    const payload = { format: "jrtl-time-sheet-v1", machineId, machineName, form: getForm(), rows, editSubmission, savedAt: new Date().toISOString() };
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }));
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = `JRTL-Time-Sheet-${machineName.replace(/[^a-zA-Z0-9ก-๙_-]+/g, "-")}-${$("date").value}.json`; anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000); setStatus("ดาวน์โหลดไฟล์ร่างแล้ว เปิดไฟล์กลับมาแก้ได้", "success");
@@ -330,7 +338,8 @@
       if (data.rows.length > 120 || data.rows.some(row => !codes.some(([code]) => code === row.code))) throw new Error("ข้อมูลช่วงเวลาไม่ถูกต้อง");
       applyForm(data.form);
       rows = data.rows.map(row => ({ id: clean(row.id) || emptyRow().id, code: row.code, start: clean(row.start), end: clean(row.end), detail: clean(row.detail), productName: clean(row.productName), partNo: clean(row.partNo), machineSpeed: clean(row.machineSpeed) }));
-      if (!rows.length) rows = [emptyRow()]; pendingSubmissionId = ""; render(); saveDraft(); void loadShiftStatus(); setStatus("เปิดไฟล์แล้ว แก้ไขและส่งยอดได้", "success");
+      if (!rows.length) rows = [emptyRow()]; pendingSubmissionId = ""; editSubmission = data.editSubmission?.id ? data.editSubmission : null;
+      syncEditUi(); render(); saveDraft(); void loadShiftStatus(); setStatus("เปิดไฟล์แล้ว แก้ไขและส่งยอดได้", "success");
     } catch (error) { setStatus(error.message || "เปิดไฟล์ไม่สำเร็จ", "error"); }
     $("import-file").value = "";
   }
@@ -392,10 +401,10 @@
       const wasEdit = Boolean(editSubmission);
       try { const history = JSON.parse(localStorage.getItem(sentKey) || "[]").filter(item => item.payload?.id !== payload.id); history.unshift({ payload, sentAt: new Date().toISOString() }); localStorage.setItem(sentKey, JSON.stringify(history.slice(0, 120))); } catch {}
       editSubmission = null; pendingSubmissionId = ""; rows = [emptyRow()]; ["good", "ng", "test"].forEach(id => { $(id).value = "0"; }); $("notes").value = "";
-      $("edit-note").hidden = true; $("cancel-edit").hidden = true;
+      syncEditUi();
       render(); saveDraft(); void loadShiftStatus(); setStatus(`${wasEdit ? "อัปเดตรายการเดิม" : "ส่งยอดและตารางเวลา"}เข้า Google Sheet แล้ว · ${machineName} · ${dateLabel(payload.date)} · ${payload.entryUser}`, "success");
     } catch (caught) { setStatus(`ยังยืนยันการบันทึกไม่ได้: ${caught.message || "เครือข่ายขัดข้อง"} · ร่างยังอยู่ กดส่งซ้ำได้ด้วยรหัสรายการเดิม`, "error"); saveDraft(); }
-    finally { sending = false; $("submit").disabled = false; $("submit").textContent = "ส่งยอดและตารางเวลาเข้า Google Sheet"; }
+    finally { sending = false; $("submit").disabled = false; syncEditUi(); }
   }
   const dateLabel = value => value.split("-").reverse().join("/");
   function init() {
@@ -405,7 +414,8 @@
     try { const saved = JSON.parse(localStorage.getItem(draftKey) || "null"); if (saved?.format === "jrtl-time-sheet-v1" && saved.machineName === machineName) {
       const currentDate = $("date").value, currentShift = $("shift").value;
       applyForm(saved.form); if (Array.isArray(saved.rows) && saved.rows.length) rows = saved.rows; pendingSubmissionId = clean(saved.pendingSubmissionId);
-      if (!pendingSubmissionId && rows.every(row => !row.start && !row.end && !row.detail) &&
+      editSubmission = saved.editSubmission?.id ? saved.editSubmission : null;
+      if (!editSubmission && !pendingSubmissionId && rows.every(row => !row.start && !row.end && !row.detail) &&
           ["good", "ng", "test"].every(id => Number(saved.form[id] || 0) === 0) && !clean(saved.form.notes) &&
           (saved.form.date !== currentDate || saved.form.shift !== currentShift)) {
         $("date").value = currentDate; $("shift").value = currentShift; rows = [emptyRow()];
@@ -427,7 +437,8 @@
     $("product").addEventListener("change", matchProduct); $("part").addEventListener("change", matchProduct);
     $("time-form").addEventListener("input", scheduleSave); $("time-form").addEventListener("change", () => { updateSummary(); scheduleSave(); }); $("time-form").addEventListener("submit", submit);
     for (const id of ["date", "shift"]) $(id).addEventListener("change", () => { void loadShiftStatus(); });
-    render(); void loadMachineData().then(() => loadShiftStatus());
+    syncEditUi(); render(); void loadMachineData().then(() => loadShiftStatus());
   }
   init();
 })();
+
