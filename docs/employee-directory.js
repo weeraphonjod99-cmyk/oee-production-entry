@@ -25,6 +25,8 @@
   const tierIndex = employee => TIERS.findIndex(tier => tier.test(norm(employee.position)));
   // Within a tier: "Head …" before others, then by name.
   const seniority = employee => (/head/i.test(employee.position) ? 0 : 1);
+  // Departments left out of this system's employee views on request (Quality, aluminium melting).
+  const EXCLUDED_DEPARTMENTS = /^quality$|อลูมิเนียม|aluminium|aluminum/i;
   const GROUP_FILTERS = {
     press: { label: "ปั๊ม / Press", match: /ปั๊ม|ปั้ม|press|stamping|stamp/ },
     bending: { label: "Bending", match: /bending/ },
@@ -172,7 +174,7 @@
       ]);
       const deleted = new Set((Array.isArray(deletedIds) ? deletedIds : Object.values(deletedIds || {})).map(value => String(value)));
       const rows = Array.isArray(rawEmployees) ? rawEmployees : Object.entries(rawEmployees || {}).map(([key, value]) => value && typeof value === "object" ? { ...value, id: value.id ?? key } : null).filter(Boolean);
-      employees = rows.filter(employee => employee && typeof employee === "object" && employeeId(employee) && !deleted.has(employeeId(employee))).map(employee => ({
+      employees = rows.filter(employee => employee && typeof employee === "object" && employeeId(employee) && !deleted.has(employeeId(employee)) && !EXCLUDED_DEPARTMENTS.test(employeeDepartment(employee))).map(employee => ({
         id: employeeId(employee),
         name: employeeName(employee),
         thaiName: text(employee.thaiName),

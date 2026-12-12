@@ -44,8 +44,10 @@
 .dashboard-layout > .monthly-report > .mr-blue-chart-row > #mr-changeover-trends { order: 72; }
 .dashboard-layout > .reliability-panel { order: 73; }
 /* 7 · parts, machines, manpower */
-/* Part No. summary, machine ranking and "Output vs Target by Recorded Time" were removed on request
-   (they repeat the machine tracker, the Output by Machine chart and the history table). */
+/* Part No. summary, machine ranking, "Output vs Target by Recorded Time" and "Daily Production by
+   Machine, Job & Shift" were removed on request (they repeat the machine tracker, the Output by
+   Machine chart and the history table). */
+.dashboard-layout > .dashboard-machine-production,
 .dashboard-layout > .capacity-panel,
 .dashboard-layout > .part-summary-panel,
 .dashboard-layout > [class="analysis-panel"]:has(> .ranking-list) { display: none !important; }
