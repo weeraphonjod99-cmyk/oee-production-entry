@@ -1,7 +1,7 @@
 // Machine time sheet (2-hour blocks): employees record what the machine did in each 2-hour block
 // with activity codes A–N and the output of each running activity, submit block by block, and
 // print a one-page shift report (PDF). Totals still go through appendLog, so the dashboard and the
-// OEE sheets keep working; each activity row is also kept in the "บันทึกช่วงเวลา" sheet.
+// OEE sheets keep working; each activity row is kept in the "บันทึกช่วงเวลา" tab of the separate time-record spreadsheet.
 (() => {
   "use strict";
   const API = "https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec";

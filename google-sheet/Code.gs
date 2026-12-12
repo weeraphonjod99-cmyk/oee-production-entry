@@ -358,6 +358,93 @@ const TIME_INTERVAL_HEADERS = [
   "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty",
 ];
 
+// ---- Time records live in their own spreadsheet ----
+// The production totals (logs, OEE rows, submit history) stay in the main workbook, which the dashboard and
+// reports read. Every time record from the machine time sheet goes to a separate spreadsheet instead:
+//   time_sheet_entries  one row per activity: start, end, activity code, minutes
+//   บันทึกช่วงเวลา        one row per activity inside a 2-hour block, with its own quantities
+// Nothing is written to both files. Rows carry submissionId, productionDate, shift and machineId, the same keys
+// as the production log rows, so the two files can be joined (see the README tab of the new file).
+// The file is created on first use in the Drive of the account that runs the script; its id is kept in the
+// script property TIME_SHEET_SPREADSHEET_ID. Rows already in the main workbook are copied over once and the
+// old tabs are renamed with "(ย้ายแล้ว / moved)" as a backup.
+const TIME_SHEET_BOOK_PROPERTY = "TIME_SHEET_SPREADSHEET_ID";
+const TIME_SHEET_BOOK_TITLE = "JRTL-PS · บันทึกเวลาการทำงานเครื่องจักร / Machine time records";
+const TIME_SHEET_BOOK_SHEETS = ["time_sheet_entries", "บันทึกช่วงเวลา"];
+let timeSheetBookCache_ = null;
+
+function isTimeSheetBookSheet_(name) {
+  return TIME_SHEET_BOOK_SHEETS.indexOf(String(name)) >= 0;
+}
+
+function timeSheetBook_(create) {
+  if (timeSheetBookCache_) return timeSheetBookCache_;
+  const properties = PropertiesService.getScriptProperties();
+  const storedId = properties.getProperty(TIME_SHEET_BOOK_PROPERTY);
+  if (storedId) {
+    try {
+      timeSheetBookCache_ = SpreadsheetApp.openById(storedId);
+      return timeSheetBookCache_;
+    } catch (error) {
+      if (!create) throw new Error("Time record spreadsheet cannot be opened: " + error.message);
+    }
+  }
+  if (create === false) return null;
+  const book = SpreadsheetApp.create(TIME_SHEET_BOOK_TITLE);
+  properties.setProperty(TIME_SHEET_BOOK_PROPERTY, book.getId());
+  timeSheetBookCache_ = book;
+  writeTimeSheetBookReadme_(book);
+  moveTimeSheetTabsFromMainWorkbook_(book);
+  return book;
+}
+
+function writeTimeSheetBookReadme_(book) {
+  const sheet = book.getSheets()[0];
+  sheet.setName("อ่านก่อน / README");
+  const main = getWorkbook();
+  const rows = [
+    ["ไฟล์นี้เก็บบันทึกเวลาการทำงานของเครื่องจักร / This file holds the machine time records"],
+    ["time_sheet_entries: 1 แถวต่อ 1 กิจกรรม เริ่ม–ถึง รหัสกิจกรรม และจำนวนนาที / one row per activity: start, end, activity code, minutes"],
+    ["บันทึกช่วงเวลา: 1 แถวต่อ 1 กิจกรรมในช่วง 2 ชั่วโมง พร้อมยอดงานดี NG Test / one row per activity in a 2-hour block, with Good, NG and Test"],
+    ["ยอดรวมของกะยังอยู่ในไฟล์หลัก (Dashboard อ่านจากไฟล์นั้น) / Shift totals stay in the main file, which the dashboard reads: " + main.getUrl()],
+    ["เชื่อมข้อมูลสองไฟล์ด้วย submissionId หรือ productionDate + shift + machineId / Join the two files on submissionId, or productionDate + shift + machineId"],
+    ["ตัวอย่างดึงข้อมูลมารวม / Example to pull this data into another sheet: =IMPORTRANGE(\"" + book.getUrl() + "\", \"บันทึกช่วงเวลา!A:W\")"],
+    ["อย่าเปลี่ยนชื่อแท็บหรือหัวคอลัมน์ / Do not rename the tabs or the column headers"],
+  ];
+  sheet.getRange(1, 1, rows.length, 1).setValues(rows);
+  sheet.getRange(1, 1).setFontWeight("bold");
+  sheet.setColumnWidth(1, 900);
+}
+
+function moveTimeSheetTabsFromMainWorkbook_(book) {
+  const main = getWorkbook();
+  TIME_SHEET_BOOK_SHEETS.forEach(function(name) {
+    const old = main.getSheetByName(name);
+    if (!old) return;
+    const values = old.getLastRow() > 0 ? old.getDataRange().getValues() : [];
+    if (values.length) {
+      const target = book.getSheetByName(name) || book.insertSheet(name);
+      ensureSheetSize(target, values.length, values[0].length);
+      const range = target.getRange(1, 1, values.length, values[0].length);
+      range.setNumberFormat("@");
+      range.setValues(values);
+      target.setFrozenRows(1);
+    }
+    old.setName(name + " (ย้ายแล้ว / moved)");
+  });
+}
+
+// Small helper for admins: the link to the time record file (null until the first time record is saved).
+function timeSheetSheet_(name) {
+  const book = timeSheetBook_(false);
+  return book ? book.getSheetByName(name) : null;
+}
+
+function getTimeSheetBookInfo_() {
+  const book = timeSheetBook_(false);
+  return book ? { id: book.getId(), name: book.getName(), url: book.getUrl() } : null;
+}
+
 // One row per activity inside a 2-hour shift block, with its own quantities (machine-time-sheet.html).
 const SHIFT_BLOCK_SHEET = "บันทึกช่วงเวลา";
 const SHIFT_BLOCK_HEADERS = [
@@ -481,6 +568,9 @@ function doGet(e) {
     }
     if (action === "timeSheetStatus") {
       return jsonResponse({ ok: true, entries: getTimeSheetStatus(e.parameter || {}) });
+    }
+    if (action === "timeSheetBook") {
+      return jsonResponse({ ok: true, book: getTimeSheetBookInfo_() });
     }
     if (action === "shiftBlocks") {
       return jsonResponse({ ok: true, rows: getShiftBlocks_(e.parameter || {}) });
@@ -1004,7 +1094,7 @@ function appendShiftBlockRows_(submissionId, log, rows) {
 }
 
 function deleteShiftBlockRowsBySubmission_(submissionId) {
-  const sheet = getWorkbook().getSheetByName(SHIFT_BLOCK_SHEET);
+  const sheet = timeSheetSheet_(SHIFT_BLOCK_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return 0;
   const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getDisplayValues();
   const rows = [];
@@ -1021,7 +1111,7 @@ function getShiftBlocks_(params) {
   if ((!machineId && !machineName) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (shift !== "day" && shift !== "night")) {
     throw new Error("Machine, production date and shift are required");
   }
-  const sheet = getWorkbook().getSheetByName(SHIFT_BLOCK_SHEET);
+  const sheet = timeSheetSheet_(SHIFT_BLOCK_SHEET);
   if (!sheet || sheet.getLastRow() < 2) return [];
   const width = Math.min(sheet.getLastColumn(), SHIFT_BLOCK_HEADERS.length);
   const headers = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
@@ -1039,7 +1129,7 @@ function getShiftBlocks_(params) {
   const versions = {};
   const ids = {};
   result.forEach(function(entry) { ids[entry.submissionId] = true; });
-  const intervalSheet = getWorkbook().getSheetByName(TIME_INTERVAL_SHEET);
+  const intervalSheet = timeSheetSheet_(TIME_INTERVAL_SHEET);
   if (intervalSheet && intervalSheet.getLastRow() > 1 && Object.keys(ids).length) {
     const stampColumn = TIME_INTERVAL_HEADERS.indexOf("submittedAt") + 1;
     const idValues = intervalSheet.getRange(2, 1, intervalSheet.getLastRow() - 1, 1).getDisplayValues();
@@ -1212,7 +1302,7 @@ function deleteTimeSheetReport_(payload) {
     deleteRowsBottomUp(logSheet, matchingLogs.map(function(item) { return item.row; }));
     deleteRowsBottomUp(intervalSheet, intervalRows);
     if (machineSheet) deleteRowsBottomUp(machineSheet, oeeRows.map(function(item) { return item.row; }));
-    const blockSheet = getWorkbook().getSheetByName(SHIFT_BLOCK_SHEET);
+    const blockSheet = timeSheetSheet_(SHIFT_BLOCK_SHEET);
     const blockRowsToDelete = [];
     if (blockSheet && blockSheet.getLastRow() > 1) {
       const blockValues = blockSheet.getDataRange().getValues();
@@ -6007,7 +6097,7 @@ function ensureSheetSize(sheet, rowCount, columnCount) {
 }
 
 function ensureSheet(name, headers) {
-  const book = getWorkbook();
+  const book = isTimeSheetBookSheet_(name) ? timeSheetBook_(true) : getWorkbook();
   const sheet = book.getSheetByName(name) || book.insertSheet(name);
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(headers);
