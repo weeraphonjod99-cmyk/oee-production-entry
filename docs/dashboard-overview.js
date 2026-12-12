@@ -14,6 +14,7 @@
     ["newModelMinutes", "ทดลองงานใหม่"],
   ];
   const GROUPS = [
+    { id: "pd-g-machine", order: 5, title: "ติดตามกำลังผลิตรายเครื่อง", en: "Machine performance tracker" },
     { id: "pd-g-filter", order: 10, title: "ตัวกรองและสรุปช่วงที่เลือก", en: "Filters & selected period" },
     { id: "pd-g-target", order: 20, title: "ยอดผลิตเทียบเป้าหมาย", en: "Output vs target", long: true },
     { id: "pd-g-loss", order: 30, title: "การสูญเสียและ OEE", en: "Losses & OEE" },
@@ -28,6 +29,8 @@
   const fmt = (v, d = 0) => Number.isFinite(v) ? v.toLocaleString("th-TH", { maximumFractionDigits: d, minimumFractionDigits: d }) : "—";
   const compact = (v) => !Number.isFinite(v) ? "—" : Math.abs(v) >= 1e6 ? fmt(v / 1e6, 2) + "M" : Math.abs(v) >= 1e4 ? fmt(v / 1e3, 1) + "K" : fmt(v);
   const pct = (v, d = 1) => Number.isFinite(v) ? fmt(v * 100, d) + "%" : "—";
+  // Attainment: never round a shortfall up to 100% (99.7% stays 99.7%, not "100%").
+  const apct = (v) => !Number.isFinite(v) ? "—" : v < 1 && Math.round(v * 100) >= 100 ? fmt(Math.floor(v * 1000) / 10, 1) + "%" : fmt(v * 100, 0) + "%";
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const shiftOf = (v) => {
     const t = String(v ?? "").trim().toLowerCase();
@@ -37,18 +40,37 @@
   const lossOf = (log, key) => { const v = num(log[key]); return key !== "meetingMinutes" || manualMeeting(log) ? v : Math.max(v - 130, 0); };
   const downtimeOf = (log) => DOWNTIME.reduce((sum, [key]) => sum + lossOf(log, key), 0);
   const outputOf = (log) => num(log.goodQty) + num(log.ngQty) + num(log.testQty);
+  let targetCache = new WeakMap(), targetRev = null;
   const targetOf = (log) => {
+    const rev = [globalThis.__JRTL_TARGET_REVISION__ || 0, globalThis.__JRTL_CAPACITY__?.fetchedAt || ""].join("|");
+    if (rev !== targetRev) { targetRev = rev; targetCache = new WeakMap(); }
+    if (targetCache.has(log)) return targetCache.get(log);
+    const value = rawTargetOf(log);
+    targetCache.set(log, value);
+    return value;
+  };
+  const rawTargetOf = (log) => {
     try {
       const m = globalThis.__JRTL_TARGET_FOR_LOG__?.(log);
       const t = Number(m?.targetQty);
       return m?.matched && Number.isFinite(t) && t > 0 ? t : null;
     } catch { return null; }
   };
+  // Full history used by the monthly charts; the dashboard's own list follows the "Select data" filter.
+  const sourceLogs = () => {
+    const full = globalThis.__JRTL_WEEKLY_REPORT_SOURCE__;
+    return Array.isArray(full) && full.length ? full : globalThis.__JRTL_REPORT_LOGS__;
+  };
+  let uniqueCache = { src: null, out: [] };
   const allLogs = () => {
-    let logs = globalThis.__JRTL_REPORT_LOGS__;
+    let logs = sourceLogs();
+    if (logs === uniqueCache.src) return uniqueCache.out;
+    const src = logs;
     if (!Array.isArray(logs)) return [];
     if (typeof globalThis.__JRTL_UNIQUE_LOGS__ === "function") { try { logs = globalThis.__JRTL_UNIQUE_LOGS__(logs); } catch {} }
-    return logs.filter((l) => l && typeof l.date === "string" && l.date.length >= 10);
+    const out = logs.filter((l) => l && typeof l.date === "string" && l.date.length >= 10);
+    uniqueCache = { src, out };
+    return out;
   };
   const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const addDays = (date, n) => { const d = new Date(date + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -128,8 +150,8 @@
       <div class="pd-kpis">
         <div class="pd-hero pd-${st.cls}">
           <span class="pd-tile-label">ยอดผลิตเทียบเป้า / Target attainment</span>
-          <strong class="pd-hero-value">${s.attain === null ? "—" : pct(s.attain, 0)}</strong>
-          <div class="pd-meter" role="img" aria-label="ถึงเป้า ${s.attain === null ? "ไม่มีข้อมูล" : pct(s.attain, 0)}"><span style="width:${meterWidth}%"></span><i style="left:100%"></i></div>
+          <strong class="pd-hero-value">${apct(s.attain)}</strong>
+          <div class="pd-meter" role="img" aria-label="ถึงเป้า ${apct(s.attain)}"><span style="width:${meterWidth}%"></span><i style="left:100%"></i></div>
           <span class="pd-status pd-${st.cls}"><b>${st.icon}</b> ${st.label}</span>
           <span class="pd-tile-sub">${compact(s.matchedOutput)} / ${compact(s.target)} ชิ้น${coverage !== null && coverage < 1 ? ` · เป้าครอบคลุม ${pct(coverage, 0)} ของรายการ` : ""}</span>
         </div>
@@ -144,7 +166,7 @@
         <section class="pd-card">
           <header><h4>เครื่องที่ต้องติดตาม / Machines below target</h4><span>เรียงตามยอดที่ขาดจากเป้า</span></header>
           ${below.length ? `<table class="pd-table"><thead><tr><th>เครื่อง</th><th class="num">ผลผลิต</th><th class="num">เป้า</th><th class="num">ขาด</th><th>ถึงเป้า</th><th class="num">หยุด (นาที)</th><th>สาเหตุหยุดหลัก</th></tr></thead><tbody>
-            ${below.slice(0, 8).map((m) => { const ms = status(m.attain); return `<tr><th scope="row">${esc(m.name)}</th><td class="num">${fmt(m.matchedOutput)}</td><td class="num">${fmt(m.target)}</td><td class="num">${fmt(m.target - m.matchedOutput)}</td><td><div class="pd-mini"><span class="pd-mini-bar"><span class="pd-${ms.cls}" style="width:${Math.min(100, m.attain * 100)}%"></span></span><span class="pd-status pd-${ms.cls}"><b>${ms.icon}</b> ${pct(m.attain, 0)}</span></div></td><td class="num">${fmt(m.down)}</td><td>${m.topReason ? esc(m.topReason[0]) : "—"}</td></tr>`; }).join("")}
+            ${below.slice(0, 8).map((m) => { const ms = status(m.attain); return `<tr><th scope="row">${esc(m.name)}</th><td class="num">${fmt(m.matchedOutput)}</td><td class="num">${fmt(m.target)}</td><td class="num">${fmt(m.target - m.matchedOutput)}</td><td><div class="pd-mini"><span class="pd-mini-bar"><span class="pd-${ms.cls}" style="width:${Math.min(100, m.attain * 100)}%"></span></span><span class="pd-status pd-${ms.cls}"><b>${ms.icon}</b> ${apct(m.attain)}</span></div></td><td class="num">${fmt(m.down)}</td><td>${m.topReason ? esc(m.topReason[0]) : "—"}</td></tr>`; }).join("")}
           </tbody></table>${below.length > 8 ? `<p class="pd-note">และอีก ${below.length - 8} เครื่อง · ดูทั้งหมดในหัวข้อ “ยอดผลิตเทียบเป้าหมาย”</p>` : ""}`
           : `<p class="pd-ok"><b>✓</b> ${machines.length ? "ทุกเครื่องที่มีเป้าถึงเป้าแล้ว" : "ยังไม่มีการบันทึกยอดในวันที่เลือก"}</p>`}
         </section>
@@ -157,12 +179,12 @@
       <section class="pd-card pd-trend">
         <header><h4>ยอดผลิตเทียบเป้า ${trend.length} วันผลิตล่าสุด / Daily output vs target</h4>
           <span class="pd-legend"><i class="pd-key-bar"></i>ผลผลิต <i class="pd-key-target"></i>เป้าหมาย</span></header>
-        <div class="pd-bars">${trend.map((t) => { const ts = status(t.attain); return `<button type="button" class="pd-bar-col${t.date === state.date ? " is-current" : ""}" data-date="${t.date}" aria-label="${t.date}: ผลผลิต ${fmt(t.output)} ชิ้น, เป้า ${fmt(t.target)} ชิ้น, ถึงเป้า ${pct(t.attain, 0)}">
-            <span class="pd-tip"><b>${t.date}</b>ผลผลิต ${fmt(t.output)} ชิ้น<br>เป้า ${t.target ? fmt(t.target) + " ชิ้น" : "—"}<br>ถึงเป้า ${pct(t.attain, 0)} · OEE ${pct(t.oee)}</span>
+        <div class="pd-bars">${trend.map((t) => { const ts = status(t.attain); return `<button type="button" class="pd-bar-col${t.date === state.date ? " is-current" : ""}" data-date="${t.date}" aria-label="${t.date}: ผลผลิต ${fmt(t.output)} ชิ้น, เป้า ${fmt(t.target)} ชิ้น, ถึงเป้า ${apct(t.attain)}">
+            <span class="pd-tip"><b>${t.date}</b>ผลผลิต ${fmt(t.output)} ชิ้น<br>เป้า ${t.target ? fmt(t.target) + " ชิ้น" : "—"}<br>ถึงเป้า ${apct(t.attain)} · OEE ${pct(t.oee)}</span>
             <span class="pd-bar-area"><span class="pd-bar" style="height:${t.output / maxBar * 100}%"></span>${t.target ? `<span class="pd-target" style="bottom:${t.target / maxBar * 100}%"></span>` : ""}</span>
-            <span class="pd-bar-pct pd-${ts.cls}">${t.attain === null ? "—" : pct(t.attain, 0)}</span>
+            <span class="pd-bar-pct pd-${ts.cls}">${apct(t.attain)}</span>
             <span class="pd-bar-date">${t.date.slice(8, 10)}/${t.date.slice(5, 7)}</span></button>`; }).join("")}</div>
-        <details class="pd-table-view"><summary>ดูเป็นตาราง</summary><table class="pd-table"><thead><tr><th>วันที่</th><th class="num">ผลผลิต</th><th class="num">เป้า</th><th class="num">ถึงเป้า</th><th class="num">OEE</th><th class="num">หยุด (ชม.)</th></tr></thead><tbody>${trend.slice().reverse().map((t) => `<tr><th scope="row">${t.date}</th><td class="num">${fmt(t.output)}</td><td class="num">${fmt(t.target)}</td><td class="num">${pct(t.attain, 0)}</td><td class="num">${pct(t.oee)}</td><td class="num">${fmt(t.down / 60, 1)}</td></tr>`).join("")}</tbody></table></details>
+        <details class="pd-table-view"><summary>ดูเป็นตาราง</summary><table class="pd-table"><thead><tr><th>วันที่</th><th class="num">ผลผลิต</th><th class="num">เป้า</th><th class="num">ถึงเป้า</th><th class="num">OEE</th><th class="num">หยุด (ชม.)</th></tr></thead><tbody>${trend.slice().reverse().map((t) => `<tr><th scope="row">${t.date}</th><td class="num">${fmt(t.output)}</td><td class="num">${fmt(t.target)}</td><td class="num">${apct(t.attain)}</td><td class="num">${pct(t.oee)}</td><td class="num">${fmt(t.down / 60, 1)}</td></tr>`).join("")}</tbody></table></details>
       </section>`;
     if (tableOpen) body.querySelector(".pd-table-view")?.setAttribute("open", "");
     const dateInput = root.querySelector(".pd-date");
@@ -171,6 +193,8 @@
     root.dataset.dates = JSON.stringify([dates[0], dates[dates.length - 1]]);
     root._dates = dates;
   };
+
+  globalThis.__PD__ = { DOWNTIME, num, fmt, compact, pct, apct, esc, shiftOf, lossOf, downtimeOf, outputOf, targetOf, allLogs, sourceLogs, today, addDays, status };
 
   const build = () => {
     const root = document.createElement("section");
@@ -241,7 +265,7 @@
       if (!document.getElementById("pd-nav")) layout.prepend(buildNav());
       if (!root) { root = build(); layout.prepend(root); force = true; }
       GROUPS.forEach((g, i) => { if (!layout.querySelector(`:scope > #${g.id}`)) layout.append(buildGroupTitle(g, i + 1)); });
-      const logs = globalThis.__JRTL_REPORT_LOGS__;
+      const logs = sourceLogs();
       const sig = [Array.isArray(logs) ? logs.length : -1, logs?.[0]?.id, logs?.[0]?.updatedAt, globalThis.__JRTL_CAPACITY__?.fetchedAt, globalThis.__JRTL_TARGET_REVISION__ || 0, state.date, state.shift].join("|");
       if (force || sig !== state.signature) { state.signature = sig; render(root); }
     } catch (error) {
