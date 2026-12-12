@@ -136,7 +136,7 @@
   function buildH9Report(rows,report,machineFilter='*'){
     const headers=rows[0]||[];
     const index=pattern=>headers.findIndex(value=>pattern.test(String(value||'')));
-    const dateAt=index(/date|วันที่/i),shiftAt=index(/shift|กะ/i),machineAt=index(/machine|เครื่อง/i),partAt=index(/part/i),itemsAt=index(/items/i),outputAt=index(/output|ยอดผลิต/i),targetAt=index(/target|เป้าหมาย/i),timeAt=index(/total time|work time|เวลารวม/i),lossAt=index(/recorded losses|สาเหตุ.*หยุด/i),statusAt=index(/status|สถานะ/i),recorderAt=index(/recorded by|ผู้บันทึก/i);
+    const dateAt=index(/date|วันที่/i),shiftAt=index(/shift|กะ/i),machineAt=index(/machine|เครื่อง/i),partAt=index(/part/i),itemsAt=index(/items/i),outputAt=index(/output|ยอดผลิต/i),targetAt=headers.findIndex(value=>/^(?:เป้าหมาย\s*\/\s*target|target\s*\/\s*เป้าหมาย|target|เป้าหมาย)$/i.test(String(value||'').trim())),timeAt=index(/total time|work time|เวลารวม/i),lossAt=index(/recorded losses|สาเหตุ.*หยุด/i),statusAt=index(/status|สถานะ/i),recorderAt=index(/recorded by|ผู้บันทึก/i);
     if(machineAt<0||outputAt<0)throw Error('ไม่พบคอลัมน์เครื่องหรือยอดผลิตในรายงาน');
     const numeric=value=>{const raw=String(value??'').trim();if(!raw||/^(—|-|–)$/.test(raw))return null;const n=Number(raw.replace(/[^\d.-]/g,''));return Number.isFinite(n)?n:null;};
     const records=rows.slice(1).map(row=>{
@@ -154,8 +154,8 @@
     const rate=running>0?actual/running*60:null;
     const machineMap=new Map(),modelSet=new Set(),lossMap=new Map();
     for(const row of records){
-      const machine=machineMap.get(row.machine)||{name:row.machine,actual:0,target:0,targetRows:0,run:0,stop:0,hasRun:false,hasStop:false};
-      machine.actual+=row.output;if(row.target!==null&&row.target>0){machine.target+=row.target;machine.targetRows++}
+      const machine=machineMap.get(row.machine)||{name:row.machine,actual:0,targetActual:0,target:0,targetRows:0,run:0,stop:0,hasRun:false,hasStop:false};
+      machine.actual+=row.output;if(row.target!==null&&row.target>0){machine.targetActual+=row.output;machine.target+=row.target;machine.targetRows++}
       if(row.run!==null){machine.run+=row.run;machine.hasRun=true}
       const stop=row.stop??(row.losses.length?row.losses.reduce((n,loss)=>n+loss.minutes,0):null);
       if(stop!==null){machine.stop+=stop;machine.hasStop=true}
@@ -166,7 +166,7 @@
     const machines=[...machineMap.values()].sort((a,b)=>b.actual-a.actual);
     const maxOutput=Math.max(1,...machines.map(machine=>machine.actual));
     const machineBars=machines.slice(0,18).map(machine=>'<div class="barrow"><b>'+esc(machine.name)+'</b><span class="track"><i style="width:'+Math.max(1,machine.actual/maxOutput*100)+'%"></i></span><strong>'+fmt(machine.actual)+' pcs</strong></div>').join('');
-    const machineTable=machines.map(machine=>{const pct=machine.target>0?machine.actual/machine.target*100:null;return '<tr><td>'+esc(machine.name)+'</td><td class="num">'+fmt(machine.actual)+'</td><td class="num">'+(machine.targetRows?fmt(machine.target):'—')+'</td><td class="num">'+(pct===null?'—':pct.toFixed(1)+'%')+'</td><td class="num">'+hours(machine.hasRun?machine.run:null)+'</td><td class="num">'+hours(machine.hasStop?machine.stop:null)+'</td></tr>'}).join('');
+    const machineTable=machines.map(machine=>{const pct=machine.target>0?machine.targetActual/machine.target*100:null;return '<tr><td>'+esc(machine.name)+'</td><td class="num">'+fmt(machine.actual)+'</td><td class="num">'+(machine.targetRows?fmt(machine.target):'—')+'</td><td class="num">'+(pct===null?'—':pct.toFixed(1)+'%')+'</td><td class="num">'+hours(machine.hasRun?machine.run:null)+'</td><td class="num">'+hours(machine.hasStop?machine.stop:null)+'</td></tr>'}).join('');
     const lossTable=[...lossMap.entries()].sort((a,b)=>b[1]-a[1]).map(([name,minutes])=>'<tr><td>'+esc(name)+'</td><td class="num">'+fmt(minutes)+' min</td><td class="num">'+hours(minutes)+'</td></tr>').join('')||'<tr><td colspan="3">ไม่มีรายการเวลาหยุดที่ระบุ</td></tr>';
     const detailTable=records.map(row=>'<tr><td>'+esc(row.date||'—')+'</td><td>'+esc(row.shift||'—')+'</td><td>'+esc(row.machine)+'</td><td>'+esc(row.part||'—')+'</td><td class="num">'+(row.items===null?'—':fmt(row.items))+'</td><td class="num">'+fmt(row.output)+'</td><td class="num">'+(row.target===null?'—':fmt(row.target))+'</td><td class="num">'+hours(row.run)+'</td><td class="num">'+hours(row.stop)+'</td><td>'+esc(row.status||'—')+'</td><td>'+esc(row.recorder||'—')+'</td></tr>').join('');
     const dateInputs=[...report.querySelectorAll('input[type="date"]')].map(input=>input.value).filter(Boolean);
