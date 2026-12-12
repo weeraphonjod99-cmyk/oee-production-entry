@@ -70,6 +70,7 @@
 .dtx-table-wrap{max-height:380px;overflow:auto}
 .dashboard-downtime-intelligence .dtx-table{min-width:0;width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
 .dtx-table th{position:sticky;top:0;z-index:1;padding:6px 7px;background:#f1f6fb;color:#58738e;font-size:11px;text-align:right;white-space:nowrap}
+.dtx-table th .dtx-en{display:block;font-size:10px;font-weight:600;opacity:.8}
 .dtx-table td{padding:6px 7px;border-bottom:1px solid #edf2f7;text-align:right;white-space:nowrap}
 .dtx-table th:first-child,.dtx-table td:first-child{text-align:left}
 .dtx-table td.l,.dtx-table th.l{text-align:left}
@@ -194,7 +195,7 @@
     const filterNote = cause ? `<div class="dtx-filter">แสดง${esc(scopeLabel)} <button type="button" data-cause="">ล้างตัวกรอง</button></div>` : "";
     const machineRows = [...data.machines.values()].filter(row => row.selected > 0).sort((a, b) => b.selected - a.selected).slice(0, 15);
     const maxMachine = Math.max(1, ...machineRows.map(row => row.selected));
-    const machineCard = `<article class="dtx-card"><h3>เครื่องที่หยุดมากที่สุด</h3><p>${esc(scopeLabel)} · % หยุด = หยุดทั้งหมด ÷ (ผลิต + หยุด) ของเครื่องนั้น</p>${filterNote}${machineRows.length ? `<div class="dtx-table-wrap"><table class="dtx-table dtx-fixed"><colgroup><col style="width:34%"><col style="width:30%"><col style="width:17%"><col style="width:19%"></colgroup><thead><tr><th>เครื่อง</th><th>เวลาหยุด (ชม.)</th><th>% หยุด</th><th class="l">สาเหตุหลัก</th></tr></thead><tbody>${machineRows.map(row => {
+    const machineCard = `<article class="dtx-card"><h3>เครื่องที่หยุดมากที่สุด</h3><p>${esc(scopeLabel)} · % หยุด = หยุดทั้งหมด ÷ (ผลิต + หยุด) ของเครื่องนั้น</p>${filterNote}${machineRows.length ? `<div class="dtx-table-wrap"><table class="dtx-table dtx-fixed"><colgroup><col style="width:34%"><col style="width:30%"><col style="width:17%"><col style="width:19%"></colgroup><thead><tr><th>เครื่อง<span class="dtx-en">Machine</span></th><th>หยุด (ชม.)<span class="dtx-en">Stop (h)</span></th><th>% หยุด<span class="dtx-en">% stop</span></th><th class="l">สาเหตุหลัก<span class="dtx-en">Top cause</span></th></tr></thead><tbody>${machineRows.map(row => {
       const share = row.run + row.down > 0 ? row.down / (row.run + row.down) : 0;
       const tone = share >= 0.3 ? "bad" : share >= 0.15 ? "mid" : "ok";
       return `<tr><td class="name" title="${esc(row.label)}">${esc(row.label)}</td><td><span class="dtx-mini"><b style="width:${(row.selected / maxMachine) * 100}%"></b></span>${hrs(row.selected)}</td><td><span class="dtx-pill ${tone}">${pct(share)}</span></td><td class="l">${topCauseShort(row.causes)}</td></tr>`;
@@ -202,7 +203,7 @@
 
     const partRows = [...data.parts.values()].filter(row => row.selected > 0).sort((a, b) => b.selected - a.selected).slice(0, 20);
     const maxPart = Math.max(1, ...partRows.map(row => row.selected));
-    const partCard = `<article class="dtx-card wide"><h3>ชิ้นงานที่ทำให้หยุดมากที่สุด</h3><p>${esc(scopeLabel)} · รวมทุกเครื่องที่ผลิตชิ้นงานนั้น · 20 อันดับแรก</p>${filterNote}${partRows.length ? `<div class="dtx-table-wrap"><table class="dtx-table dtx-wide"><thead><tr><th>Part No.</th><th class="l">เครื่องที่ผลิต</th><th>รายการ</th><th>รายการที่หยุด</th><th>เวลาหยุด (ชม.)</th><th>เฉลี่ย/รายการ (นาที)</th><th class="l">สาเหตุหลัก</th></tr></thead><tbody>${partRows.map(row => {
+    const partCard = `<article class="dtx-card wide"><h3>ชิ้นงานที่ทำให้หยุดมากที่สุด</h3><p>${esc(scopeLabel)} · รวมทุกเครื่องที่ผลิตชิ้นงานนั้น · 20 อันดับแรก</p>${filterNote}${partRows.length ? `<div class="dtx-table-wrap"><table class="dtx-table dtx-wide"><thead><tr><th>ชิ้นงาน<span class="dtx-en">Part No.</span></th><th class="l">เครื่องที่ผลิต<span class="dtx-en">Machines</span></th><th>รายการ<span class="dtx-en">Records</span></th><th>รายการที่หยุด<span class="dtx-en">Stopped</span></th><th>หยุด (ชม.)<span class="dtx-en">Stop (h)</span></th><th>เฉลี่ย/รายการ (นาที)<span class="dtx-en">Avg/record (min)</span></th><th class="l">สาเหตุหลัก<span class="dtx-en">Top cause</span></th></tr></thead><tbody>${partRows.map(row => {
       const machineList = [...row.machines];
       return `<tr><td class="name" title="${esc(row.label + (row.name ? " · " + row.name : ""))}">${esc(row.label)}</td><td class="sub l" title="${esc(machineList.join(", "))}">${esc(machineList.slice(0, 3).join(", ") + (machineList.length > 3 ? ` +${machineList.length - 3}` : ""))}</td><td>${num(row.records)}</td><td>${num(row.stops)}</td><td><span class="dtx-mini"><b style="width:${(row.selected / maxPart) * 100}%"></b></span>${hrs(row.selected)}</td><td>${num(row.selected / row.records)}</td><td class="l">${topCause(row.causes)}</td></tr>`;
     }).join("")}</tbody></table></div>` : `<p class="dtx-empty">ไม่มีเวลาหยุดในช่วงที่เลือก</p>`}</article>`;
