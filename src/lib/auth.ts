@@ -31,7 +31,7 @@ const SESSION_KEY = "oee-production-session-v1";
 const CUSTOM_USERS_KEY = "oee-production-users-v1";
 const PASSWORD_OVERRIDES_KEY = "oee-production-password-overrides-v1";
 const USER_PROFILE_OVERRIDES_KEY = "oee-production-user-profile-overrides-v1";
-const APPS_SCRIPT_URL = import.meta.env.VITE_APPS_SCRIPT_URL?.trim() ?? "";
+const APPS_SCRIPT_URL = import.meta.env?.VITE_APPS_SCRIPT_URL?.trim() ?? "";
 const remoteUsersEnabled = APPS_SCRIPT_URL.length > 0;
 
 const builtInUsers: AppUser[] = [

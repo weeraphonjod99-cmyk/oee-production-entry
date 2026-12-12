@@ -1,6 +1,6 @@
 import type {ProductionCapacityData} from './api';
 import {CAPACITY_SHEET_ID,CAPACITY_SHEET_URL} from './capacityWorkbook';
-const APPS_SCRIPT_URL=(import.meta.env.VITE_APPS_SCRIPT_URL||'').trim();
+const APPS_SCRIPT_URL=(import.meta.env?.VITE_APPS_SCRIPT_URL||'').trim();
 type SourceState={data:ProductionCapacityData|null;loading:boolean;error:string};
 let state:SourceState={data:null,loading:false,error:''};
 const listeners=new Set<()=>void>();
