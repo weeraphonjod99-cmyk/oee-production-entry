@@ -1,0 +1,201 @@
+/* Dashboard layout: order sections by what a production review needs first.
+   Pure CSS ordering (no DOM moves), so React and the add-on scripts keep their nodes. */
+.dashboard-layout > .monthly-report,
+.dashboard-layout > .monthly-report > .mr-blue-chart-row,
+.dashboard-layout > .monthly-report > .mr-charts { display: contents !important; } /* other scripts set display:grid inline */
+
+.dashboard-layout > *,
+.dashboard-layout > .monthly-report > *,
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > *,
+.dashboard-layout > .monthly-report > .mr-charts > * { order: 99; min-width: 0; }
+
+/* 0 · overview */
+.dashboard-layout > #pd-nav { order: 0; }
+.dashboard-layout > #pd-overview { order: 1; }
+/* 1 · filters and the selected period */
+.dashboard-layout > .dashboard-filter-panel { order: 11; }
+.dashboard-layout > .kpi-grid { order: 12; }
+.dashboard-layout > .capacity-target-warning { order: 13; }
+/* 2 · output vs target */
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > .mr-all-machine-daily-report { order: 21; }
+.dashboard-layout > .capacity-panel { order: 22; }
+.dashboard-layout > .dashboard-machine-production { order: 23; }
+/* 3 · losses and OEE */
+.dashboard-layout > .oee-summary-chart { order: 31; }
+.dashboard-layout > .dashboard-downtime-intelligence { order: 32; }
+.dashboard-layout > .monthly-report > .mr-charts > * { order: 33; }
+/* 4 · trends */
+.dashboard-layout > .daily-pro-trend-panel { order: 41; }
+.dashboard-layout > .trend-panel { order: 42; }
+/* 5 · monthly */
+.dashboard-layout > .monthly-report > header { order: 51; }
+.dashboard-layout > .monthly-report > .mr-scope { order: 52; }
+.dashboard-layout > .monthly-report > .mr-kpis { order: 53; }
+.dashboard-layout > .monthly-report > .mr-monthly-output-oee { order: 54; }
+.dashboard-layout > .monthly-report > #monthly-output-comparison { order: 55; }
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > #jrtl-press-monthly-output-oee { order: 56; }
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > #jrtl-other-machines-monthly-output-oee { order: 57; }
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > #jrtl-welding-rw-sw-rv-monthly-output-oee { order: 58; }
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > #jrtl-cnc-monthly-output-oee { order: 59; }
+.dashboard-layout > .monthly-report > .mr-empty-state,
+.dashboard-layout > .monthly-report > .mr-actions { order: 60; }
+/* 6 · changeovers and maintenance */
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > #mr-daily-model-changeover { order: 71; }
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > #mr-changeover-trends { order: 72; }
+.dashboard-layout > .reliability-panel { order: 73; }
+/* 7 · parts, machines, manpower */
+.dashboard-layout > .part-summary-panel { order: 81; }
+.dashboard-layout > [class="analysis-panel"] { order: 82; }
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > .jrtl-employee-count { order: 83; }
+
+/* The monthly block lost its own card when flattened: give its header rows a card look. */
+.dashboard-layout > .monthly-report > header,
+.dashboard-layout > .monthly-report > .mr-kpis {
+  background: #fff; border: 1px solid #d5e4f2; border-radius: 14px; padding: 14px 18px;
+}
+.dashboard-layout > .monthly-report > .mr-scope { margin: -8px 4px 0; color: #58738e; }
+
+/* Very long tables scroll inside their card until expanded. */
+body:not(.pd-expand-long) .dashboard-layout .mr-all-machine-daily-report,
+body:not(.pd-expand-long) .dashboard-layout > .capacity-panel {
+  max-height: 820px; overflow: auto; overscroll-behavior: contain;
+}
+
+/* Sticky section menu */
+.pd-nav {
+  position: sticky; top: 0; z-index: 30; align-self: start;
+  display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 10px;
+  background: rgba(242, 247, 252, .94); backdrop-filter: blur(6px);
+  border: 1px solid #d5e4f2; border-radius: 12px;
+}
+.pd-nav a {
+  padding: 6px 12px; border-radius: 999px; color: #17466f; font-size: 13px; font-weight: 600;
+  text-decoration: none; background: #fff; border: 1px solid #d5e4f2; white-space: nowrap;
+}
+.pd-nav a:hover, .pd-nav a:focus-visible { background: #e8f1fb; border-color: #9fc0e3; outline: none; }
+
+/* Group titles */
+.pd-group-title {
+  display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 0 4px 8px;
+  border-bottom: 2px solid #cfe1f4; scroll-margin-top: 64px; color: #17466f;
+}
+.pd-group-title h3 { margin: 0; font-size: 20px; font-weight: 700; }
+.pd-group-en { color: #58738e; font-size: 13px; }
+.pd-group-no {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px;
+  background: #17466f; color: #fff; font-weight: 700; font-size: 14px;
+}
+.pd-expand {
+  margin-left: auto; padding: 6px 12px; border-radius: 8px; border: 1px solid #b9d3ee;
+  background: #fff; color: #17466f; font-weight: 600; cursor: pointer;
+}
+
+/* Overview card */
+.pd-overview {
+  scroll-margin-top: 64px; background: #fff; border: 1px solid #cfe1f4; border-radius: 16px;
+  padding: 18px 20px 20px; box-shadow: 0 8px 24px rgba(37, 88, 136, .08); color: #173b60;
+}
+.pd-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.pd-head h2 { margin: 0; font-size: 22px; }
+.pd-updated { margin: 4px 0 0; color: #58738e; font-size: 13px; }
+.pd-controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.pd-seg { display: inline-flex; border: 1px solid #b9d3ee; border-radius: 10px; overflow: hidden; }
+.pd-seg button { border: 0; background: #fff; color: #17466f; padding: 7px 12px; font-weight: 600; cursor: pointer; }
+.pd-seg button + button { border-left: 1px solid #d5e4f2; }
+.pd-seg button.is-on { background: #17466f; color: #fff; }
+.pd-datebox { display: inline-flex; gap: 4px; align-items: center; }
+.pd-datebox input { height: 36px; border: 1px solid #b9d3ee; border-radius: 10px; padding: 0 10px; color: #17466f; font: inherit; }
+.pd-step, .pd-latest { height: 36px; min-width: 36px; border: 1px solid #b9d3ee; border-radius: 10px; background: #fff; color: #17466f; font-weight: 700; cursor: pointer; }
+.pd-latest { padding: 0 12px; }
+.pd-seg button:focus-visible, .pd-step:focus-visible, .pd-latest:focus-visible, .pd-expand:focus-visible { outline: 2px solid #2f6fb0; outline-offset: 2px; }
+
+.pd-kpis { display: grid; grid-template-columns: minmax(230px, 1.4fr) repeat(6, minmax(130px, 1fr)); gap: 10px; }
+.pd-hero, .pd-tile { border: 1px solid #d5e4f2; border-radius: 12px; padding: 12px 14px; background: #f8fbfe; display: flex; flex-direction: column; gap: 4px; }
+.pd-hero { background: #fff; border-width: 2px; }
+.pd-hero.pd-good { border-color: #0aac23; } .pd-hero.pd-warn { border-color: #fbb315; } .pd-hero.pd-bad { border-color: #dc3c3d; }
+.pd-tile-label { color: #58738e; font-size: 12px; font-weight: 600; }
+.pd-tile-value { font-size: 24px; font-weight: 700; color: #17466f; line-height: 1.15; }
+.pd-tile-value small, .pd-hero-value small { font-size: 13px; color: #58738e; font-weight: 600; }
+.pd-hero-value { font-size: 48px; font-weight: 700; line-height: 1; color: #17466f; }
+.pd-tile-sub { color: #58738e; font-size: 12px; }
+.pd-delta { font-size: 12px; font-weight: 600; }
+.pd-delta.up { color: #006c10; } .pd-delta.down { color: #b3261e; } .pd-delta.flat { color: #58738e; }
+.pd-meter { position: relative; height: 8px; border-radius: 999px; background: #e3edf7; margin: 6px 0 2px; }
+.pd-meter > span { display: block; height: 100%; border-radius: 999px; background: #2f6fb0; }
+.pd-hero.pd-good .pd-meter > span { background: #0aac23; }
+.pd-hero.pd-warn .pd-meter > span { background: #fbb315; }
+.pd-hero.pd-bad .pd-meter > span { background: #dc3c3d; }
+.pd-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; }
+.pd-status b { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; color: #fff; }
+.pd-status.pd-good { color: #006c10; } .pd-status.pd-good b { background: #0aac23; }
+.pd-status.pd-warn { color: #8a5a00; } .pd-status.pd-warn b { background: #fbb315; color: #0b0b0b; }
+.pd-status.pd-bad { color: #b3261e; } .pd-status.pd-bad b { background: #dc3c3d; }
+.pd-status.pd-none { color: #58738e; } .pd-status.pd-none b { background: #9aaabb; }
+
+.pd-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; margin-top: 12px; }
+.pd-card { border: 1px solid #d5e4f2; border-radius: 12px; padding: 12px 14px; background: #fff; min-width: 0; }
+.pd-card > header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.pd-card h4 { margin: 0; font-size: 15px; color: #17466f; }
+.pd-card > header > span { color: #58738e; font-size: 12px; }
+.pd-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pd-table th, .pd-table td { padding: 7px 8px; border-bottom: 1px solid #e7eef6; text-align: left; white-space: nowrap; }
+.pd-table thead th { color: #58738e; font-size: 12px; font-weight: 600; background: #f5f9fd; }
+.pd-table tbody th { font-weight: 700; color: #17466f; }
+.pd-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.pd-card .pd-table { display: block; overflow-x: auto; }
+.pd-mini { display: flex; align-items: center; gap: 8px; }
+.pd-mini-bar { width: 70px; height: 6px; border-radius: 999px; background: #e3edf7; overflow: hidden; }
+.pd-mini-bar > span { display: block; height: 100%; border-radius: 999px; }
+.pd-mini-bar > .pd-good { background: #0aac23; } .pd-mini-bar > .pd-warn { background: #fbb315; } .pd-mini-bar > .pd-bad { background: #dc3c3d; }
+.pd-note, .pd-empty { color: #58738e; font-size: 12px; margin: 8px 0 0; }
+.pd-ok { display: flex; align-items: center; gap: 8px; color: #006c10; font-weight: 600; margin: 10px 0; }
+.pd-ok b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #0aac23; color: #fff; font-size: 12px; }
+
+.pd-reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pd-reasons li { display: grid; grid-template-columns: minmax(110px, 40%) 1fr auto; align-items: center; gap: 8px; font-size: 13px; }
+.pd-reason-name { color: #17466f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-reason-bar { height: 10px; background: #eef4fa; border-radius: 4px; overflow: hidden; }
+.pd-reason-bar > span { display: block; height: 100%; background: #2f6fb0; border-radius: 0 4px 4px 0; }
+.pd-reason-val { font-variant-numeric: tabular-nums; color: #17466f; font-weight: 600; min-width: 44px; text-align: right; }
+
+.pd-trend { margin-top: 12px; }
+.pd-legend { display: inline-flex; align-items: center; gap: 6px; }
+.pd-key-bar { display: inline-block; width: 12px; height: 10px; border-radius: 2px; background: #2f6fb0; }
+.pd-key-target { display: inline-block; width: 14px; height: 2px; background: #173b60; margin-left: 8px; }
+.pd-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(34px, 1fr); gap: 6px; align-items: end; }
+.pd-bar-col { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px 2px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font: inherit; }
+.pd-bar-col:hover, .pd-bar-col:focus-visible { background: #f0f6fc; outline: none; }
+.pd-bar-col.is-current { background: #e8f1fb; }
+.pd-bar-area { position: relative; height: 150px; border-bottom: 1px solid #c2c2c2; }
+.pd-bar { position: absolute; left: 22%; right: 22%; bottom: 0; background: #9fc0e3; border-radius: 4px 4px 0 0; }
+.pd-bar-col.is-current .pd-bar { background: #2f6fb0; }
+.pd-target { position: absolute; left: 8%; right: 8%; height: 2px; background: #173b60; border-radius: 1px; }
+.pd-bar-pct { font-size: 11px; font-weight: 700; text-align: center; }
+.pd-bar-pct.pd-good { color: #006c10; } .pd-bar-pct.pd-warn { color: #8a5a00; } .pd-bar-pct.pd-bad { color: #b3261e; } .pd-bar-pct.pd-none { color: #58738e; }
+.pd-bar-date { font-size: 11px; color: #58738e; text-align: center; font-variant-numeric: tabular-nums; }
+.pd-tip {
+  position: absolute; bottom: calc(100% - 20px); left: 50%; transform: translateX(-50%); z-index: 5;
+  display: none; min-width: 150px; padding: 8px 10px; border-radius: 8px; background: #173b60; color: #fff;
+  font-size: 12px; line-height: 1.5; text-align: left; pointer-events: none; white-space: nowrap;
+}
+.pd-tip b { display: block; }
+.pd-bar-col:hover .pd-tip, .pd-bar-col:focus-visible .pd-tip { display: block; }
+.pd-table-view { margin-top: 8px; }
+.pd-table-view summary { cursor: pointer; color: #2f6fb0; font-size: 13px; font-weight: 600; }
+
+@media (max-width: 1200px) { .pd-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pd-hero { grid-column: span 3; } }
+@media (max-width: 860px) { .pd-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .pd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pd-hero { grid-column: span 2; } .pd-hero-value { font-size: 40px; } }
+@media print { .pd-nav, .pd-controls, .pd-expand, .pd-table-view { display: none; } body .dashboard-layout .mr-all-machine-daily-report, body .dashboard-layout > .capacity-panel { max-height: none; overflow: visible; } }
+/* Neutralise global table/paragraph styles inside the overview. */
+.pd-overview .pd-table tbody th, .pd-overview .pd-table td { background: #fff; }
+.pd-overview .pd-note { background: none; border: 0; padding: 0; }
+/* Keep the section menu to one row; it scrolls sideways on narrow screens. */
+.pd-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.pd-nav a { flex: 0 0 auto; }
+/* Monthly report PDF/print mode positions the report box: give it its box back while printing. */
+@media print {
+  body.monthly-report-print .dashboard-layout > .monthly-report { display: block !important; }
+  body.monthly-report-print .dashboard-layout > .monthly-report > .mr-blue-chart-row,
+  body.monthly-report-print .dashboard-layout > .monthly-report > .mr-charts { display: grid !important; }
+}
