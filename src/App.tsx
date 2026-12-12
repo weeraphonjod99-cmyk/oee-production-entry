@@ -363,7 +363,7 @@ const realtimeRemoteRefreshMs = 10000;
 const employeeLiveStatusPublishMs = 30000;
 const employeeStatusHeartbeatMs = 60000;
 const roleNotificationsRefreshMs = 15000;
-const remoteLogsRefreshMs = 120000;
+const remoteLogsRefreshMs = 60000;
 const postSaveRemoteRefreshMs = 1800;
 const postSaveRemoteLogsLimit = 600;
 const postSaveOrderRefreshMs = 2200;
@@ -645,8 +645,7 @@ const formatSharedStatusTime = (value?: string) => {
   return date ? formatClock(date) : "-";
 };
 
-const getRemoteLogsSignature = (logs: ProductionLog[]) =>
-  logs.map((log) => `${log.id}:${log.updatedAt || log.createdAt || ""}`).join("|");
+const getRemoteLogsSignature = (logs: ProductionLog[]) => JSON.stringify(logs);
 
 const getMachinesSignature = (items: Machine[]) =>
   items
@@ -2105,6 +2104,7 @@ function App() {
   const [onlineUserUpdatedAt, setOnlineUserUpdatedAt] = useState("");
   const [localLogs, setLocalLogs] = useState<ProductionLog[]>([]);
   const [remoteLogs, setRemoteLogs] = useState<ProductionLog[]>([]);
+  const [remoteLogsSourceReady, setRemoteLogsSourceReady] = useState(false);
   const [reportRemoteLogs, setReportRemoteLogs] = useState<ProductionLog[] | null>(null);
   const [reportDataError, setReportDataError] = useState("");
   const [reportDataLoading, setReportDataLoading] = useState(false);
@@ -2409,6 +2409,7 @@ function App() {
         const visibleLogs = logs.filter(isVisibleLog);
         remoteLogsSignatureRef.current = getRemoteLogsSignature(visibleLogs);
         setRemoteLogs(visibleLogs);
+        setRemoteLogsSourceReady(true);
         setStatus(`เชื่อมต่อ Google Sheet แล้ว (${visibleLogs.length} records)`);
       })
       .catch((error) => setStatus(error instanceof Error ? error.message : "เชื่อมต่อ Google Sheet ไม่สำเร็จ"))
@@ -2456,9 +2457,10 @@ function App() {
       try {
         const logs = (await fetchRemoteLogs()).filter(isVisibleLog);
         const signature = getRemoteLogsSignature(logs);
-        if (!cancelled && signature !== remoteLogsSignatureRef.current) {
+        if (!cancelled) {
           remoteLogsSignatureRef.current = signature;
           setRemoteLogs(logs);
+          setRemoteLogsSourceReady(true);
         }
       } catch {
         // Keep the last successful data visible if a realtime refresh fails.
@@ -2644,8 +2646,13 @@ function App() {
     [currentMachine.id, currentMachine.name],
   );
   const allLogs = useMemo(
-    () => uniqueLogs([...localLogs, ...remoteLogs, ...seedLogs].map((log) => withCanonicalMachineName(log, machineNameById))),
-    [localLogs, machineNameById, remoteLogs, seedLogs],
+    () => uniqueLogs(
+      (remoteLogsSourceReady
+        ? [...remoteLogs, ...localLogs.filter((log) => log.source !== "google-sheet")]
+        : [...localLogs, ...remoteLogs, ...seedLogs]
+      ).map((log) => withCanonicalMachineName(log, machineNameById)),
+    ),
+    [localLogs, machineNameById, remoteLogs, remoteLogsSourceReady, seedLogs],
   );
   const duplicateLogsByKey = useMemo(() => {
     const map = new Map<string, ProductionLog[]>();
