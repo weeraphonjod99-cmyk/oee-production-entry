@@ -88,6 +88,11 @@ table.sent .muted{color:var(--muted)}
 .f input,.f select{min-height:38px;width:100%;border:1px solid var(--line);border-radius:7px;padding:4px 7px;background:#fff;font-size:14px;color:var(--ink)}
 .f input:disabled{background:#eef2f6;color:#9aabbb}
 .f-qty input{font-weight:700;border-color:#9fd3c1}
+/* 24-hour time picker: hour select : minute select */
+.tp{display:flex;align-items:center;gap:2px}
+.tp select{min-width:0;flex:1;padding:4px 2px;text-align:center;text-align-last:center;font-variant-numeric:tabular-nums;font-weight:600}
+.tp select:disabled{background:#eef2f6;color:#9aabbb}
+.tp b{color:var(--ink);font-size:14px}
 .block-err{color:var(--bad);font-size:12.5px;margin:6px 0 0;font-weight:600}
 .block-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 .block-actions .cover{flex:1;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
