@@ -43,11 +43,16 @@
 .mco-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px 16px;margin-bottom:12px}
 .mco-head h3{margin:0;color:#143e67;font-size:17px}
 .mco-head p{margin:4px 0 0;color:#58738e;font-size:12px}
+.mco-tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
 .mco-head label{display:grid;gap:4px;flex:none;color:#315879;font-size:11.5px;font-weight:700}
 .mco-head input{min-height:36px;padding:6px 10px;border:1px solid #b9d1e9;border-radius:8px;color:#17466f;background:#fff;font:inherit;font-size:13.5px}
+.mco-seg{display:inline-flex;padding:3px;border:1px solid #b9d1e9;border-radius:9px;background:#f3f8fd}
+.mco-seg button{min-height:30px;padding:4px 12px;border:0;border-radius:7px;background:transparent;color:#315879;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.mco-seg button[aria-pressed="true"]{background:#1d5f9c;color:#fff}
 .mco-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:0 0 12px}
 .mco-chips>div{padding:8px 11px;border:1px solid #dde8f2;border-radius:10px;background:#f7fafd;color:#58738e;font-size:11.5px}
 .mco-chips b{display:block;margin-top:2px;color:#123f69;font-size:18px;font-variant-numeric:tabular-nums}
+.mco-chips small{font-size:11.5px;font-weight:700}
 .mco-rows{display:grid;gap:2px}
 .mco-row{display:grid;grid-template-columns:minmax(120px,190px) minmax(80px,1fr) 64px 56px minmax(150px,210px);align-items:center;gap:10px;padding:5px 6px;border-radius:8px;font-size:12.5px}
 .mco-row:nth-child(odd){background:#f8fbfe}
@@ -61,29 +66,103 @@
 .mco-row.head b,.mco-row.head span{color:#6a8196;font-weight:700}
 .mco-empty{margin:6px 0;padding:14px;border:1px dashed #cbdcec;border-radius:10px;color:#58738e;text-align:center;font-size:13px}
 .mco-note{margin:10px 0 0;color:#6a8196;font-size:11px}
-.mco-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.6fr);gap:12px}
-.mco-card{min-width:0;padding:12px;border:1px solid #dde8f2;border-radius:10px;background:#fbfdff}
+.mco-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:12px}
+.mco-card{min-width:0;padding:12px 12px 10px;border:1px solid #dde8f2;border-radius:10px;background:#fbfdff}
+.mco-card.day{grid-column:1/-1}
 .mco-card header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:2px}
 .mco-card h4{margin:0;color:#143e67;font-size:14px}
 .mco-card header span{color:#58738e;font-size:11.5px;white-space:nowrap}
 .mco-card header span b{color:#123f69;font-size:13px}
 .mco-card>p{margin:0 0 8px;color:#6a8196;font-size:11px}
-.mco-cols{display:flex;align-items:stretch;gap:2px;height:180px;padding-top:4px;background:repeating-linear-gradient(to bottom,transparent 0,transparent 39px,#e9f0f7 40px)}
-.mco-col{flex:1 1 0;min-width:0;display:grid;grid-template-rows:16px minmax(0,1fr) 18px;text-align:center}
-.mco-col>span{color:#123f69;font-size:10px;font-weight:700;line-height:16px;font-variant-numeric:tabular-nums}
-.mco-plot{display:flex;align-items:flex-end;justify-content:center}
-.mco-plot i{display:block;width:min(70%,26px);border-radius:4px 4px 0 0;background:${COLOR}}
-.mco-col.max .mco-plot i{background:#1d5f9c}
-.mco-col.future{opacity:.35}
-.mco-col small{overflow:hidden;color:#496580;font-size:10px;line-height:18px;white-space:nowrap}
-.mco-col:hover .mco-plot i{filter:brightness(1.12)}
-@media(max-width:1100px){.mco-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mco-card.day{grid-column:1/-1}}
-@media(max-width:700px){.mco-row{grid-template-columns:minmax(90px,1.2fr) minmax(50px,1fr) 50px 46px;gap:6px}.mco-row small{grid-column:1/-1;padding-left:2px}.mco-grid{grid-template-columns:1fr}.mco-card.day{grid-column:auto}.mco-card.day .mco-cols{overflow-x:auto}.mco-card.day .mco-col{min-width:16px}.mco-col>span{font-size:9px}}
+.mco-chart{display:grid;grid-template-columns:34px minmax(0,1fr);height:200px}
+.mco-card.day .mco-chart{height:210px}
+.mco-yaxis{position:relative;margin-bottom:34px}
+.mco-yaxis span{position:absolute;right:6px;transform:translateY(50%);color:#7890a6;font-size:10px;font-variant-numeric:tabular-nums}
+.mco-area{position:relative;display:flex;flex-direction:column;min-width:0}
+.mco-plotwrap{position:relative;flex:1;border-bottom:1px solid #b9cde0}
+.mco-grid-line{position:absolute;left:0;right:0;border-top:1px solid #e6eef6}
+.mco-ref{position:absolute;left:0;right:0;border-top:2px dashed #e3892b;z-index:2;pointer-events:none}
+.mco-bars{position:absolute;inset:0;display:flex;align-items:flex-end;gap:3px}
+.mco-bar{position:relative;flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center;border-radius:4px 4px 0 0;cursor:default}
+.mco-bar.weekend{background:#f3f6fa}
+.mco-bar.today{background:#fff3d6}
+.mco-bar i{display:block;width:min(72%,30px);border-radius:4px 4px 0 0;background:#8db6df}
+.mco-bar.sel i{background:#1d5f9c}
+.mco-bar.future i{background:repeating-linear-gradient(135deg,#dfe8f1 0 4px,#f4f8fb 4px 8px)}
+.mco-bar b{position:absolute;left:0;right:0;color:#123f69;font-size:10px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mco-bar:hover i,.mco-bar:focus-visible i{filter:brightness(1.1);outline:2px solid #1d5f9c;outline-offset:1px}
+.mco-bar.click{cursor:pointer}
+.mco-x{display:flex;gap:3px;height:34px;padding-top:3px}
+.mco-x span{flex:1 1 0;min-width:0;overflow:hidden;color:#496580;font-size:10px;line-height:1.25;text-align:center;white-space:nowrap}
+.mco-x span.sel{color:#123f69;font-weight:800}
+.mco-x span.weekend{color:#a35d12}
+.mco-top{display:grid;gap:5px;margin-top:2px}
+.mco-top div{display:grid;grid-template-columns:minmax(70px,104px) minmax(40px,1fr) 54px;align-items:center;gap:8px;font-size:12px}
+.mco-top strong{overflow:hidden;color:#123f69;text-overflow:ellipsis;white-space:nowrap}
+.mco-top em{height:12px;border-radius:3px;background:#edf3f9;overflow:hidden}
+.mco-top em i{display:block;height:100%;border-radius:3px;background:#1d5f9c}
+.mco-top b{color:#123f69;text-align:right;font-variant-numeric:tabular-nums}
+.mco-tip{position:fixed;z-index:9999;max-width:260px;padding:7px 9px;border-radius:8px;background:#123f69;color:#fff;font-size:12px;line-height:1.45;box-shadow:0 6px 18px #0b25402e;pointer-events:none}
+.mco-tip b{display:block;font-size:12.5px}
+.mco-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 0;color:#58738e;font-size:11px}
+.mco-legend i{display:inline-block;width:12px;height:10px;margin-right:5px;border-radius:2px;vertical-align:-1px}
+@media(max-width:1100px){.mco-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mco-card.top{grid-column:1/-1}}
+@media(max-width:700px){.mco-row{grid-template-columns:minmax(90px,1.2fr) minmax(50px,1fr) 50px 46px;gap:6px}.mco-row small{grid-column:1/-1;padding-left:2px}.mco-grid{grid-template-columns:1fr}.mco-card.day .mco-scroll{overflow-x:auto}.mco-card.day .mco-chart{min-width:640px}}
 `;
     document.head.append(style);
   }
 
   let timer = 0;
+  let metric = sessionStorage.getItem("mco-metric") === "hours" ? "hours" : "count";
+
+  // Round an axis maximum up to 1, 2, 2.5 or 5 × 10^n and return evenly spaced ticks.
+  function ticks(max) {
+    if (max <= 0) return [0, 1];
+    const raw = max / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= raw);
+    const out = []; for (let v = 0; v <= max + step * 0.001; v += step) out.push(+v.toFixed(6));
+    if (out[out.length - 1] < max) out.push(+(out[out.length - 1] + step).toFixed(6));
+    return out;
+  }
+
+  // One bar chart: y axis with gridlines, value labels, optional dashed average line.
+  // item: { label, sub, value, title, lines[], future, sel, weekend, today, month }
+  function chart(items, opts) {
+    const values = items.map(item => item.value);
+    const axis = ticks(Math.max(0, ...values, opts.ref || 0) * 1.12);
+    const top = axis[axis.length - 1] || 1;
+    const fmt = v => metric === "hours" ? num(v, v < 10 ? 1 : 0) : num(v);
+    const pctOf = v => v / top * 100;
+    const yaxis = axis.map(v => `<span style="bottom:${pctOf(v)}%">${fmt(v)}</span>`).join("");
+    const lines = axis.slice(1).map(v => `<div class="mco-grid-line" style="bottom:${pctOf(v)}%"></div>`).join("");
+    const ref = opts.ref ? `<div class="mco-ref" style="bottom:${pctOf(opts.ref)}%"></div>` : "";
+    const bars = items.map((item, index) => {
+      const h = item.value ? Math.max(1.5, pctOf(item.value)) : 0;
+      const cls = ["mco-bar", item.sel && "sel", item.future && "future", item.weekend && "weekend", item.today && "today", opts.click && "click"].filter(Boolean).join(" ");
+      const label = item.value && !item.future ? `<b style="bottom:calc(${h}% + 2px)">${fmt(item.value)}</b>` : "";
+      return `<div class="${cls}" tabindex="0" data-i="${index}"${item.month ? ` data-month="${item.month}"` : ""}><i style="height:${item.future && !item.value ? 0 : h}%"></i>${label}</div>`;
+    }).join("");
+    const xs = items.map(item => `<span class="${[item.sel && "sel", item.weekend && "weekend"].filter(Boolean).join(" ")}">${esc(item.label)}${item.sub ? "<br>" + esc(item.sub) : ""}</span>`).join("");
+    return `<div class="mco-scroll"><div class="mco-chart"><div class="mco-yaxis">${yaxis}</div><div class="mco-area"><div class="mco-plotwrap">${lines}${ref}<div class="mco-bars">${bars}</div></div><div class="mco-x">${xs}</div></div></div></div>`;
+  }
+
+  function tooltip(panel, getItems) {
+    if (panel.dataset.tip) return;
+    panel.dataset.tip = "1";
+    const tip = document.createElement("div"); tip.className = "mco-tip"; tip.hidden = true; document.body.append(tip);
+    const show = (bar, x, y) => {
+      const item = getItems(bar.closest("[data-period]")?.dataset.period)?.[+bar.dataset.i]; if (!item) return;
+      tip.innerHTML = `<b>${esc(item.title)}</b>${item.lines.map(esc).join("<br>")}`; tip.hidden = false;
+      const r = tip.getBoundingClientRect();
+      tip.style.left = Math.min(window.innerWidth - r.width - 8, Math.max(8, x - r.width / 2)) + "px";
+      tip.style.top = Math.max(8, y - r.height - 12) + "px";
+    };
+    panel.addEventListener("mouseover", e => { const bar = e.target.closest(".mco-bar"); if (bar) show(bar, e.clientX, e.clientY); });
+    panel.addEventListener("mousemove", e => { const bar = e.target.closest(".mco-bar"); if (bar) show(bar, e.clientX, e.clientY); else tip.hidden = true; });
+    panel.addEventListener("mouseleave", () => { tip.hidden = true; });
+    panel.addEventListener("focusin", e => { const bar = e.target.closest(".mco-bar"); if (!bar) return; const r = bar.getBoundingClientRect(); show(bar, r.left + r.width / 2, r.top); });
+    panel.addEventListener("focusout", () => { tip.hidden = true; });
+  }
 
   function renderTrends(logs, selectedDate, shift) {
     let panel = document.getElementById("mr-changeover-trends");
@@ -92,12 +171,24 @@
       panel = document.createElement("section");
       panel.id = "mr-changeover-trends";
       panel.className = "mr-changeover-trends";
-      panel.innerHTML = '<div class="mco-head"><div><h3>สรุปการเปลี่ยนรุ่นแม่พิมพ์ / Mold Changeover Summary</h3><p>จำนวนครั้งที่เปลี่ยนรุ่น รายเดือน รายสัปดาห์ และรายวัน / Changeover counts by month, week and day</p></div><label>เลือกเดือน / Select month <input type="month"></label></div><div class="mco-chips"></div><div class="mco-grid"><article class="mco-card" data-period="month"></article><article class="mco-card" data-period="week"></article><article class="mco-card day" data-period="day"></article></div><p class="mco-note"></p>';
+      panel.innerHTML = '<div class="mco-head"><div><h3>สรุปการเปลี่ยนรุ่นแม่พิมพ์ / Mold Changeover Summary</h3><p>จำนวนครั้งและเวลาที่เปลี่ยนรุ่น รายเดือน รายสัปดาห์ และรายวัน / Changeover count and time by month, week and day</p></div><div class="mco-tools"><div class="mco-seg" role="group" aria-label="แสดงเป็น / Show as"><button type="button" data-metric="count">ครั้ง / Count</button><button type="button" data-metric="hours">ชั่วโมง / Hours</button></div><label>เลือกเดือน / Select month <input type="month"></label></div></div><div class="mco-chips"></div><div class="mco-grid"><article class="mco-card" data-period="month"></article><article class="mco-card" data-period="week"></article><article class="mco-card top" data-period="top"></article><article class="mco-card day" data-period="day"></article></div><p class="mco-note"></p>';
       const picker = panel.querySelector('input[type="month"]');
       picker.value = String(selectedDate || today()).slice(0, 7);
       picker.addEventListener("change", () => { panel.dataset.signature = ""; update(); });
+      panel.querySelector(".mco-seg").addEventListener("click", e => {
+        const b = e.target.closest("[data-metric]"); if (!b) return;
+        metric = b.dataset.metric; sessionStorage.setItem("mco-metric", metric); panel.dataset.signature = ""; update();
+      });
+      // Click a month bar to open that month.
+      panel.addEventListener("click", e => {
+        const bar = e.target.closest(".mco-bar[data-month]"); if (!bar) return;
+        picker.value = bar.dataset.month; panel.dataset.signature = ""; update();
+      });
+      panel.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".mco-bar[data-month]")) { e.preventDefault(); e.target.click(); } });
+      tooltip(panel, period => panel._items?.[period]);
     }
     if (pie && panel.previousElementSibling !== pie) pie.after(panel);
+    panel.querySelectorAll("[data-metric]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.metric === metric)));
     const picker = panel.querySelector('input[type="month"]');
     if (!picker.value) picker.value = String(selectedDate || today()).slice(0, 7);
     const match = /^(\d{4})-(\d{2})$/.exec(picker.value);
@@ -105,8 +196,9 @@
     const year = Number(match[1]), monthIndex = Number(match[2]) - 1, mm = String(monthIndex + 1).padStart(2, "0");
     const monthDays = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
     const todayIso = today();
+    const monthKey = year + "-" + mm + "-";
 
-    const counts = new Map(), minutesByDay = new Map();
+    const counts = new Map(), minutesByDay = new Map(), byMachine = new Map();
     for (const row of logs) {
       const date = String(row?.date || "").slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number(date.slice(0, 4)) !== year) continue;
@@ -115,57 +207,76 @@
       if (minutes <= 0) continue;
       counts.set(date, (counts.get(date) || 0) + 1);
       minutesByDay.set(date, (minutesByDay.get(date) || 0) + minutes);
+      if (date.startsWith(monthKey)) { const m = nameOf(row), it = byMachine.get(m) || { count: 0, minutes: 0 }; it.count++; it.minutes += minutes; byMachine.set(m, it); }
     }
-    const signature = JSON.stringify([picker.value, shift, todayIso, [...counts]]);
+    const signature = JSON.stringify([picker.value, shift, todayIso, metric, [...counts]]);
     if (panel.dataset.signature === signature) return;
     panel.dataset.signature = signature;
 
     const sumWhere = (map, test) => { let total = 0; for (const [date, value] of map) if (test(date)) total += value; return total; };
+    const valueOf = (count, minutes) => metric === "hours" ? minutes / 60 : count;
+    const lines = (count, minutes) => [num(count) + " ครั้ง / times", minutesText(minutes), count ? "เฉลี่ย / avg " + num(minutes / count) + " นาที/ครั้ง · min each" : ""].filter(Boolean);
+
     const monthly = TH_MONTH.map((th, index) => {
       const key = year + "-" + String(index + 1).padStart(2, "0") + "-";
-      return { label: th, count: sumWhere(counts, d => d.startsWith(key)), title: monthName(year, index), future: key > todayIso.slice(0, 8) };
+      const c = sumWhere(counts, d => d.startsWith(key)), m = sumWhere(minutesByDay, d => d.startsWith(key));
+      return { label: th, sub: EN_MONTH[index], value: valueOf(c, m), title: monthName(year, index), lines: lines(c, m).concat("คลิกเพื่อดูเดือนนี้ / click to open"), future: key > todayIso.slice(0, 8), sel: index === monthIndex, month: year + "-" + String(index + 1).padStart(2, "0") };
     });
     const weeks = [];
     for (let start = 1; start <= monthDays;) {
       const weekday = (new Date(Date.UTC(year, monthIndex, start)).getUTCDay() + 6) % 7;
       const end = Math.min(monthDays, start + 6 - weekday);
-      const from = year + "-" + mm + "-" + String(start).padStart(2, "0"), to = year + "-" + mm + "-" + String(end).padStart(2, "0");
-      weeks.push({ label: "ส" + (weeks.length + 1) + "/W" + (weeks.length + 1), count: sumWhere(counts, d => d >= from && d <= to), title: start + "–" + end + " " + TH_MONTH[monthIndex] + " / " + start + "–" + end + " " + EN_MONTH[monthIndex], future: from > todayIso });
+      const from = monthKey + String(start).padStart(2, "0"), to = monthKey + String(end).padStart(2, "0");
+      const c = sumWhere(counts, d => d >= from && d <= to), m = sumWhere(minutesByDay, d => d >= from && d <= to);
+      weeks.push({ label: "ส" + (weeks.length + 1) + "/W" + (weeks.length + 1), sub: start + "–" + end, value: valueOf(c, m), title: "สัปดาห์ / Week " + (weeks.length + 1) + " · " + start + "–" + end + " " + TH_MONTH[monthIndex] + " / " + EN_MONTH[monthIndex], lines: lines(c, m), future: from > todayIso, sel: todayIso >= from && todayIso <= to });
       start = end + 1;
     }
     const days = Array.from({ length: monthDays }, (_, index) => {
-      const key = year + "-" + mm + "-" + String(index + 1).padStart(2, "0");
-      return { label: String(index + 1), count: counts.get(key) || 0, title: dateName(key) + " · " + minutesText(minutesByDay.get(key) || 0), future: key > todayIso };
+      const key = monthKey + String(index + 1).padStart(2, "0");
+      const c = counts.get(key) || 0, m = minutesByDay.get(key) || 0;
+      const dow = new Date(Date.UTC(year, monthIndex, index + 1)).getUTCDay();
+      return { label: String(index + 1), value: valueOf(c, m), count: c, title: dateName(key) + (dow === 0 ? " · อาทิตย์ / Sun" : ""), lines: lines(c, m), future: key > todayIso, weekend: dow === 0, today: key === todayIso, sel: key === selectedDate };
     });
 
-    const monthKey = year + "-" + mm + "-";
     const monthTotal = sumWhere(counts, d => d.startsWith(monthKey));
     const monthMinutes = sumWhere(minutesByDay, d => d.startsWith(monthKey));
     const activeDays = days.filter(day => day.count > 0);
-    const busiest = activeDays.reduce((best, day) => !best || day.count > best.count ? day : best, null);
+    const busiest = activeDays.reduce((best, day) => !best || day.value > best.value ? day : best, null);
     const prevKey = monthIndex ? year + "-" + String(monthIndex).padStart(2, "0") + "-" : null;
-    const prevTotal = prevKey ? sumWhere(counts, d => d.startsWith(prevKey)) : null;
-    const change = prevTotal ? (monthTotal - prevTotal) / prevTotal : null;
+    // While the month is still running, compare with the same days of the previous month.
+    const running = todayIso.startsWith(monthKey), upToDay = running ? Number(todayIso.slice(8, 10)) : 31;
+    const inPrev = d => d.startsWith(prevKey) && Number(d.slice(8, 10)) <= upToDay;
+    const prevTotal = prevKey ? sumWhere(counts, inPrev) : null;
+    const prevMinutes = prevKey ? sumWhere(minutesByDay, inPrev) : null;
+    const delta = (now, before) => {
+      if (!before) return "";
+      const ch = (now - before) / before, up = ch > 0;
+      return ` <small style="color:${up ? "#a93a2c" : "#1c7a4b"}">${up ? "▲" : "▼"} ${num(Math.abs(ch) * 100, 0)}% vs ${EN_MONTH[monthIndex - 1]}${running ? " 1–" + upToDay : ""}</small>`;
+    };
+    const top = [...byMachine.entries()].sort((a, b) => valueOf(b[1].count, b[1].minutes) - valueOf(a[1].count, a[1].minutes)).slice(0, 8);
     panel.querySelector(".mco-chips").innerHTML = [
-      ["เปลี่ยนรุ่นทั้งเดือน / Month total", num(monthTotal) + " ครั้ง / times" + (change === null ? "" : ` <small style="color:${change > 0 ? "#a93a2c" : "#1c7a4b"}">${change > 0 ? "▲" : "▼"} ${num(Math.abs(change) * 100, 0)}%</small>`)],
-      ["เวลาเปลี่ยนรุ่นรวม / Total time", minutesText(monthMinutes)],
-      ["เฉลี่ยต่อวันที่มีเปลี่ยนรุ่น / Per active day", activeDays.length ? num(monthTotal / activeDays.length, 1) + " ครั้ง / times" : "—"],
-      ["วันที่เปลี่ยนรุ่นมากสุด / Busiest day", busiest ? busiest.label + " " + TH_MONTH[monthIndex] + " · " + num(busiest.count) + " ครั้ง" : "—"]
+      ["เปลี่ยนรุ่นทั้งเดือน / Month total", num(monthTotal) + " ครั้ง / times" + delta(monthTotal, prevTotal)],
+      ["เวลาเปลี่ยนรุ่นรวม / Total time", minutesText(monthMinutes) + delta(monthMinutes, prevMinutes)],
+      ["เฉลี่ยต่อครั้ง / Avg per changeover", monthTotal ? num(monthMinutes / monthTotal) + " นาที / min" : "—"],
+      ["วันที่มากสุด / Busiest day", busiest ? busiest.label + " " + TH_MONTH[monthIndex] + " · " + (metric === "hours" ? num(busiest.value, 1) + " ชม. / h" : num(busiest.value) + " ครั้ง / times") : "—"],
+      ["เครื่องที่เปลี่ยนบ่อยสุด / Top machine", top.length ? esc(top[0][0]) + " · " + num(top[0][1].count) + " ครั้ง / times" : "—"]
     ].map(([label, value]) => `<div>${label}<b>${value}</b></div>`).join("");
 
-    const card = (key, title, sub, data) => {
-      const max = Math.max(1, ...data.map(item => item.count));
-      const total = data.reduce((sum, item) => sum + item.count, 0);
-      const dense = data.length > 12;
-      return `<header><h4>${title}</h4><span>รวม / Total <b>${num(total)}</b></span></header><p>${sub}</p><div class="mco-cols">${data.map(item => {
-        const height = item.count ? Math.max(3, item.count / max * 100) : 0;
-        return `<div class="mco-col${item.count === max && item.count ? " max" : ""}${item.future ? " future" : ""}" title="${esc(item.title + ": " + item.count + " ครั้ง / times")}"><span>${item.count && (!dense || item.count === max) ? num(item.count) : ""}</span><div class="mco-plot"><i style="height:${height}%"></i></div><small>${dense && (Number(item.label) % 2 === 0 || Number(item.label) === data.length - 1) && Number(item.label) !== data.length ? "" : esc(item.label)}</small></div>`;
-      }).join("")}</div>`;
-    };
-    panel.querySelector('[data-period="month"]').innerHTML = card("month", "รายเดือน / Monthly", "ปี / Year " + (year + 543) + " (" + year + ")", monthly);
-    panel.querySelector('[data-period="week"]').innerHTML = card("week", "รายสัปดาห์ / Weekly", monthName(year, monthIndex) + " · สัปดาห์เริ่มวันจันทร์ / weeks start Monday", weeks);
-    panel.querySelector('[data-period="day"]').innerHTML = card("day", "รายวัน / Daily", monthName(year, monthIndex) + " · ชี้แท่งเพื่อดูจำนวน / point at a bar for its count", days);
-    panel.querySelector(".mco-note").textContent = "นับรายการผลิตที่มีเวลาเปลี่ยนรุ่นมากกว่า 0 นาที · " + shiftLabel(shift) + " · แท่งสีจางคือวันที่ยังไม่ถึง / Counts records with changeover time over 0 min · faded bars are future dates";
+    const unit = metric === "hours" ? "ชั่วโมง / hours" : "ครั้ง / times";
+    const total = list => list.reduce((sum, item) => sum + item.value, 0);
+    const tv = v => metric === "hours" ? num(v, 1) : num(v);
+    const pastDays = days.filter(d => !d.future);
+    const avgDay = pastDays.length ? total(pastDays) / pastDays.length : 0;
+    const head = (title, list) => `<header><h4>${title}</h4><span>รวม / Total <b>${tv(total(list))}</b> ${metric === "hours" ? "ชม. / h" : "ครั้ง / times"}</span></header>`;
+    panel._items = { month: monthly, week: weeks, day: days };
+    panel.querySelector('[data-period="month"]').innerHTML = head("รายเดือน / Monthly", monthly) + `<p>ปี / Year ${year + 543} (${year}) · ${unit} · คลิกแท่งเพื่อเปิดเดือนนั้น / click a bar to open that month</p>` + chart(monthly, { click: true });
+    panel.querySelector('[data-period="week"]').innerHTML = head("รายสัปดาห์ / Weekly", weeks) + `<p>${monthName(year, monthIndex)} · จันทร์–อาทิตย์ / Mon–Sun · ${unit}</p>` + chart(weeks, {});
+    panel.querySelector('[data-period="day"]').innerHTML = head("รายวัน / Daily", days) + `<p>${monthName(year, monthIndex)} · ${unit} · ชี้แท่งเพื่อดูรายละเอียด / point at a bar for details</p>` + chart(days, { ref: avgDay }) +
+      '<div class="mco-legend"><span><i style="background:#8db6df"></i>วันที่มีข้อมูล / Recorded day</span><span><i style="background:#f3f6fa;border:1px solid #dfe7ef"></i>วันอาทิตย์ / Sunday</span><span><i style="background:#fff3d6"></i>วันนี้ / Today</span><span><i style="background:repeating-linear-gradient(135deg,#dfe8f1 0 3px,#f4f8fb 3px 6px)"></i>ยังไม่ถึง / Future</span><span><i style="background:none;border-top:2px dashed #e3892b;height:0;vertical-align:3px"></i>เฉลี่ยต่อวัน / Daily average <b>' + (metric === "hours" ? num(avgDay, 1) + " ชม. / h" : num(avgDay, 1) + " ครั้ง / times") + '</b></span></div>';
+    const topMax = Math.max(1, ...top.map(([, v]) => valueOf(v.count, v.minutes)));
+    panel.querySelector('[data-period="top"]').innerHTML = `<header><h4>เครื่องที่เปลี่ยนรุ่นมากสุด / Top machines</h4><span>${monthName(year, monthIndex)}</span></header><p>8 อันดับแรก · ${unit} / Top 8</p>` +
+      (top.length ? `<div class="mco-top">${top.map(([name, v]) => { const val = valueOf(v.count, v.minutes); return `<div title="${esc(name + ": " + num(v.count) + " ครั้ง / times · " + minutesText(v.minutes))}"><strong>${esc(name)}</strong><em><i style="width:${val / topMax * 100}%"></i></em><b>${tv(val)}</b></div>`; }).join("")}</div>` : '<p class="mco-empty">ไม่มีการเปลี่ยนรุ่นในเดือนนี้ / No changeovers this month</p>');
+    panel.querySelector(".mco-note").textContent = "นับรายการผลิตที่มีเวลาเปลี่ยนรุ่นมากกว่า 0 นาที · " + shiftLabel(shift) + " · เส้นประ = ค่าเฉลี่ยต่อวันถึงวันนี้ / Counts records with changeover time over 0 min · dashed line = daily average to date";
   }
 
   function update() {
@@ -179,12 +290,18 @@
       section.className = "mr-changeover-report";
       section.innerHTML = '<div class="mco-head"><div><h3>สถิติการเปลี่ยนรุ่นการผลิตรายวัน / Daily Model Changeovers</h3><p>เครื่องที่เปลี่ยนรุ่นในวันที่เลือก เรียงจากจำนวนครั้งมากไปน้อย / Machines with changeovers on the selected date, most first</p></div><label>เลือกวันที่ / Select date <input type="date"></label></div><div class="mco-chips"></div><div class="mco-body"></div><p class="mco-note"></p>';
       section.querySelector("input").value = report.querySelector('input[type="date"]')?.value || today();
-      section.querySelector("input").addEventListener("change", () => { section.dataset.signature = ""; update(); });
+      section.querySelector("input").addEventListener("change", () => { section.dataset.picked = "1"; section.dataset.signature = ""; update(); });
     }
     if (section.previousElementSibling !== report) report.after(section);
     const selected = section.querySelector("input").value;
     const logs = logsSource();
     const shift = report.querySelector(".mr-all-machine-shift-select")?.value || "all";
+    // Until someone picks a date, open on the latest day that has a changeover (today is often still empty).
+    const hasChange = row => (Number(row?.changeoverMinutes) || 0) > 0 && (shift === "all" || shiftOf(row) === shift);
+    if (!section.dataset.picked && logs.length && !logs.some(row => String(row?.date || "").slice(0, 10) === selected && hasChange(row))) {
+      const latest = logs.reduce((best, row) => { const d = String(row?.date || "").slice(0, 10); return hasChange(row) && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today() && d > best ? d : best; }, "");
+      if (latest) { section.querySelector("input").value = latest; return update(); }
+    }
     const rows = logs.filter(row => String(row?.date || "").slice(0, 10) === selected && (shift === "all" || shiftOf(row) === shift));
     const signature = JSON.stringify([selected, shift, rows.map(row => [nameOf(row), row.changeoverMinutes, row.productName, row.partNo])]);
     if (section.dataset.signature !== signature) {
@@ -207,7 +324,7 @@
         ["เปลี่ยนรุ่น / Changeovers", num(total) + " ครั้ง / times"],
         ["เวลาเปลี่ยนรุ่นรวม / Total time", minutesText(minutes)],
         ["เฉลี่ยต่อครั้ง / Avg per changeover", total ? num(minutes / total) + " นาที / min" : "—"],
-        ["เครื่องที่เปลี่ยนรุ่น / Machines", num(active.length) + " / " + num(ranked.length) + " เครื่อง"]
+        ["เครื่องที่เปลี่ยนรุ่น / Machines", num(active.length) + " / " + num(ranked.length) + " เครื่อง / machines"]
       ].map(([label, value]) => `<div>${label}<b>${value}</b></div>`).join("") : "";
       const body = section.querySelector(".mco-body");
       if (!active.length) {
