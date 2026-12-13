@@ -255,11 +255,21 @@
   // ---------- render ----------
   function setStatus(message, kind = "") { $("status").textContent = message; $("status").className = `status ${kind}`; }
   const codeOptions = (sel) => CODES.map(([c, th]) => `<option value="${c}"${c === sel ? " selected" : ""}>${c} · ${th}</option>`).join("");
-  function rowHtml(r, n, disabled) {
+  // 24-hour time (Thai style, 00–23) instead of the browser's 12-hour AM/PM picker.
+  // Hours are limited to the block's own hours, so a 22:00–00:00 block offers 22, 23, 00.
+  function timePicker(k, value, blk, disabled) {
+    const m = minutesOf(value), h = m === null ? null : Math.floor(m / 60) % 24, mm = m === null ? null : m % 60;
+    const hours = []; for (let t = blk ? blk.from : 0; t <= (blk ? blk.to : 1380); t += 60) hours.push(Math.floor((t % 1440) / 60));
+    if (h !== null && !hours.includes(h)) hours.push(h);
+    const mins = Array.from({ length: 12 }, (_, i) => i * 5); if (mm !== null && !mins.includes(mm)) mins.push(mm), mins.sort((a, b) => a - b);
+    const opt = (v, sel) => `<option value="${pad(v)}"${v === sel ? " selected" : ""}>${pad(v)}</option>`;
+    return `<span class="tp" data-tp="${k}"><select data-tp-part="h" aria-label="${k === "start" ? "ชั่วโมงเริ่ม / Start hour" : "ชั่วโมงสิ้นสุด / End hour"}"${disabled}>${h === null ? '<option value="">--</option>' : ""}${hours.map((v) => opt(v, h)).join("")}</select><b>:</b><select data-tp-part="m" aria-label="${k === "start" ? "นาทีเริ่ม / Start minute" : "นาทีสิ้นสุด / End minute"}"${disabled}>${mm === null ? '<option value="">--</option>' : ""}${mins.map((v) => opt(v, mm)).join("")}</select><input type="hidden" data-k="${k}" value="${esc(value)}"></span>`;
+  }
+  function rowHtml(r, n, disabled, blk) {
     const isA = r.code === "A";
     return `<div class="row${isA ? "" : " is-stop"}" data-row="${n}">
-      <label class="f f-time"><span>เริ่ม</span><input type="time" step="300" data-k="start" value="${esc(r.start)}"${disabled}></label>
-      <label class="f f-time"><span>ถึง</span><input type="time" step="300" data-k="end" value="${esc(r.end)}"${disabled}></label>
+      <div class="f f-time"><span>เริ่ม / Start</span>${timePicker("start", r.start, blk, disabled)}</div>
+      <div class="f f-time"><span>ถึง / End</span>${timePicker("end", r.end, blk, disabled)}</div>
       <label class="f f-code"><span>รหัส / ทำอะไร</span><select data-k="code" class="code-${r.code}"${disabled}>${codeOptions(r.code)}</select></label>
       <label class="f f-part"><span>Part No.</span><input data-k="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="${esc(header().partNo || "Part No.")}"${disabled}></label>
       <label class="f f-num"><span>ความเร็ว</span><input data-k="speed" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(r.speed)}"${disabled}></label>
@@ -301,7 +311,7 @@
           ${!showForm && state === "partial" ? `<button type="button" class="button small" data-act="open">+ เพิ่มรายการในช่วงนี้</button>` : ""}
         </header>
         ${sentTable(done)}
-        ${showForm ? `<div class="rows">${blk.rows.map((r, n) => rowHtml(r, n, disabled)).join("")}</div>
+        ${showForm ? `<div class="rows">${blk.rows.map((r, n) => rowHtml(r, n, disabled, blk)).join("")}</div>
           ${ev.errors.length && dirty ? `<p class="block-err">${esc(ev.errors[0])}</p>` : ""}
           <div class="block-actions">
             <button type="button" class="button small" data-act="split"${disabled}>+ แบ่งช่วง / เพิ่มกิจกรรม</button>
@@ -477,7 +487,9 @@
     if (!el.classList.contains("state-edit")) { el.className = "block state-draft"; const badge = el.querySelector(".badge"); if (badge) badge.textContent = "ร่าง ยังไม่ส่ง"; }
   }
   function onBlockInput(e) {
-    const el = e.target.closest("[data-k]"); if (!el) return;
+    const tp = e.target.closest("[data-tp]");
+    if (tp) { const [hh, mm] = [...tp.querySelectorAll("select")].map((x) => x.value); tp.querySelector("[data-k]").value = hh && mm ? `${hh}:${mm}` : ""; }
+    const el = tp ? tp.querySelector("[data-k]") : e.target.closest("[data-k]"); if (!el) return;
     const blkEl = el.closest("[data-block]"), rowEl = el.closest("[data-row]");
     const i = +blkEl.dataset.block, blk = blocks[i], row = blk.rows[+rowEl.dataset.row];
     row[el.dataset.k] = el.value; blk.touched = true; scheduleSave();
