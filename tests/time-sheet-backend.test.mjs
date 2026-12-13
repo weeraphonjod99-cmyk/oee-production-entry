@@ -36,9 +36,8 @@ test("another submission adds quantities and minutes, retaining each time sheet 
   app.getShiftStartAt = () => "start";
   app.getShiftEndAt = () => "end";
   app.normalizeProductionLogMinuteFields = value => value;
-  app.ensureSheet = () => ({ getDataRange: () => ({ getValues: () => [["id"], ["old"]] }) });
-  app.buildDuplicateOeeLogKey = () => "same";
-  app.rowToObject = () => existing;
+  app.ensureSheet = () => ({});
+  app.findDuplicateOeeLogRow_ = () => ({ row: 2, log: existing });
   app.timeIntervalSubmissionExists = () => false;
   app.writeSerializedLogRow = (_sheet, _row, log) => calls.writes.push({ ...log });
   app.updateFormattedOeeRow = () => ({ sheetName: "machine", row: 4 });
@@ -67,6 +66,26 @@ test("another submission adds quantities and minutes, retaining each time sheet 
   app.timeIntervalSubmissionExists = () => true;
   app.appendLog(payload);
   assert.equal(calls.writes.length, 1, "retry with the same submission ID must not add again");
+});
+
+test("duplicate lookup reads only the key columns and returns the first matching row", () => {
+  const app = backend();
+  const headers = ["id", "x", "date", "shift", "machineName", "y", "partNo", "step", "goodQty"];
+  const data = [headers,
+    ["a", "", "2026-12-11", "白", "CNC-C1", "", "P1", "-", 1],
+    ["b", "", "2026-12-12", "白", "CNC-C2", "", "P1", "-", 2],
+    ["c", "", "2026-12-12", "白", "cnc-c1 ", "", "p1", "-", 3],
+    ["d", "", "2026-12-12", "白", "CNC-C1", "", "P1", "-", 4],
+  ];
+  const reads = [];
+  const sheet = { getLastRow: () => data.length, getLastColumn: () => headers.length,
+    getRange: (r, c, nr, nc) => ({ getValues: () => { reads.push([r, c, nr, nc]); return data.slice(r - 1, r - 1 + nr).map((row) => row.slice(c - 1, c - 1 + nc)); } }) };
+  const key = app.buildDuplicateOeeLogKey({ date: "2026-12-12", shift: "day", machineName: "CNC-C1", partNo: "P1", step: "-" });
+  const match = app.findDuplicateOeeLogRow_(sheet, key);
+  assert.equal(match.row, 4);
+  assert.equal(match.log.id, "c");
+  assert.deepEqual(reads[1], [2, 3, 4, 6], "scan reads only date..step columns");
+  assert.equal(app.findDuplicateOeeLogRow_(sheet, app.buildDuplicateOeeLogKey({ date: "2026-12-13", shift: "day", machineName: "CNC-C1", partNo: "P1" })), null);
 });
 
 test("a machine sheet without Step updates its existing row", () => {

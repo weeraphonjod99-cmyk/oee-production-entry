@@ -986,21 +986,9 @@ function appendLog(payload) {
       return log;
     }
     const sheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
-    const rows = sheet.getDataRange().getValues();
-    const wantedKey = buildDuplicateOeeLogKey(log);
-    let existing = null;
-    let existingRow = -1;
-    if (rows.length > 1) {
-      for (let index = 1; index < rows.length; index += 1) {
-        if (!rows[index].some(function(cell) { return cell !== ""; })) continue;
-        const candidate = rowToObject(rows[0], rows[index]);
-        if (buildDuplicateOeeLogKey(candidate) === wantedKey) {
-          existing = candidate;
-          existingRow = index + 1;
-          break;
-        }
-      }
-    }
+    const match = findDuplicateOeeLogRow_(sheet, buildDuplicateOeeLogKey(log));
+    const existing = match ? match.log : null;
+    const existingRow = match ? match.row : -1;
 
     let orderProgressLog = log;
     if (existing && existingRow > 0) {
@@ -1043,6 +1031,31 @@ function appendLog(payload) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Finds the first production_logs row with the same date/shift/machine/part/step.
+// Reads only the five key columns (not every column of every row), then the one matching row.
+function findDuplicateOeeLogRow_(sheet, wantedKey) {
+  const last = sheet.getLastRow();
+  if (last < 2) return null;
+  const width = sheet.getLastColumn();
+  const headers = sheet.getRange(1, 1, 1, width).getValues()[0].map(String);
+  const keys = ["date", "shift", "machineName", "partNo", "step"];
+  const cols = keys.map(function(key) { return headers.indexOf(key); });
+  if (cols.some(function(col) { return col < 0; })) return null;
+  const from = Math.min.apply(null, cols), to = Math.max.apply(null, cols);
+  const values = sheet.getRange(2, from + 1, last - 1, to - from + 1).getValues();
+  const wantedMachine = wantedKey.split("::")[2];
+  for (let index = 0; index < values.length; index += 1) {
+    const row = values[index];
+    if (normalizeSheetName(row[cols[2] - from]) !== wantedMachine) continue;
+    const candidate = {};
+    keys.forEach(function(key, k) { candidate[key] = row[cols[k] - from]; });
+    if (buildDuplicateOeeLogKey(candidate) !== wantedKey) continue;
+    const sheetRow = index + 2;
+    return { row: sheetRow, log: rowToObject(headers, sheet.getRange(sheetRow, 1, 1, width).getValues()[0]) };
+  }
+  return null;
 }
 
 function validateShiftBlockRows_(raw) {
@@ -6117,7 +6130,14 @@ function ensureSheet(name, headers) {
   return sheet;
 }
 
+// openById costs a round trip each time; one submit used to open the same book many times.
+let workbookCache_ = null;
 function getWorkbook() {
+  if (!workbookCache_) workbookCache_ = openWorkbook_();
+  return workbookCache_;
+}
+
+function openWorkbook_() {
   if (SPREADSHEET_ID) {
     return SpreadsheetApp.openById(SPREADSHEET_ID);
   }
