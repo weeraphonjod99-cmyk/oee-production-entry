@@ -128,6 +128,21 @@ Recommended formula/helper columns can be created in a separate report sheet, no
 - ถ้ามีข้อมูลเก่าอยู่แล้ว ให้รัน `setupProductionWorkbook()` หลังวาง `Code.gs` เวอร์ชันใหม่ สคริปต์จะ rebuild header โดยอิงชื่อคอลัมน์เดิมเพื่อไม่ให้ตัวเลขเก่าเลื่อนผิดช่อง
 - `machines` และ `product_master` เป็น master data สามารถ import จาก CSV ได้ และควรล็อกหัวตารางกับคอลัมน์ key
 
+## Time-record spreadsheet (separate file)
+
+The machine time sheet's time records are kept in their own spreadsheet, not in the main workbook:
+`time_sheet_entries` (one row per activity: start, end, code, minutes) and `บันทึกช่วงเวลา` (below).
+The main workbook keeps only the totals (`production_logs`, OEE rows, submit history), so nothing is stored twice.
+
+- Created automatically on the first time record, in the Drive of the account that runs the script, named
+  "JRTL-PS · บันทึกเวลาการทำงานเครื่องจักร / Machine time records". Its id is in the script property
+  `TIME_SHEET_SPREADSHEET_ID`; set that property to use a different file.
+- On creation, rows already in the main workbook's `time_sheet_entries` / `บันทึกช่วงเวลา` tabs are copied over
+  and the old tabs are renamed with "(ย้ายแล้ว / moved)" as a backup.
+- Join with the main workbook on `submissionId`, or `productionDate` + `shift` + `machineId`. Pull the rows into
+  another sheet with `IMPORTRANGE` (the file's README tab shows the formula).
+- GET `?action=timeSheetBook` returns the file's id, name and link (`book: null` until it exists).
+
 ## บันทึกช่วงเวลา (shift time blocks)
 
 Written by `docs/machine-time-sheet.html` (2-hour block entry). One row per activity inside a 2-hour block.
