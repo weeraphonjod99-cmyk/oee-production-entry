@@ -76,7 +76,7 @@ function $R(e,t){
  const machineMatches=record=>{
   const targetMachine=record.machineName||record.sheetName||record.machineNo||"";
   const targetKey=__JRTL_machineKey(targetMachine);
-  return machineKey&&targetKey?machineKey===targetKey:KR(targetMachine)===machine
+  return machineKey&&targetKey?machineKey===targetKey:KR(targetMachine)===machine||l0(targetMachine)===l0(machineText)
  };
  const machineRecords=[...records].filter(machineMatches);
  const exact=machineRecords.filter(record=>KR(String(record.partNo||"").replace(new RegExp("^NMS/","i"),""))===part);
