@@ -44,6 +44,8 @@ test("another submission adds quantities and minutes, retaining each time sheet 
   app.appendSubmitHistory = (log) => calls.history.push({ ...log });
   app.updateProductionOrderProgressFromLog = () => null;
   app.appendTimeIntervals = (id, log, rows) => calls.intervals.push({ id, log, rows });
+  calls.shots = [];
+  app.recordToolingShots_ = (id, log) => calls.shots.push({ id, good: log.goodQty, ng: log.ngQty, test: log.testQty });
   const payload = {
     id: "new-submission", date: "2026-12-12", shift: "day", machineName: "CNC-C1", partNo: "P1", step: "-",
     goodQty: 5, ngQty: 2, testQty: 1, workMinutes: 20, normalMinutes: 10, equipmentRepairMinutes: 10,
@@ -51,6 +53,8 @@ test("another submission adds quantities and minutes, retaining each time sheet 
     timeIntervals: [{ start: "10:00", end: "10:10", code: "D", minutes: 10 }],
   };
   const result = app.appendLog(payload);
+  // Die shots count only what this submission produced, not the accumulated shift total.
+  assert.deepEqual(calls.shots, [{ id: "new-submission", good: 5, ng: 2, test: 1 }]);
   assert.equal(result.goodQty, 15);
   assert.equal(result.ngQty, 3);
   assert.equal(result.workMinutes, 110);

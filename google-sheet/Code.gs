@@ -669,6 +669,9 @@ function doGet(e) {
     if (action === "shiftReportIndex") {
       return jsonResponse({ ok: true, shifts: getShiftReportIndex_(e.parameter || {}) });
     }
+    if (action === "toolingShots") {
+      return jsonResponse({ ok: true, shots: getToolingShots_(e.parameter || {}) });
+    }
     if (action === "partSpecs") {
       return jsonResponse({ ok: true, parts: getMachinePartSpecs_(e.parameter || {}) });
     }
@@ -1115,6 +1118,7 @@ function appendLog(payload) {
     }
     if (timeIntervals.length) appendTimeIntervals(submissionId, submittedDelta, timeIntervals);
     if (blockRows.length) appendShiftBlockRows_(submissionId, submittedDelta, blockRows);
+    recordToolingShots_(submissionId, submittedDelta);
     return log;
   } finally {
     lock.releaseLock();
@@ -1457,10 +1461,11 @@ function deleteTimeSheetReport_(payload) {
       }
       deleteRowsBottomUp(blockSheet, blockRowsToDelete);
     }
+    const toolingShotRows = deleteToolingShotsForShift_(target);
 
     return {
       machineId: target.machineId, machineName: target.machineName, date: target.date, shift: target.shift,
-      deleted: { productionLogs: matchingLogs.length, timeIntervals: intervalRows.length, oeeRows: oeeRows.length, shiftBlockRows: blockRowsToDelete.length },
+      deleted: { productionLogs: matchingLogs.length, timeIntervals: intervalRows.length, oeeRows: oeeRows.length, shiftBlockRows: blockRowsToDelete.length, toolingShots: toolingShotRows },
       auditRows: matchingLogs.length || oeeRows.length,
     };
   } finally { lock.releaseLock(); }
