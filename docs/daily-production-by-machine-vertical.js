@@ -88,23 +88,23 @@
       summary.dataset.signature = kpiSignature;
       summary.replaceChildren();
       const actual = el("div", "pr-daily-machine-kpi");
-      actual.append(el("span","pr-daily-machine-kpi-label","ยอดผลิตจริง / Actual Output"),el("strong","pr-daily-machine-kpi-value",numberFormat.format(outputTotal)+" ชิ้น"),el("small","pr-daily-machine-kpi-note",numberFormat.format(jobTotal)+" รายการ · "+numberFormat.format(visible.length)+" เครื่อง"));
+      actual.append(el("span","pr-daily-machine-kpi-label","ยอดผลิตจริง / Actual Output"),el("strong","pr-daily-machine-kpi-value",numberFormat.format(outputTotal)+" ชิ้น / pcs"),el("small","pr-daily-machine-kpi-note",numberFormat.format(jobTotal)+" รายการ / records · "+numberFormat.format(visible.length)+" เครื่อง / machines"));
       const missingTarget = visible.length > 0 && targeted.length < visible.length;
       const target = el("div", "pr-daily-machine-kpi"+(missingTarget ? " warn" : ""));
-      target.append(el("span","pr-daily-machine-kpi-label","เป้าหมายรวม / Target"),el("strong","pr-daily-machine-kpi-value",numberFormat.format(targetTotal)+" ชิ้น"),el("small","pr-daily-machine-kpi-note","มีเป้าหมาย "+numberFormat.format(targeted.length)+" / "+numberFormat.format(visible.length)+" เครื่อง"));
+      target.append(el("span","pr-daily-machine-kpi-label","เป้าหมายรวม / Target"),el("strong","pr-daily-machine-kpi-value",numberFormat.format(targetTotal)+" ชิ้น / pcs"),el("small","pr-daily-machine-kpi-note","มีเป้าหมาย / With target "+numberFormat.format(targeted.length)+" / "+numberFormat.format(visible.length)+" เครื่อง / machines"));
       const attainment = el("div", "pr-daily-machine-kpi"+(missingTarget ? " warn" : ""));
       if (!visible.length) {
-        attainment.append(el("span","pr-daily-machine-kpi-label","เทียบเป้าหมาย / Attainment"),el("strong","pr-daily-machine-kpi-value","ไม่มีรายการผลิต"),el("small","pr-daily-machine-kpi-note","ไม่พบยอดผลิตตามตัวกรองที่เลือก"));
+        attainment.append(el("span","pr-daily-machine-kpi-label","เทียบเป้าหมาย / Attainment"),el("strong","pr-daily-machine-kpi-value","ไม่มีรายการผลิต / No production"),el("small","pr-daily-machine-kpi-note","ไม่พบยอดผลิตตามตัวกรองที่เลือก / No output for this filter"));
       } else if (missingTarget) {
-        attainment.append(el("span","pr-daily-machine-kpi-label","เทียบเป้าหมาย / Attainment"),el("strong","pr-daily-machine-kpi-value","เป้าหมายไม่ครบ"),el("small","pr-daily-machine-kpi-note","ยังสรุปผลเทียบเป้าหมายทุกเครื่องไม่ได้"));
+        attainment.append(el("span","pr-daily-machine-kpi-label","เทียบเป้าหมาย / Attainment"),el("strong","pr-daily-machine-kpi-value","เป้าหมายไม่ครบ / Target incomplete"),el("small","pr-daily-machine-kpi-note","ยังสรุปผลเทียบเป้าหมายทุกเครื่องไม่ได้ / Cannot compare every machine yet"));
       } else {
         const percent = targetTotal > 0 ? outputTotal / targetTotal * 100 : 0;
-        attainment.append(el("span","pr-daily-machine-kpi-label","เทียบเป้าหมาย / Attainment"),el("strong","pr-daily-machine-kpi-value",percent.toLocaleString("th-TH",{maximumFractionDigits:1})+"%"),el("small","pr-daily-machine-kpi-note",(outputTotal>=targetTotal?"ถึงหรือเกินเป้าหมาย":"ต่ำกว่าเป้าหมาย")+" "+numberFormat.format(Math.abs(outputTotal-targetTotal))+" ชิ้น"));
+        attainment.append(el("span","pr-daily-machine-kpi-label","เทียบเป้าหมาย / Attainment"),el("strong","pr-daily-machine-kpi-value",percent.toLocaleString("th-TH",{maximumFractionDigits:1})+"%"),el("small","pr-daily-machine-kpi-note",(outputTotal>=targetTotal?"ถึงหรือเกินเป้าหมาย / At or above target":"ต่ำกว่าเป้าหมาย / Below target")+" "+numberFormat.format(Math.abs(outputTotal-targetTotal))+" ชิ้น / pcs"));
       }
       summary.append(actual,target,attainment);
     }
 
-    const noteText = "แสดงเฉพาะเครื่องที่มีรายการผลิต · แท่งสีฟ้า = ยอดจริง · เส้นสีส้ม = เป้าหมาย · แสดงยอดเปรียบเทียบแยกตามเครื่อง";
+    const noteText = "แสดงเฉพาะเครื่องที่มีรายการผลิต · แท่งสีฟ้า = ยอดจริง · เส้นสีส้ม = เป้าหมาย / Machines with production only · blue bar = actual · orange line = target";
     let note = section.querySelector(".pr-daily-machine-note");
     if (!note) { note = el("p","pr-daily-machine-note",noteText); bars.insertAdjacentElement("afterend", note); }
     else if (note.textContent !== noteText) note.textContent = noteText;
@@ -131,14 +131,14 @@
       }
       if (item.target === null) {
         attainment.className = "pr-machine-attainment missing";
-        attainment.textContent = "เป้าไม่ครบ";
+        attainment.textContent = "เป้าไม่ครบ / No target";
       } else {
         const percent = item.target > 0 ? item.output / item.target * 100 : 0;
         attainment.className = "pr-machine-attainment "+(item.output >= item.target ? "met" : "below");
-        attainment.textContent = percent.toLocaleString("th-TH",{maximumFractionDigits:1})+"% ของเป้า";
+        attainment.textContent = percent.toLocaleString("th-TH",{maximumFractionDigits:1})+"% ของเป้า / of target";
       }
       const values = item.row.querySelector(".pr-machine-values");
-      if (values) values.setAttribute("aria-label",item.machine+": ผลิตได้ "+numberFormat.format(item.output)+" ชิ้น เป้าหมาย "+(item.target===null?"ไม่มีข้อมูล":numberFormat.format(item.target)+" ชิ้น"));
+      if (values) values.setAttribute("aria-label",item.machine+": ผลิตได้ / Output "+numberFormat.format(item.output)+" ชิ้น / pcs · เป้าหมาย / Target "+(item.target===null?"ไม่มีข้อมูล / No data":numberFormat.format(item.target)+" ชิ้น / pcs"));
     });
     bars.dataset.verticalSignature = signature;
   };
