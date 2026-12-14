@@ -82,3 +82,18 @@ test("part specs return the latest speed and cavity per Part No. from the machin
   assert.equal(p1.cavityQty, 8);
   assert.equal(p1.lastDate, "2026-11-05");
 });
+
+test("a speed fixed in the machine tab is copied to the 2-hour time records and their targets", () => {
+  const app = backend();
+  const tab = { [app.buildDuplicateOeeLogKey({ date: "2026-12-14", shift: "白", machineName: "12# 200T", partNo: "NVE96543", step: "3" })]: tabValues({ machineSpeed: 3, cavityQty: 1 }) };
+  const headers = ["submissionId", "productionDate", "shift", "machineId", "machineName", "block", "startTime", "endTime", "activityCode", "activityLabel", "minutes",
+    "productName", "partNo", "step", "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty", "speedTargetQty"];
+  const row = (extra) => headers.map((h) => String(({ productionDate: "2026-12-14", shift: "day", machineName: "12# 200T", activityCode: "A", minutes: "120",
+    partNo: "NVE96543", step: "3", machineSpeed: "0.3", cavityQty: "1", speedTargetQty: "36", ...extra })[h] ?? ""));
+  const rows = [row(), row({ activityCode: "C", minutes: "20", speedTargetQty: "" }), row({ shift: "night" }), row({ partNo: "OTHER" }), row({ machineName: "11# 200T" }), row({ machineSpeed: "3", speedTargetQty: "360" })];
+  const changes = app.planTimeRecordSpeedSync_(tab, headers, rows, "12# 200T", true);
+  assert.equal(JSON.stringify(changes), JSON.stringify([
+    { row: 2, values: { machineSpeed: 3, speedTargetQty: 360 } },
+    { row: 3, values: { machineSpeed: 3 } },
+  ]));
+});
