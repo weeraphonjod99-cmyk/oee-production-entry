@@ -72,11 +72,13 @@
       try { const ans = await (await fetch(url, { cache: "no-store", signal: ctl.signal })).json(); if (ans.ok === false) throw new Error(ans.error || "error"); return ans; }
       finally { clearTimeout(t); }
     };
-    const blocks = await ask("shiftBlocks");
-    if (Array.isArray(blocks.rows)) return { rows: blocks.rows, source: "blocks" };
-    // Older Apps Script: per-interval rows, quantities on the first row of each submission.
-    const legacy = await ask("timeSheetStatus");
-    return { rows: legacy.entries || [], source: "legacy" };
+    // New submissions are in the 2-hour block sheet; ones sent before it existed are only in the
+    // older per-interval sheet (quantities on the first row of each submission). Use both, never the same submission twice.
+    const [blocks, legacy] = await Promise.all([ask("shiftBlocks").catch(() => ({})), ask("timeSheetStatus")]);
+    const blockRows = Array.isArray(blocks.rows) ? blocks.rows : [];
+    const seen = new Set(blockRows.map((r) => clean(r.submissionId)).filter(Boolean));
+    const older = (legacy.entries || []).filter((r) => !seen.has(clean(r.submissionId)));
+    return { rows: blockRows.concat(older), source: older.length ? "legacy" : "blocks" };
   }
 
   // Sums the records into the six blocks of the shift.

@@ -140,7 +140,8 @@ test("shift report deletion matcher stays scoped to the exact date, shift, and m
 test("time interval rows retain each interval's model and speed", () => {
   const app = backend();
   let saved;
-  const sheet = { getLastRow: () => 1, getRange: () => ({ setValues: values => { saved = values; } }) };
+  const formats = [];
+  const sheet = { getLastRow: () => 1, getRange: (row, col, rows, cols) => ({ setNumberFormat: f => formats.push([col, cols, f]), setValues: values => { saved = values; } }) };
   app.ensureSheet = () => sheet;
   const log = { date: "2026-12-12", shift: "day", machineId: "M1", machineName: "Machine 1", productName: "Part A", partNo: "A1", entryUser: "Operator", machineSpeed: 110, goodQty: 7 };
   app.appendTimeIntervals("submission", log, [
@@ -155,4 +156,29 @@ test("time interval rows retain each interval's model and speed", () => {
   assert.equal(saved[1][good], "");
   assert.equal(saved[1][product], "Part B");
   assert.equal(saved[1][speed], 90);
+  // Dates and clock times are written as text, so Sheets cannot turn them into Date cells.
+  assert.deepEqual(formats[0], [1, headers.length, "@"]);
+  assert.ok(formats.some(([col, , f]) => col === speed + 1 && f === "0.##"), "speed stays a number");
+});
+
+test("repair rewrites Date cells in the time record file as the old tab's text", () => {
+  const app = backend();
+  const headers = ["submissionId", "productionDate", "startTime", "goodQty"];
+  let written, zone;
+  const range = (values) => ({ getDisplayValues: () => values, getValues: () => values, setNumberFormat: () => {}, setValues: (v) => { written = v; } });
+  const moved = vm.runInContext("new Date(Date.UTC(2026, 11, 12))", app);
+  const later = vm.runInContext("new Date(Date.UTC(2026, 11, 14))", app);
+  const sheet = {
+    getLastRow: () => 3, getLastColumn: () => 4,
+    getRange: (row, col, rows) => row === 1 ? range([headers]) : rows ? range([["s1", moved, moved, 12], ["s2", later, later, 5]]) : range([]),
+  };
+  const backup = { getLastRow: () => 2, getDataRange: () => range([headers, ["s1", "2026-12-12", "08:00", "12"]]) };
+  const book = { getSpreadsheetTimeZone: () => "Asia/Bangkok", setSpreadsheetTimeZone: (z) => { zone = z; }, getSheetByName: (n) => n === "time_sheet_entries" ? sheet : null };
+  app.getWorkbook = () => ({ getSheetByName: (n) => n === "time_sheet_entries (ย้ายแล้ว / moved)" ? backup : null });
+  vm.runInContext("Utilities = { formatDate: (d, z, f) => f + '|' + d.toISOString().slice(0, 10) }", app);
+  const fixed = app.repairTimeSheetBookText_(book);
+  assert.equal(fixed.time_sheet_entries, 2);
+  assert.equal(written[0].join(","), "s1,2026-12-12,08:00,12", "moved rows take the old tab's text");
+  assert.equal(written[1].join(","), "s2,yyyy-MM-dd|2026-12-14,HH:mm|2026-12-14,5", "rows added later are formatted per column");
+  assert.equal(zone, "Asia/Bangkok");
 });

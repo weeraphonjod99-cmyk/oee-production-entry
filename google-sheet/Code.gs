@@ -384,6 +384,7 @@ function timeSheetBook_(create) {
   if (storedId) {
     try {
       timeSheetBookCache_ = SpreadsheetApp.openById(storedId);
+      repairTimeSheetBookTextOnce_(timeSheetBookCache_, properties);
       return timeSheetBookCache_;
     } catch (error) {
       if (!create) throw new Error("Time record spreadsheet cannot be opened: " + error.message);
@@ -421,7 +422,8 @@ function moveTimeSheetTabsFromMainWorkbook_(book) {
   TIME_SHEET_BOOK_SHEETS.forEach(function(name) {
     const old = main.getSheetByName(name);
     if (!old) return;
-    const values = old.getLastRow() > 0 ? old.getDataRange().getValues() : [];
+    // Copy the text as shown: raw values would turn dates and clock times into Date cells.
+    const values = old.getLastRow() > 0 ? old.getDataRange().getDisplayValues() : [];
     if (values.length) {
       const target = book.getSheetByName(name) || book.insertSheet(name);
       ensureSheetSize(target, values.length, values[0].length);
@@ -432,6 +434,76 @@ function moveTimeSheetTabsFromMainWorkbook_(book) {
     }
     old.setName(name + " (ย้ายแล้ว / moved)");
   });
+}
+
+// The first version of the move copied raw values, so dates and clock times became Date cells
+// ("12/12/2026", "12/30/1899") that no longer match "2026-12-12" / "08:00". Rewrite them once as text:
+// rows that came from the old tab take the text the old tab still shows; rows added since are formatted.
+const TIME_SHEET_TEXT_FIX_PROPERTY = "TIME_SHEET_TEXT_FIX_V1";
+const TIME_SHEET_TEXT_HEADERS = { productionDate: "yyyy-MM-dd", startTime: "HH:mm", endTime: "HH:mm", submittedAt: "yyyy-MM-dd'T'HH:mm:ss" };
+const TIME_INTERVAL_NUMBER_HEADERS = ["minutes", "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty"];
+
+function repairTimeSheetBookTextOnce_(book, properties) {
+  if (properties.getProperty(TIME_SHEET_TEXT_FIX_PROPERTY)) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return;
+  try {
+    if (properties.getProperty(TIME_SHEET_TEXT_FIX_PROPERTY)) return;
+    repairTimeSheetBookText_(book);
+    properties.setProperty(TIME_SHEET_TEXT_FIX_PROPERTY, new Date().toISOString());
+  } catch (error) {
+    console.error("Time sheet text repair failed: " + error);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Can also be run by hand from the editor: Run ▸ repairTimeSheetBook
+function repairTimeSheetBook() {
+  const book = timeSheetBook_(false);
+  if (!book) return "No time record file yet";
+  const fixed = repairTimeSheetBookText_(book);
+  PropertiesService.getScriptProperties().setProperty(TIME_SHEET_TEXT_FIX_PROPERTY, new Date().toISOString());
+  Logger.log("Rows rewritten as text / แก้เป็นข้อความแล้ว: " + JSON.stringify(fixed));
+  return fixed;
+}
+
+function repairTimeSheetBookText_(book) {
+  const main = getWorkbook();
+  const zone = book.getSpreadsheetTimeZone();
+  const fixed = {};
+  TIME_SHEET_BOOK_SHEETS.forEach(function(name) {
+    const sheet = book.getSheetByName(name);
+    if (!sheet || sheet.getLastRow() < 2) return;
+    const width = sheet.getLastColumn();
+    const headers = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
+    const current = sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getValues();
+    const backup = main.getSheetByName(name + " (ย้ายแล้ว / moved)");
+    const old = backup && backup.getLastRow() > 1 ? backup.getDataRange().getDisplayValues() : [];
+    const oldHeaders = old.length ? old[0] : [];
+    const idColumn = headers.indexOf("submissionId");
+    const rows = current.map(function(row, index) {
+      const source = old[index + 1];
+      if (source && idColumn >= 0 && String(source[oldHeaders.indexOf("submissionId")]) === String(row[idColumn])) {
+        return headers.map(function(header, column) {
+          const at = oldHeaders.indexOf(header);
+          return at >= 0 ? String(source[at] == null ? "" : source[at]) : timeSheetCellText_(row[column], header, zone);
+        });
+      }
+      return row.map(function(value, column) { return timeSheetCellText_(value, headers[column], zone); });
+    });
+    const range = sheet.getRange(2, 1, rows.length, width);
+    range.setNumberFormat("@");
+    range.setValues(rows);
+    fixed[name] = rows.length;
+  });
+  book.setSpreadsheetTimeZone("Asia/Bangkok");
+  return fixed;
+}
+
+function timeSheetCellText_(value, header, zone) {
+  if (value instanceof Date) return Utilities.formatDate(value, zone, TIME_SHEET_TEXT_HEADERS[header] || "yyyy-MM-dd HH:mm:ss");
+  return value == null ? "" : String(value);
 }
 
 // Run this once from the Apps Script editor (Run ▸ setupTimeSheetBook) to create the time record file now and
@@ -1206,7 +1278,14 @@ function appendTimeIntervals(submissionId, log, intervals) {
       index === 0 ? Number(log.goodQty || 0) : "", index === 0 ? Number(log.ngQty || 0) : "", index === 0 ? Number(log.testQty || 0) : "",
     ];
   });
-  sheet.getRange(sheet.getLastRow() + 1, 1, values.length, TIME_INTERVAL_HEADERS.length).setValues(values);
+  const first = sheet.getLastRow() + 1;
+  const range = sheet.getRange(first, 1, values.length, TIME_INTERVAL_HEADERS.length);
+  // Keep dates, clock times and the submission stamp as typed text so Sheets does not convert them.
+  range.setNumberFormat("@");
+  TIME_INTERVAL_NUMBER_HEADERS.forEach(function(header) {
+    sheet.getRange(first, TIME_INTERVAL_HEADERS.indexOf(header) + 1, values.length, 1).setNumberFormat("0.##");
+  });
+  range.setValues(values);
 }
 
 function getTimeSheetStatus(params) {
