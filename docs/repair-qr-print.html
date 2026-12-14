@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f2a44"><title>QR ใบบันทึกการซ่อม / Repair QR codes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#eef3f8;color:#12345a;font-family:"Sarabun","Noto Sans Thai",system-ui,-apple-system,"Segoe UI",sans-serif}
+.head{max-width:1000px;margin:0 auto 14px;text-align:center}.head h1{margin:6px 0;font-size:clamp(24px,4vw,36px)}.head p{margin:0;color:#52718f}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;max-width:1000px;margin:0 auto}
+.card{padding:26px 22px;border:3px solid var(--c);border-radius:20px;background:#fff;text-align:center;break-inside:avoid;page-break-inside:avoid}
+.card.machine{--c:#2b7fd6}.card.mold{--c:#8a4fd6}
+.kind{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--c);color:#fff;font-weight:800;font-size:18px}
+.machine-name{margin:14px 0 4px;font-size:clamp(26px,4.4vw,40px);font-weight:850;color:#0f2a44;overflow-wrap:anywhere}
+.qr{width:280px;height:280px;max-width:100%;margin:16px auto;padding:10px;border:1px solid #d6e5f3;border-radius:14px;display:grid;place-items:center}
+.qr canvas,.qr img{max-width:100%;height:auto!important}
+.steps{font-size:15px;line-height:1.7;color:#344f6c}
+.tools{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+button,a.btn{border:0;border-radius:10px;background:var(--c,#146cb4);color:#fff;padding:10px 16px;font:inherit;font-size:14px;font-weight:750;cursor:pointer;text-decoration:none}
+.secondary{background:#e7f2fd!important;color:#124c80!important;border:1px solid #c8def5!important}
+.all{display:flex;justify-content:center;gap:10px;margin:16px auto 0}
+@media print{body{background:#fff;padding:0}.tools,.all,.head p{display:none}.cards{gap:10mm}.card{border-width:2px}
+ body.only-machine .card.mold,body.only-mold .card.machine{display:none}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+<header class="head"><div>JRTL Production System</div><h1>QR ใบบันทึกการซ่อม / Repair record QR codes</h1><p>แยก QR สำหรับซ่อมเครื่องจักรและซ่อมแม่พิมพ์ ติดไว้ที่เครื่อง / Separate QR codes for machine and mold repairs — stick them on the machine</p></header>
+<main class="cards">
+ <section class="card machine"><span class="kind">🔧 ซ่อมเครื่องจักร / Machine repair</span><div class="machine-name" data-name>…</div><div class="qr" id="qr-machine"></div>
+  <div class="steps">สแกน → กรอกอาการ รายการซ่อม เวลา รูปถ่าย → ลงชื่อ → บันทึก<br>Scan → problem, repair items, time, photos → sign → save</div>
+  <div class="tools"><button type="button" data-download="machine">⤓ PNG</button><button type="button" class="secondary" data-print="machine">🖨 พิมพ์ใบนี้ / Print this</button><a class="btn secondary" data-open="machine" target="_blank" rel="noopener">เปิดฟอร์ม / Open form</a></div></section>
+ <section class="card mold"><span class="kind">🧰 ซ่อมแม่พิมพ์ / Mold repair</span><div class="machine-name" data-name>…</div><div class="qr" id="qr-mold"></div>
+  <div class="steps">สแกน → เลือก Part No. → กรอกอาการ รายการซ่อม เวลา รูปถ่าย → ลงชื่อ → บันทึก<br>Scan → Part No. → problem, repair items, time, photos → sign → save</div>
+  <div class="tools"><button type="button" data-download="mold">⤓ PNG</button><button type="button" class="secondary" data-print="mold">🖨 พิมพ์ใบนี้ / Print this</button><a class="btn secondary" data-open="mold" target="_blank" rel="noopener">เปิดฟอร์ม / Open form</a></div></section>
+</main>
+<div class="all"><button type="button" class="secondary" onclick="window.print()">🖨 พิมพ์ทั้งสองใบ / Print both</button></div>
+<script>
+(() => {
+ const name=(new URLSearchParams(location.search).get("name")||"").trim();
+ document.querySelectorAll("[data-name]").forEach(el=>el.textContent=name||"ไม่พบชื่อเครื่อง / No machine name");
+ if(name)document.title="QR ซ่อม / Repair · "+name;
+ const urlFor=type=>{const u=new URL("repair-entry.html",location.href);u.searchParams.set("name",name);u.searchParams.set("type",type);return u.href};
+ document.querySelectorAll("[data-open]").forEach(a=>a.href=urlFor(a.dataset.open));
+ const make=()=>{if(!window.QRCode)return false;for(const type of ["machine","mold"])new QRCode(document.getElementById("qr-"+type),{text:urlFor(type),width:260,height:260,colorDark:"#0f2a44",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});return true};
+ if(!make()){let n=0;const t=setInterval(()=>{n++;if(make()||n>25)clearInterval(t)},200)}
+ document.querySelectorAll("[data-download]").forEach(b=>b.addEventListener("click",()=>{
+  const box=document.getElementById("qr-"+b.dataset.download),canvas=box.querySelector("canvas"),img=box.querySelector("img");
+  const data=canvas?canvas.toDataURL("image/png"):img?.src;if(!data){alert("QR ยังโหลดไม่เสร็จ / QR is still loading");return}
+  const a=document.createElement("a");a.href=data;a.download="QR-"+(b.dataset.download==="mold"?"ซ่อมแม่พิมพ์-mold-repair":"ซ่อมเครื่อง-machine-repair")+"-"+(name||"machine").replace(/[^\p{L}\p{N}_-]+/gu,"-")+".png";a.click();
+ }));
+ document.querySelectorAll("[data-print]").forEach(b=>b.addEventListener("click",()=>{document.body.classList.add("only-"+b.dataset.print);window.print();setTimeout(()=>document.body.classList.remove("only-"+b.dataset.print),500)}));
+})();
+</script>
+</body></html>
