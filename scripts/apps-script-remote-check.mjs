@@ -1,12 +1,13 @@
 // Compares the live Apps Script project (pulled by clasp) with google-sheet/.
 // Fails if the live project has files the repo does not, because `clasp push --force`
 // would delete them. Set ALLOW_DELETE=true to accept that.
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync, copyFileSync } from "node:fs";
 import { join, relative, extname } from "node:path";
 
 const [remoteDir, localDir] = process.argv.slice(2);
 const CODE = new Set([".gs", ".js", ".html", ".json"]);
 
+const files = new Map();
 function walk(dir, base = dir, out = new Map()) {
   for (const name of readdirSync(dir)) {
     if (name.startsWith(".") || name === "node_modules") continue;
@@ -16,6 +17,7 @@ function walk(dir, base = dir, out = new Map()) {
     if (!CODE.has(ext)) continue;
     const key = relative(base, full).slice(0, -ext.length);
     out.set(key, readFileSync(full, "utf8").replace(/\r\n/g, "\n").trim());
+    if (base === remoteDir) files.set(key, full);
   }
   return out;
 }
@@ -37,7 +39,14 @@ const localFns = new Set([...local.values()].flatMap((src) => [...fnNames(src)])
 const unsafe = [];
 for (const key of extra) {
   if (key === "appsscript") continue;
-  const missing = [...fnNames(remote.get(key))].filter((name) => !localFns.has(name));
+  const names = [...fnNames(remote.get(key))];
+  const missing = names.filter((name) => !localFns.has(name));
+  if (missing.length === names.length) {
+    // Nothing in it clashes with the repo: keep the live file as it is.
+    copyFileSync(files.get(key), join(localDir, `${key}.js`));
+    console.log(`เก็บ "${key}" ไว้ตามเดิม / keeping "${key}" as it is`);
+    continue;
+  }
   if (missing.length) unsafe.push(`${key}: ${missing.join(", ")}`);
   else console.log(`"${key}" มีแต่ฟังก์ชันที่อยู่ใน repo แล้ว แทนที่ได้ / only holds functions already in the repo, safe to replace`);
 }
