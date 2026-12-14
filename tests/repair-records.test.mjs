@@ -100,3 +100,13 @@ test("report index counts repairs per shift", () => {
   assert.equal(shifts[0].openRepairs, 1);
   assert.equal(shifts[0].repairMinutes, 50);
 });
+
+test("a Drive error still saves the record and reports the photo problem", () => {
+  const app = backend();
+  app.PropertiesService = { getScriptProperties: () => ({ getProperty: () => null, setProperty() {} }) };
+  app.DriveApp.createFolder = () => { throw new Error("You do not have permission to call DriveApp.createFolder"); };
+  const saved = app.saveRepairRecord_({ record: base });
+  assert.match(saved.photoError, /permission/);
+  assert.equal(saved.photoIds.length, 0);
+  assert.equal(app.sheet.rows.length, 2, "the record row is written");
+});

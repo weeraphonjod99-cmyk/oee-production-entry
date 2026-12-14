@@ -110,6 +110,14 @@ function repairPhotoFolder_() {
   return folder;
 }
 
+// Run once from the Apps Script editor (▶): asks the owner for Google Drive permission and creates the
+// photo folder. Until then repair records save without their photos.
+function setupRepairPhotos() {
+  const folder = repairPhotoFolder_();
+  console.log("Repair photo folder: " + folder.getUrl());
+  return folder.getUrl();
+}
+
 function saveRepairPhotos_(record) {
   if (!record.photos.length) return [];
   const folder = repairPhotoFolder_();
@@ -144,7 +152,11 @@ function saveRepairRecord_(payload) {
     if (old && old.photoIds.length + record.photos.length > REPAIR_MAX_PHOTOS_) {
       throw new Error("แนบรูปได้สูงสุด " + REPAIR_MAX_PHOTOS_ + " รูปต่อรายการ / At most " + REPAIR_MAX_PHOTOS_ + " photos per repair");
     }
-    const photoIds = (old ? old.photoIds : []).concat(saveRepairPhotos_(record));
+    // A photo problem (for example Drive not yet authorised) must not lose the record itself:
+    // save the record, report the photo error, and let the page keep the photos to send again.
+    let newPhotoIds = [], photoError = "";
+    try { newPhotoIds = saveRepairPhotos_(record); } catch (error) { photoError = String(error && error.message || error); console.error("Repair photos failed: " + photoError); }
+    const photoIds = (old ? old.photoIds : []).concat(newPhotoIds);
     const now = Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd'T'HH:mm:ss");
     const row = REPAIR_HEADERS_.map(function (h) {
       if (h === "photoIds") return photoIds.join("\n");
@@ -158,7 +170,9 @@ function saveRepairRecord_(payload) {
     const range = sheet.getRange(target, 1, 1, REPAIR_HEADERS_.length);
     range.setNumberFormat("@");
     range.setValues([row]);
-    return repairRowToRecord_(row);
+    const saved = repairRowToRecord_(row);
+    if (photoError) saved.photoError = photoError;
+    return saved;
   } finally {
     lock.releaseLock();
   }
