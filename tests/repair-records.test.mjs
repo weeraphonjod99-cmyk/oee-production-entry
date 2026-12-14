@@ -110,3 +110,14 @@ test("a Drive error still saves the record and reports the photo problem", () =>
   assert.equal(saved.photoIds.length, 0);
   assert.equal(app.sheet.rows.length, 2, "the record row is written");
 });
+
+test("photos are skipped before any Drive call while Drive still needs authorisation", () => {
+  const app = backend();
+  let driveCalls = 0;
+  app.DriveApp.getFolderById = () => { driveCalls++; throw new Error("should not be called"); };
+  app.ScriptApp = { AuthMode: { FULL: "FULL" }, AuthorizationStatus: { REQUIRED: "REQUIRED" }, getAuthorizationInfo: () => ({ getAuthorizationStatus: () => "REQUIRED" }) };
+  const saved = app.saveRepairRecord_({ record: base });
+  assert.equal(driveCalls, 0);
+  assert.match(saved.photoError, /setupRepairPhotos/);
+  assert.equal(app.sheet.rows.length, 2, "the record row is written");
+});
