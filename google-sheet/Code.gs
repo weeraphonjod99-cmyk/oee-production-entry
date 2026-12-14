@@ -585,6 +585,9 @@ function doGet(e) {
     if (action === "shiftBlocks") {
       return jsonResponse({ ok: true, rows: getShiftBlocks_(e.parameter || {}) });
     }
+    if (action === "partSpecs") {
+      return jsonResponse({ ok: true, parts: getMachinePartSpecs_(e.parameter || {}) });
+    }
     if (action === "machines") {
       return jsonResponse({ ok: true, machines: getMachines() });
     }
@@ -6801,4 +6804,36 @@ function rememberMachineTabKey_(sheet, log) {
   } catch (error) {
     console.error("Could not remember machine tab key: " + error);
   }
+}
+
+
+// Latest speed, cavity, product name and step this machine used for each Part No.,
+// read from its machine tab, so the time sheet can fill them when a Part No. is picked.
+function getMachinePartSpecs_(params) {
+  const machineName = String(params.machineName || "").trim();
+  const machineId = String(params.machineId || "").trim();
+  if (!machineName && !machineId) throw new Error("Machine is required");
+  const sheet = findOeeMachineSheet(getWorkbook(), machineName, machineId);
+  if (!sheet || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return [];
+  const layout = getOeeLayout(sheet);
+  const width = Math.max(layout.date, layout.productName, layout.partNo, layout.hasStep ? layout.step : 0, layout.theoreticalImpulse, layout.cavityQty);
+  const rows = sheet.getRange(OEE_FIRST_DATA_ROW, 1, sheet.getLastRow() - OEE_FIRST_DATA_ROW + 1, width).getValues();
+  const byPart = {};
+  rows.forEach(function(row) {
+    const partNo = String(row[layout.partNo - 1] || "").trim();
+    const speed = numberValue(row[layout.theoreticalImpulse - 1]);
+    if (!partNo || !(speed > 0)) return;
+    const date = formatLegacyDate(row[layout.date - 1]);
+    const key = partNo.toLowerCase();
+    if (byPart[key] && date && byPart[key].lastDate > date) return;
+    byPart[key] = {
+      partNo: partNo,
+      productName: String(row[layout.productName - 1] || "").trim(),
+      step: layout.hasStep ? String(row[layout.step - 1] || "-").trim() || "-" : "-",
+      machineSpeed: speed,
+      cavityQty: numberValue(row[layout.cavityQty - 1]),
+      lastDate: date,
+    };
+  });
+  return Object.keys(byPart).map(function(key) { return byPart[key]; });
 }

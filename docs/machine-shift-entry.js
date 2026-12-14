@@ -457,7 +457,30 @@
       $("part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
       $("product-hint").textContent = `พบ ${products.length} รุ่นของเครื่องนี้ · ค่าด้านบนใช้เป็นค่าเริ่มต้นของทุกช่วง เปลี่ยนรุ่นในช่วงไหนให้แก้ Part No. ในช่วงนั้น`;
     } catch {}
+    void loadPartSpecs();
   }
+  // Latest speed / cavity per Part No. straight from this machine's Google Sheet tab
+  // (the CSV above holds a snapshot; the live values win when Apps Script answers).
+  async function loadPartSpecs() {
+    try {
+      const url = new URL(API);
+      Object.entries({ action: "partSpecs", machineId, machineName }).forEach(([k, v]) => url.searchParams.set(k, v));
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
+      let ans; try { ans = await (await fetch(url, { cache: "no-store", signal: ctl.signal })).json(); } finally { clearTimeout(t); }
+      if (!ans || ans.ok === false || !Array.isArray(ans.parts)) return;
+      for (const sp of ans.parts) {
+        const part = clean(sp.partNo); if (!part) continue;
+        let p = products.find((x) => x.partNo.toLowerCase() === part.toLowerCase());
+        if (!p) { p = { machineId, machineName, productName: clean(sp.productName), partNo: part, step: clean(sp.step) || "-" }; products.push(p); }
+        if (!(p.lastDate > (sp.lastDate || ""))) Object.assign(p, { machineSpeed: String(sp.machineSpeed || ""), cavityQty: String(sp.cavityQty || ""), lastDate: sp.lastDate || "" }, sp.productName && !p.productName ? { productName: clean(sp.productName) } : {});
+      }
+      $("product-list").innerHTML = [...new Set(products.map((p) => p.productName))].map((n) => `<option value="${esc(n)}"></option>`).join("");
+      $("part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
+    } catch {}
+  }
+  const specText = (p) => p && num(p.machineSpeed) > 0
+    ? `ความเร็ว ${p.machineSpeed} ชิ้น/นาที${num(p.cavityQty) > 0 ? ` · คาวิตี้ ${p.cavityQty}` : ""} จากครั้งล่าสุดที่ผลิต${p.lastDate ? ` (${p.lastDate.split("-").reverse().join("/")})` : ""} · แก้ได้ถ้าไม่ตรง / Filled from the last run of this part on this machine · editable`
+    : "";
   function setMachineLabels() {
     $("machine").value = machineName; $("machine-name").textContent = machineName || "ไม่พบเครื่องจักร";
     document.title = `${machineName || "ใบลงเวลา"} · ใบลงเวลา 2 ชม. · JRTL-PS`;
@@ -466,7 +489,13 @@
   function matchProduct(changed) {
     const prod = clean($("product").value).toLowerCase(), part = clean($("part").value).toLowerCase();
     const m = changed === "part" ? products.find((p) => p.partNo.toLowerCase() === part) : products.find((p) => p.productName.toLowerCase() === prod && (!part || p.partNo.toLowerCase() === part)) || products.find((p) => p.productName.toLowerCase() === prod);
-    if (m) { $("product").value = m.productName; $("part").value = m.partNo; $("step").value = m.step || "-"; }
+    if (!m) return;
+    $("product").value = m.productName; $("part").value = m.partNo; $("step").value = m.step || "-";
+    // Fill the speed and cavity this machine last used for the part; the operator can still change them.
+    if (num(m.machineSpeed) > 0) $("speed").value = m.machineSpeed;
+    if (num(m.cavityQty) > 0) $("cavity").value = m.cavityQty;
+    const note = specText(m);
+    if (note) { $("product-hint").textContent = note; for (const id of ["speed", "cavity"]) { $(id).classList.remove("auto-filled"); void $(id).offsetWidth; $(id).classList.add("auto-filled"); } }
   }
 
   // ---------- events ----------
@@ -493,6 +522,10 @@
     const blkEl = el.closest("[data-block]"), rowEl = el.closest("[data-row]");
     const i = +blkEl.dataset.block, blk = blocks[i], row = blk.rows[+rowEl.dataset.row];
     row[el.dataset.k] = el.value; blk.touched = true; scheduleSave();
+    if (el.dataset.k === "partNo" && e.type === "change") {
+      const sp = productForPart(el.value);
+      if (sp && num(sp.machineSpeed) > 0) { row.speed = sp.machineSpeed; const q = rowEl.querySelector('[data-k="speed"]'); if (q) { q.value = sp.machineSpeed; q.title = specText(sp); q.classList.remove("auto-filled"); void q.offsetWidth; q.classList.add("auto-filled"); } }
+    }
     if (el.dataset.k === "code") {
       const isA = el.value === "A";
       el.className = `code-${el.value}`; rowEl.classList.toggle("is-stop", !isA);
