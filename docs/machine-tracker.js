@@ -306,7 +306,7 @@
     const h = H(), jobs = jobList(sel), byMachine = !state.machine;
     const machines = new Set(jobs.map((j) => j.machine)).size;
     return `<section class="mt-chart mt-jobs">
-      <header><h4>งานที่ผลิตใน${one}ที่เลือก <span>Jobs produced · ${h.esc(selLabel)}</span></h4><span class="mt-legend">${h.fmt(jobs.length)} งาน / jobs${byMachine ? ` · ${h.fmt(machines)} เครื่อง / machines` : ""}</span></header>
+      <header><h4>งานที่ผลิตใน${one}ที่เลือก <span>Jobs produced · ${h.esc(selLabel)}</span></h4><span class="mt-legend">${h.fmt(jobs.length)} งาน / jobs${byMachine ? ` · ${h.fmt(machines)} เครื่อง / machines` : ""}${jobs.some((j) => j.attain !== null) ? ` · ถึงเป้า / on target <b class="pd-good-ink">${jobs.filter((j) => j.attain !== null && j.attain >= 1).length}</b> · ต่ำกว่าเป้า / below <b class="pd-bad-ink">${jobs.filter((j) => j.attain !== null && j.attain < 1).length}</b>` : ""}</span></header>
       ${jobs.length ? `<div class="mt-table-wrap mt-jobs-wrap"><table class="pd-table mt-jobs-table"><thead><tr>${byMachine ? "<th>เครื่อง / Machine</th>" : ""}<th>Part No.</th><th>ชื่องาน / Product</th><th class="num">ผลผลิต / Output</th><th class="num">เป้า / Target</th><th>ถึงเป้า / Attainment</th><th class="num">ผลิตจริง / Run (ชม. / h)</th><th class="num">รายการ / Records</th></tr></thead><tbody>
         ${jobs.map((j) => { const js = h.status(j.attain); return `<tr>${byMachine ? `<th scope="row"><button type="button" class="mt-pick" data-machine="${h.esc(j.machine)}">${h.esc(j.machine)}</button></th>` : ""}<td class="mt-job-part">${h.esc(j.part || "—")}</td><td>${h.esc(j.product || "—")}</td><td class="num">${h.fmt(j.out)}</td><td class="num">${j.target ? h.fmt(j.target) : "—"}</td><td><span class="pd-status pd-${js.cls}"><b>${js.icon}</b> ${j.attain === null ? "ไม่มีเป้า / No target" : h.apct(j.attain)}</span></td><td class="num">${h.fmt(j.run / 60, 1)}</td><td class="num">${h.fmt(j.count)}</td></tr>`; }).join("")}
       </tbody></table></div>` : `<p class="pd-empty">ไม่มีงานที่ผลิตใน${one}นี้ / No jobs in this period</p>`}
@@ -316,7 +316,8 @@
   const tipJobs = (s, machine) => {
     const h = H(), jobs = jobList(s); if (!jobs.length) return "";
     const shown = jobs.slice(0, 5);
-    return `<div class="mt-tip-jobs"><em>งานที่ผลิต / Jobs</em>${shown.map((j) => `<span>${machine ? "" : `<i>${h.esc(j.machine)}</i> `}${h.esc(j.part || "—")}${j.product ? ` <small>${h.esc(j.product)}</small>` : ""}</span><span>${h.fmt(j.out)}</span>`).join("")}${jobs.length > shown.length ? `<span class="mt-tip-more">+ อีก ${jobs.length - shown.length} งาน / more</span><span></span>` : ""}</div>`;
+    const badge = (j) => { const st = h.status(j.attain); return `<span class="mt-tip-att mt-att-${st.cls}">${j.attain === null ? "ไม่มีเป้า / No target" : `${st.icon} ${h.apct(j.attain)}`}</span>`; };
+    return `<div class="mt-tip-jobs"><em>งานที่ผลิต / Jobs</em><em class="mt-tip-h">ผลิต / เป้า · Output / Target</em><em class="mt-tip-h">ถึงเป้า / Att.</em>${shown.map((j) => `<span>${machine ? "" : `<i>${h.esc(j.machine)}</i> `}${h.esc(j.part || "—")}${j.product ? ` <small>${h.esc(j.product)}</small>` : ""}</span><span class="mt-tip-qty">${h.fmt(j.out)}<small> / ${j.target ? h.fmt(j.target) : "—"}</small></span>${badge(j)}`).join("")}${jobs.length > shown.length ? `<span class="mt-tip-more">+ อีก ${jobs.length - shown.length} งาน / more</span>` : ""}${jobs.some((j) => j.target) ? `<span class="mt-tip-more">ถึงเป้า ${jobs.filter((j) => j.attain !== null && j.attain >= 1).length} จาก ${jobs.filter((j) => j.attain !== null).length} งาน / jobs on target</span>` : ""}</div>`;
   };
 
   const tooltip = (root, i, ev) => {
