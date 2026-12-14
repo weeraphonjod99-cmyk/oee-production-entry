@@ -82,6 +82,19 @@
     nav.append(a);
   };
 
+  // Links to the analytics page and the wall-screen TV page.
+  const addPageLink = (key, href, text) => {
+    const nav = document.getElementById("pd-nav");
+    if (!nav || nav.querySelector(`a[data-jrtl-page="${key}"]`)) return;
+    const a = document.createElement("a");
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.dataset.jrtlPage = key;
+    a.textContent = text;
+    nav.append(a);
+  };
+
   const refresh = () => {
     const layout = document.querySelector(".dashboard-layout");
     if (!layout) return;
@@ -89,6 +102,8 @@
     addNavLink();
     addCapacityLink();
     addArchiveLink();
+    addPageLink("analytics", "./production-analytics.html", "วิเคราะห์การผลิต / Analytics ↗");
+    addPageLink("tv", "./production-tv.html", "จอ TV ยอดผลิต / Production TV ↗");
   };
   setInterval(() => { if (!document.hidden) refresh(); }, 2000);
   refresh();
