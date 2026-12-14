@@ -6,7 +6,7 @@
 
   const text = (node) => (node?.textContent || "").replace(/\s+/g, " ").trim();
   const parseNumber = (value) => {
-    if (!value || /—|เป้าไม่ครบ|ไม่พบเป้า/i.test(value)) return null;
+    if (!value || /—|เป้าไม่ครบ|ไม่พบเป้า|no target/i.test(value)) return null;
     const number = Number(String(value).replace(/[^\d.-]/g, ""));
     return Number.isFinite(number) ? number : null;
   };
@@ -29,7 +29,7 @@
         if (!productName || /ไม่ระบุชิ้นงาน/i.test(productName)) return;
         const countMatch = text(headingNode?.querySelector("small")).match(/(\d+)/) || heading.match(/(\d+)\s*งาน/i);
         const values = text(workCard.querySelector(".mr-all-machine-work-values"));
-        const match = values.match(/^\s*([\d,.]+)\s*\/\s*([^\s]+)\s*$/);
+        const match = values.match(/^\s*([\d,.]+)\s*\/\s*(.+?)\s*$/);
         const output = match ? parseNumber(match[1]) : 0;
         const target = match ? parseNumber(match[2]) : null;
         const itemCount = countMatch ? Number(countMatch[1]) : 0;
@@ -89,20 +89,20 @@
     const completeMachines = machines.filter((machine) => machine.targetComplete).length;
     const heading = element("div", "mr-all-machine-quick-heading");
     const title = element("strong", "", "สรุปผลผลิตรวมรายเครื่อง / Output by Machine");
-    const caption = element("span", "", "แท่ง = ผลิตจริง (สีตาม % เทียบเป้า) · เส้นตั้งสีเข้ม = เป้าหมาย · เรียงจากผลิตมากไปน้อย");
+    const caption = element("span", "", "แท่ง = ผลิตจริง (สีตาม % เทียบเป้า) · เส้นตั้งสีเข้ม = เป้าหมาย · เรียงจากผลิตมากไปน้อย / Bar = output (colour by % of target) · dark line = target · largest first");
     const totalPct = totalTarget > 0 ? Math.round((machines.reduce((sum, machine) => sum + (machine.targetComplete ? machine.output : 0), 0) / totalTarget) * 100) : null;
     const totals = element(
       "span",
       "mr-all-machine-quick-totals",
-      numberFormat.format(machines.length) + " เครื่อง · " + numberFormat.format(rows.length) +
-        " รายการ · ผลิต " + numberFormat.format(totalOutput) + " ชิ้น" +
-        (totalPct !== null ? " · เทียบเป้า " + totalPct + "% (" + numberFormat.format(completeMachines) + " เครื่องที่มีเป้าครบ)" : ""),
+      numberFormat.format(machines.length) + " เครื่อง / machines · " + numberFormat.format(rows.length) +
+        " รายการ / items · ผลิต / Output " + numberFormat.format(totalOutput) + " ชิ้น / pcs" +
+        (totalPct !== null ? " · เทียบเป้า / Attainment " + totalPct + "% (" + numberFormat.format(completeMachines) + " เครื่องที่มีเป้าครบ / machines with full target)" : ""),
     );
     heading.append(title, caption, totals);
     summary.append(heading);
 
     if (!machines.length) {
-      summary.append(element("p", "mr-all-machine-quick-empty", "ไม่มีรายการผลิตในวันที่และกะที่เลือก"));
+      summary.append(element("p", "mr-all-machine-quick-empty", "ไม่มีรายการผลิตในวันที่และกะที่เลือก / No production for this date and shift"));
       return;
     }
 
@@ -110,22 +110,22 @@
     const scale = (value) => Math.min(100, (value / maxValue) * 100);
     const list = element("div", "mr-all-machine-quick-list");
     const legend = element("div", "mr-all-machine-quick-legend");
-    [["good", "≥ 100% ของเป้า"], ["warn", "80–99%"], ["bad", "< 80%"], ["none", "ไม่มีเป้าครบ"]].forEach(([tone, label]) => {
+    [["good", "≥ 100% ของเป้า / of target"], ["warn", "80–99%"], ["bad", "< 80%"], ["none", "ไม่มีเป้าครบ / No full target"]].forEach(([tone, label]) => {
       const key = element("span", "", label);
       key.dataset.jrtlTargetAlertDone = "1"; // legend text, not a status: keep target-status-alerts.js from turning it into a red pill
       key.prepend(element("i", "mr-all-machine-quick-swatch " + tone));
       legend.append(key);
     });
-    const targetKey = element("span", "", "เป้าหมาย");
+    const targetKey = element("span", "", "เป้าหมาย / Target");
     targetKey.prepend(element("i", "mr-all-machine-quick-swatch target"));
     legend.append(targetKey);
     machines.forEach((machine) => {
       const pct = machine.targetComplete && machine.target > 0 ? Math.round((machine.output / machine.target) * 100) : null;
       const tone = pct === null ? "none" : pct >= 100 ? "good" : pct >= 80 ? "warn" : "bad";
       const item = element("div", "mr-all-machine-quick-row " + tone);
-      item.title = machine.machineName + " · ผลิต " + numberFormat.format(machine.output) +
-        (machine.targetComplete ? " / เป้า " + numberFormat.format(machine.target) + " (" + pct + "%)" : " · เป้าไม่ครบ " + machine.targetRows + "/" + machine.rows) +
-        " · " + numberFormat.format(machine.jobs) + " งาน";
+      item.title = machine.machineName + " · ผลิต / Output " + numberFormat.format(machine.output) +
+        (machine.targetComplete ? " · เป้า / Target " + numberFormat.format(machine.target) + " (" + pct + "%)" : " · เป้าไม่ครบ / Target incomplete " + machine.targetRows + "/" + machine.rows) +
+        " · " + numberFormat.format(machine.jobs) + " งาน / jobs";
       const name = element("span", "mr-all-machine-quick-machine", machine.machineName);
       const plot = element("div", "mr-all-machine-quick-plot");
       const bar = element("div", "mr-all-machine-quick-bar");
@@ -141,9 +141,9 @@
       numbers.append(element(
         "span",
         machine.targetComplete ? "mr-all-machine-quick-target" : "mr-all-machine-quick-target missing",
-        machine.targetComplete ? "/ " + numberFormat.format(machine.target) : "เป้าไม่ครบ " + machine.targetRows + "/" + machine.rows,
+        machine.targetComplete ? "/ " + numberFormat.format(machine.target) : "เป้าไม่ครบ / No target " + machine.targetRows + "/" + machine.rows,
       ));
-      numbers.append(element("small", "mr-all-machine-quick-jobs", numberFormat.format(machine.jobs) + " งาน"));
+      numbers.append(element("small", "mr-all-machine-quick-jobs", numberFormat.format(machine.jobs) + " งาน / jobs"));
       const badge = element("b", "mr-all-machine-quick-pct", pct === null ? "—" : pct + "%");
       item.append(name, plot, numbers, badge);
       list.append(item);

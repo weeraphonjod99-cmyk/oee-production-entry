@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>มอนิเตอร์ราย 2 ชั่วโมง / 2-hour monitor · JRTL-PS</title><link rel="stylesheet" href="./machine-2h-monitor.css?v=monitor-20261214"></head>
+<body><main class="mon">
+  <header class="mon-top">
+    <div class="mon-id">
+      <p class="mon-eyebrow">JRTL PRODUCTION · มอนิเตอร์ราย 2 ชั่วโมง / 2-hour monitor</p>
+      <h1 id="m-name">กำลังโหลด… / Loading…</h1>
+      <p class="mon-sub" id="m-sub"></p>
+    </div>
+    <div class="mon-clock"><strong id="m-clock">--:--</strong><span id="m-updated">ยังไม่โหลด / Not loaded</span></div>
+  </header>
+
+  <section class="mon-controls" aria-label="ตัวเลือก / Options">
+    <label><span>เครื่อง / Machine</span><select id="m-machine"></select></label>
+    <label><span>วันที่ผลิต / Production date</span><input id="m-date" type="date"></label>
+    <label><span>กะ / Shift</span><select id="m-shift"><option value="day">กลางวัน / Day 08:00–20:00</option><option value="night">กลางคืน / Night 20:00–08:00</option></select></label>
+    <button type="button" id="m-now" class="mon-btn">กะปัจจุบัน / Current shift</button>
+    <button type="button" id="m-refresh" class="mon-btn">รีเฟรช / Refresh</button>
+    <a id="m-entry" class="mon-btn mon-btn-primary" href="./machine-time-sheet.html">กรอกยอด / Enter output</a>
+  </section>
+
+  <section class="mon-kpis" id="m-kpis" aria-live="polite"></section>
+  <section class="mon-blocks" id="m-blocks" aria-label="ยอดผลิตราย 2 ชั่วโมง / Output per 2-hour block"></section>
+  <section class="mon-cum" id="m-cum" aria-label="ยอดสะสมทั้งกะ / Shift cumulative"></section>
+  <p class="mon-note" id="m-note"></p>
+</main>
+<script src="./machine-2h-monitor.js?v=monitor-20261214" defer></script></body></html>
