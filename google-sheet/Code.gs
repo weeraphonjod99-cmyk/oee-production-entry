@@ -6866,8 +6866,70 @@ function syncMachineSheetToLogs_(sheet, machine) {
     }
   }
   writeMachineSyncKeys_(sheet.getName(), Object.keys(tab));
-  if (result.updated || result.removed) console.log(JSON.stringify(result));
+  try { result.timeRecords = syncTimeRecordSpeeds_(tab, machine, layout); } catch (error) { console.error("Time record speed sync failed: " + error); }
+  if (result.updated || result.removed || result.timeRecords) console.log(JSON.stringify(result));
   return result;
+}
+
+// Speed / cavity edited in a machine tab: the 2-hour time records (separate file) keep their own copy of
+// machineSpeed, cavityQty and speedTargetQty, which the 2-hour monitor and the shift report read. Bring every
+// matching row (same date, shift, machine, Part No. and step) in line with the tab. Returns cells rows changed.
+function planTimeRecordSpeedSync_(tab, headers, rows, machineName, hasStep) {
+  const col = function(name) { return headers.indexOf(name); };
+  const c = { date: col("productionDate"), shift: col("shift"), machine: col("machineName"), part: col("partNo"), step: col("step"),
+    speed: col("machineSpeed"), cavity: col("cavityQty"), code: col("activityCode"), minutes: col("minutes"), target: col("speedTargetQty") };
+  if (c.date < 0 || c.machine < 0 || c.part < 0 || c.speed < 0) return [];
+  const machineKey = normalizeSheetName(machineName);
+  const changes = [];
+  rows.forEach(function(row, index) {
+    if (normalizeSheetName(row[c.machine]) !== machineKey) return;
+    const key = buildDuplicateOeeLogKey({ date: formatRecordDate(row[c.date]), shift: row[c.shift], machineName: machineName,
+      partNo: row[c.part], step: hasStep && c.step >= 0 ? row[c.step] : "-" });
+    const values = tab[key];
+    if (!values || !(values.machineSpeed > 0)) return;
+    const speed = values.machineSpeed, cavity = values.cavityQty > 0 ? values.cavityQty : (Number(row[c.cavity]) || 1);
+    const next = {};
+    if (Math.abs((Number(row[c.speed]) || 0) - speed) > 0.0001) next.machineSpeed = speed;
+    if (c.cavity >= 0 && values.cavityQty > 0 && (Number(row[c.cavity]) || 0) !== cavity) next.cavityQty = cavity;
+    if (c.target >= 0 && String(row[c.code]) === "A") {
+      const target = Math.round(speed * (Number(row[c.minutes]) || 0) * cavity);
+      if ((Number(row[c.target]) || 0) !== target) next.speedTargetQty = target;
+    }
+    if (Object.keys(next).length) changes.push({ row: index + 2, values: next });
+  });
+  return changes;
+}
+
+function syncTimeRecordSpeeds_(tab, machine, layout) {
+  if (!Object.keys(tab).length || !timeSheetBook_(false)) return 0;
+  let changed = 0;
+  [SHIFT_BLOCK_SHEET, TIME_INTERVAL_SHEET].forEach(function(name) {
+    const sheet = timeSheetSheet_(name);
+    if (!sheet || sheet.getLastRow() < 2) return;
+    const width = sheet.getLastColumn();
+    const headers = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
+    const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getDisplayValues();
+    planTimeRecordSpeedSync_(tab, headers, rows, machine.name, layout.hasStep).forEach(function(change) {
+      Object.keys(change.values).forEach(function(field) {
+        sheet.getRange(change.row, headers.indexOf(field) + 1).setValue(change.values[field]);
+      });
+      changed++;
+    });
+  });
+  return changed;
+}
+
+// Run once from the editor after editing machine tabs while the sync triggers were off: syncs every machine tab
+// to production_logs and the time records now.
+function syncAllMachineSheetsNow() {
+  const book = getWorkbook(), machines = getMachineMap(), results = [];
+  book.getSheets().forEach(function(sheet) {
+    if (!machines[normalizeSheetName(sheet.getName())]) return;
+    const result = syncMachineSheetSafely_(sheet);
+    if (result && (result.updated || result.removed || result.timeRecords)) results.push(result);
+  });
+  Logger.log(JSON.stringify(results));
+  return results;
 }
 
 // Keys each machine tab held at its last sync: one row per tab, keys as JSON split over cells.
