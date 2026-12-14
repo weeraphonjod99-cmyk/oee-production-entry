@@ -1,0 +1,70 @@
+// Dashboard section: the per-machine 2-hour monitor (machine-2h-monitor.html) embedded under the overview.
+// The monitor page does the work; this only places it, loads it when scrolled near, and sizes the frame.
+(() => {
+  const ID = "pd-2h-monitor";
+  const PAGE = "./machine-2h-monitor.html";
+  const pageUrl = (machine, embed) => {
+    const url = new URL(PAGE, location.href);
+    if (embed) url.searchParams.set("embed", "1");
+    if (machine?.id) url.searchParams.set("id", machine.id);
+    if (machine?.name) url.searchParams.set("name", machine.name);
+    return url.href;
+  };
+
+  const build = () => {
+    const root = document.createElement("section");
+    root.id = ID;
+    root.className = "pd-2h-monitor";
+    root.innerHTML = `
+      <header class="pd2h-head">
+        <div><h2>มอนิเตอร์ราย 2 ชั่วโมง / 2-hour monitor</h2>
+          <p>ยอดผลิตเทียบเป้าทุก 2 ชั่วโมงของเครื่องที่เลือก · รีเฟรชทุก 1 นาที / Output vs target every 2 hours for the chosen machine · refreshes every minute</p></div>
+        <a class="pd2h-full" target="_blank" rel="noopener" href="${pageUrl(null, false)}">⛶ เปิดเต็มจอ / Full screen</a>
+      </header>
+      <div class="pd2h-frame-wrap"><p class="pd2h-wait">กำลังโหลดมอนิเตอร์… / Loading monitor…</p></div>`;
+    const wrap = root.querySelector(".pd2h-frame-wrap");
+    const load = () => {
+      if (wrap.querySelector("iframe")) return;
+      const frame = document.createElement("iframe");
+      frame.title = "มอนิเตอร์ราย 2 ชั่วโมง / 2-hour monitor";
+      frame.src = pageUrl(null, true);
+      frame.setAttribute("scrolling", "no");
+      frame.addEventListener("load", () => wrap.querySelector(".pd2h-wait")?.remove(), { once: true });
+      wrap.append(frame);
+    };
+    // Load only when the section comes near the screen, so the dashboard does not wait on it.
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((list) => { if (list.some((e) => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: "300px" });
+      io.observe(root);
+    } else load();
+    return root;
+  };
+
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || e.data?.type !== "jrtl-2h-monitor") return;
+    const root = document.getElementById(ID);
+    const frame = root?.querySelector("iframe");
+    if (!frame || e.source !== frame.contentWindow) return;
+    if (e.data.height > 0) frame.style.height = `${e.data.height}px`;
+    root.querySelector(".pd2h-full").href = pageUrl(e.data.machine, false);
+  });
+
+  const addNavLink = () => {
+    const nav = document.getElementById("pd-nav");
+    if (!nav || nav.querySelector(`a[href="#${ID}"]`)) return;
+    const a = document.createElement("a");
+    a.href = `#${ID}`;
+    a.textContent = "มอนิเตอร์ 2 ชม. / 2h monitor";
+    const overview = nav.querySelector('a[href="#pd-overview"]');
+    if (overview) overview.after(a); else nav.append(a);
+  };
+
+  const refresh = () => {
+    const layout = document.querySelector(".dashboard-layout");
+    if (!layout) return;
+    if (!layout.querySelector(`:scope > #${ID}`)) layout.append(build());
+    addNavLink();
+  };
+  setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+  refresh();
+})();
