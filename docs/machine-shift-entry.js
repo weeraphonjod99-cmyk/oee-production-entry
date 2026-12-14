@@ -484,6 +484,8 @@
   function setMachineLabels() {
     $("machine").value = machineName; $("machine-name").textContent = machineName || "ไม่พบเครื่องจักร";
     document.title = `${machineName || "ใบลงเวลา"} · ใบลงเวลา 2 ชม. · JRTL-PS`;
+    const mon = $("monitor-link");
+    if (mon) { const u = new URL("./machine-2h-monitor.html", location.href); if (machineId) u.searchParams.set("id", machineId); if (machineName) u.searchParams.set("name", machineName); mon.href = u.href; }
     if (!machineName) setStatus("กรุณาเปิดจากบัตรเครื่องหรือสแกน QR ประจำเครื่อง", "error");
   }
   function matchProduct(changed) {
