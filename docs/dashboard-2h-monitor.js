@@ -18,7 +18,7 @@
     root.innerHTML = `
       <header class="pd2h-head">
         <div><h2>มอนิเตอร์ราย 2 ชั่วโมง / 2-hour monitor</h2>
-          <p>ยอดผลิตเทียบเป้าทุก 2 ชั่วโมงของเครื่องที่เลือก · รีเฟรชทุก 1 นาที / Output vs target every 2 hours for the chosen machine · refreshes every minute</p></div>
+          <p>ทุกเครื่องที่กำลังผลิตขึ้นเองโดยไม่ต้องเลือก · กดที่เครื่องเพื่อดูรายละเอียด · รีเฟรชทุก 1 นาที / Every machine that is producing shows up on its own · tap one for its detail · refreshes every minute</p></div>
         <a class="pd2h-full" target="_blank" rel="noopener" href="${pageUrl(null, false)}">⛶ เปิดเต็มจอ / Full screen</a>
       </header>
       <div class="pd2h-frame-wrap"><p class="pd2h-wait">กำลังโหลดมอนิเตอร์… / Loading monitor…</p></div>`;

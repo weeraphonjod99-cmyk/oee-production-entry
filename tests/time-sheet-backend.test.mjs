@@ -182,3 +182,18 @@ test("repair rewrites Date cells in the time record file as the old tab's text",
   assert.equal(written[1].join(","), "s2,yyyy-MM-dd|2026-12-14,HH:mm|2026-12-14,5", "rows added later are formatted per column");
   assert.equal(zone, "Asia/Bangkok");
 });
+
+test("shift activity returns every machine's rows for one shift from both sheets", () => {
+  const app = backend();
+  const sheet = (headers, rows) => ({
+    getLastRow: () => rows.length + 1, getLastColumn: () => headers.length,
+    getRange: (row) => ({ getDisplayValues: () => row === 1 ? [headers] : rows }),
+  });
+  const blocks = sheet(["submissionId", "productionDate", "shift", "machineName"], [["b1", "2026-12-14", "day", "M1"], ["b2", "2026-12-14", "night", "M2"]]);
+  const intervals = sheet(["submissionId", "productionDate", "shift", "machineName"], [["i1", "2026-12-14", "day", "M3"], ["i2", "2026-12-13", "day", "M4"]]);
+  app.timeSheetSheet_ = (name) => name === "บันทึกช่วงเวลา" ? blocks : intervals;
+  const ans = app.getShiftActivity_({ date: "2026-12-14", shift: "day" });
+  assert.equal(ans.blocks.map((r) => r.machineName).join(","), "M1");
+  assert.equal(ans.intervals.map((r) => r.machineName).join(","), "M3");
+  assert.throws(() => app.getShiftActivity_({ date: "", shift: "day" }));
+});

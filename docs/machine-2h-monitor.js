@@ -51,11 +51,17 @@
   // embed=1: shown inside the dashboard (dashboard-2h-monitor.js) — compact header, reports its height.
   const embed = params.get("embed") === "1";
   if (embed) document.documentElement.classList.add("mon-embed");
-  const SAVED_KEY = "jrtl-2h-monitor-machine";
+  const SAVED_KEY = "jrtl-2h-monitor-machine-v2";
   const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || "null") || {}; } catch { return {}; } };
-  let machines = [], products = [], machine = { id: clean(params.get("id")), name: clean(params.get("name")) };
+  // "All active machines": every machine with a time record in the shift, found without picking one. The default.
+  const ALL = "__all__", ALL_NAME = "ทุกเครื่องที่กำลังผลิต / All active machines";
+  const allMachines = () => ({ id: ALL, name: ALL_NAME });
+  let machines = [], allProducts = [], products = [], machine = { id: clean(params.get("id")), name: clean(params.get("name")) };
   if (!machine.id && !machine.name) machine = { id: clean(saved().id), name: clean(saved().name) };
-  let rows = [], source = "", loadedAt = null, loading = false, request = 0;
+  if (!machine.id && !machine.name || machine.id === ALL) machine = allMachines();
+  const isAll = () => machine.id === ALL;
+  const productsFor = (id, name) => allProducts.filter((p) => (id && p.machineId === id) || clean(p.machineName).toLowerCase() === clean(name).toLowerCase());
+  let rows = [], activity = [], source = "", loadedAt = null, loading = false, request = 0, needsDeploy = false;
 
   const base = (shift) => shift === "night" ? 1200 : 480;
   const blockIndex = (startTime, shift) => {
@@ -81,8 +87,29 @@
     return { rows: blockRows.concat(older), source: older.length ? "legacy" : "blocks" };
   }
 
+  // All machines of one shift in one request (Apps Script action shiftActivity), grouped by machine.
+  async function fetchActivity(date, shift) {
+    const url = new URL(API);
+    Object.entries({ action: "shiftActivity", date, shift }).forEach(([k, v]) => url.searchParams.set(k, v));
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
+    let ans;
+    try { ans = await (await fetch(url, { cache: "no-store", signal: ctl.signal })).json(); } finally { clearTimeout(t); }
+    if (ans.ok === false) throw new Error(ans.error || "error");
+    if (!Array.isArray(ans.blocks)) { const e = new Error("deploy"); e.deploy = true; throw e; }
+    const seen = new Set(ans.blocks.map((r) => clean(r.submissionId)).filter(Boolean));
+    const list = ans.blocks.concat((ans.intervals || []).filter((r) => !seen.has(clean(r.submissionId))));
+    const groups = new Map();
+    for (const r of list) {
+      const key = clean(r.machineId) || clean(r.machineName).toLowerCase();
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key, { id: clean(r.machineId), name: clean(r.machineName) || clean(r.machineId), rows: [] });
+      groups.get(key).rows.push(r);
+    }
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "th", { numeric: true, sensitivity: "base" }));
+  }
+
   // Sums the records into the six blocks of the shift.
-  function summarize(list, shift) {
+  function summarize(list, shift, prods = products) {
     const blocks = Array.from({ length: 6 }, (_, i) => {
       const from = base(shift) + i * BLOCK_MIN;
       return { i, from, label: `${clockOf(from)}–${clockOf(from + BLOCK_MIN)}`, good: 0, ng: 0, test: 0, codes: {}, runMin: 0, speedMin: 0, cavity: 0, parts: new Set(), rows: 0, users: new Set() };
@@ -105,7 +132,7 @@
     // otherwise the last run of this machine from the product list.
     const own = blocks.map((b) => b.runMin > 0 ? { speed: b.speedMin / b.runMin, cavity: b.cavity || 0 } : null);
     const fallback = (() => {
-      const p = [...products].filter((x) => num(x.machineSpeed) > 0).sort((a, b) => String(b.lastDate).localeCompare(String(a.lastDate)))[0];
+      const p = [...prods].filter((x) => num(x.machineSpeed) > 0).sort((a, b) => String(b.lastDate).localeCompare(String(a.lastDate)))[0];
       return p ? { speed: num(p.machineSpeed), cavity: num(p.cavityQty) || 1, part: p.partNo } : null;
     })();
     blocks.forEach((b, i) => {
@@ -140,7 +167,57 @@
   const STATE_TEXT = { done: "ส่งยอดแล้ว / Submitted", missing: "ยังไม่ส่งยอด / Not submitted", current: "ช่วงปัจจุบัน / Now", future: "ยังไม่ถึง / Upcoming" };
   const tone = (pct) => pct === null ? "none" : pct >= 1 ? "good" : pct >= 0.85 ? "warn" : "bad";
 
+  // One row per machine: shift output against the target so far, and the six blocks as small cells.
+  function renderAll() {
+    const date = $("m-date").value, shift = $("m-shift").value, cur = currentShift();
+    const live = date === cur.date && shift === cur.shift;
+    $("m-blocks").className = "mon-board";
+    $("m-cum").innerHTML = "";
+    if (needsDeploy) {
+      $("m-kpis").innerHTML = `<p class="mon-empty">ต้องอัปเดต Apps Script ก่อนจึงจะแสดงทุกเครื่องได้ — เลือกเครื่องจากรายการด้านบนแทนได้ / Apps Script needs the latest deploy to show all machines — pick a machine above meanwhile</p>`;
+      $("m-blocks").innerHTML = ""; return;
+    }
+    const list = activity.map((g) => {
+      const blocks = summarize(g.rows, shift, productsFor(g.id, g.name));
+      let out = 0, toNow = 0, total = 0, sent = 0;
+      blocks.forEach((b) => {
+        b.state = stateOf(b, date, shift); out += b.output; if (b.rows) sent++;
+        if (b.target !== null) { total += b.target; if (b.rows || b.state === "missing" || b.state === "done") toNow += b.target; }
+      });
+      const last = [...blocks].reverse().find((b) => b.parts.size);
+      return { ...g, blocks, out, toNow: Math.round(toNow), total, sent, part: last ? [...last.parts].pop() : "", pct: toNow > 0 ? out / Math.round(toNow) : null };
+    });
+    const sum = (k) => list.reduce((a, m) => a + m[k], 0);
+    const out = sum("out"), toNow = sum("toNow"), pct = toNow > 0 ? out / toNow : null;
+    const behind = list.filter((m) => m.pct !== null && m.pct < 0.85).length;
+    $("m-kpis").innerHTML = [
+      ["เครื่องที่ส่งยอด / Machines reporting", fmt(list.length), live ? "ในกะนี้ / this shift" : "ในกะที่เลือก / selected shift", ""],
+      ["ยอดผลิตรวม / Total output", fmt(out), "ดี + NG / Good + NG", ""],
+      ["ถึงเป้า / Attainment", pct === null ? "—" : Math.round(pct * 100) + "%", `เป้าช่วงที่ครบกำหนด / Target due ${toNow ? fmt(toNow) : "—"}`, tone(pct)],
+      ["ต่ำกว่า 85% / Below 85%", fmt(behind), behind ? "เครื่องที่ต้องตาม / machines to follow up" : "ทุกเครื่องตามเป้า / all on track", behind ? "bad" : list.length ? "good" : ""],
+    ].map(([label, value, note, t]) => `<div class="mon-kpi${t ? " mon-" + t : ""}"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join("");
+    if (!list.length) {
+      $("m-blocks").innerHTML = `<p class="mon-empty">ยังไม่มีเครื่องส่งยอดในกะนี้ — เครื่องจะขึ้นเองเมื่อกรอกยอดในใบลงเวลา / No machine has reported in this shift yet — machines appear once output is entered in the time sheet</p>`;
+      return;
+    }
+    const head = summarize([], shift, []).map((b) => `<span>${b.label}</span>`).join("");
+    $("m-blocks").innerHTML = `<div class="mon-board-head"><span>เครื่อง / งาน · Machine / job</span><span>ยอด / เป้า · Output / target</span>${head}</div>` + list.map((m) => {
+      const t = tone(m.pct);
+      return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
+        <span class="mon-row-name"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small></span>
+        <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em></span>
+        ${m.blocks.map((b) => {
+          const p = b.target ? b.output / b.target : null;
+          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}">${b.rows ? `<b>${fmt(b.output)}</b><small>${p === null ? "" : Math.round(p * 100) + "%"}</small>` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
+        }).join("")}
+      </button>`;
+    }).join("");
+    $("m-note").textContent = "แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ เรียงตามชื่อ · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (ความเร็ว × คาวิตี้ × นาทีที่ใช้ได้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, by name · tap a machine for its detail · % = output vs target (speed × cavity × available minutes × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
+  }
+
   function render() {
+    if (isAll()) return renderAll();
+    $("m-blocks").className = "mon-blocks";
     const date = $("m-date").value, shift = $("m-shift").value;
     const blocks = summarize(rows, shift), now = bkk(), cur = currentShift();
     const live = date === cur.date && shift === cur.shift;
@@ -151,8 +228,8 @@
       out += b.output; good += b.good; ng += b.ng; if (b.rows) submitted++;
       if (b.target !== null) {
         shiftTarget += b.target;
-        const done = Math.max(0, Math.min(BLOCK_MIN, elapsed - b.i * BLOCK_MIN));
-        toNowTarget += b.target * done / BLOCK_MIN;
+        // Count a block once it is reported or over: the block in progress is usually entered when it ends.
+        if (b.rows || b.state === "missing" || b.state === "done") toNowTarget += b.target;
       }
     });
     toNowTarget = Math.round(toNowTarget);
@@ -206,6 +283,14 @@
     if (!machine.name && !machine.id) { $("m-kpis").innerHTML = `<p class="mon-empty">เลือกเครื่องด้านบน / Pick a machine above</p>`; $("m-blocks").innerHTML = ""; $("m-cum").innerHTML = ""; return; }
     const req = ++request; loading = true; $("m-updated").textContent = "กำลังโหลด… / Loading…";
     try {
+      if (isAll()) {
+        try { activity = await fetchActivity($("m-date").value, $("m-shift").value); needsDeploy = false; }
+        catch (error) { if (!error.deploy) throw error; activity = []; needsDeploy = true; }
+        if (req !== request) return;
+        loadedAt = new Date(); render();
+        $("m-updated").textContent = `อัปเดต / Updated ${bkk(loadedAt).time}`;
+        return;
+      }
       const ans = await fetchRows($("m-date").value, $("m-shift").value);
       if (req !== request) return;
       rows = ans.rows; source = ans.source; loadedAt = new Date();
@@ -218,7 +303,8 @@
 
   function syncUrl() {
     const url = new URL(location.href);
-    url.searchParams.set("name", machine.name); if (machine.id) url.searchParams.set("id", machine.id); else url.searchParams.delete("id");
+    if (isAll()) { url.searchParams.set("id", ALL); url.searchParams.delete("name"); }
+    else { url.searchParams.set("name", machine.name); if (machine.id) url.searchParams.set("id", machine.id); else url.searchParams.delete("id"); }
     history.replaceState(null, "", url);
     $("m-name").textContent = machine.name || "เลือกเครื่อง / Pick a machine";
     $("m-sub").textContent = `${$("m-date").value.split("-").reverse().join("/")} · ${$("m-shift").value === "night" ? "กะกลางคืน / Night 20:00–08:00" : "กะกลางวัน / Day 08:00–20:00"}`;
@@ -226,6 +312,7 @@
     const entry = new URL("./machine-time-sheet.html", location.href);
     if (machine.id) entry.searchParams.set("id", machine.id); if (machine.name) entry.searchParams.set("name", machine.name);
     $("m-entry").href = entry.href;
+    $("m-entry").hidden = isAll();
     if (machine.name || machine.id) { try { localStorage.setItem(SAVED_KEY, JSON.stringify(machine)); } catch {} }
     tellParent();
   }
@@ -238,14 +325,14 @@
   async function loadLists() {
     try {
       machines = parseCsv(await (await fetch("./assets/machine-time-sheet-machines.csv", { cache: "no-store" })).text());
-      const m = machines.find((x) => x.id === machine.id) || machines.find((x) => clean(x.name).toLowerCase() === machine.name.toLowerCase());
+      const m = isAll() ? null : machines.find((x) => x.id === machine.id) || machines.find((x) => clean(x.name).toLowerCase() === machine.name.toLowerCase());
       if (m) machine = { id: m.id, name: m.name };
-      $("m-machine").innerHTML = `<option value="">— เลือกเครื่อง / Pick a machine —</option>` + machines.map((x) => `<option value="${esc(x.id)}"${x.id === machine.id ? " selected" : ""}>${esc(x.name)}</option>`).join("");
+      $("m-machine").innerHTML = `<option value="${ALL}"${isAll() ? " selected" : ""}>★ ${ALL_NAME}</option>` + machines.map((x) => `<option value="${esc(x.id)}"${x.id === machine.id ? " selected" : ""}>${esc(x.name)}</option>`).join("");
     } catch {}
     try {
-      products = parseCsv(await (await fetch("./assets/machine-time-sheet-products.csv", { cache: "no-store" })).text())
-        .filter((p) => p.machineId === machine.id || clean(p.machineName).toLowerCase() === machine.name.toLowerCase());
-    } catch { products = []; }
+      if (!allProducts.length) allProducts = parseCsv(await (await fetch("./assets/machine-time-sheet-products.csv", { cache: "no-store" })).text());
+    } catch { allProducts = []; }
+    products = isAll() ? [] : productsFor(machine.id, machine.name);
   }
 
   function setCurrent() { const c = currentShift(); $("m-date").value = c.date; $("m-shift").value = c.shift; }
@@ -255,7 +342,13 @@
     if (params.get("date")) $("m-date").value = params.get("date"); else setCurrent();
     if (params.get("shift") === "day" || params.get("shift") === "night") $("m-shift").value = params.get("shift");
     await loadLists(); syncUrl(); void load();
-    $("m-machine").addEventListener("change", async (e) => { const m = machines.find((x) => x.id === e.target.value); machine = m ? { id: m.id, name: m.name } : { id: "", name: "" }; await loadLists(); syncUrl(); rows = []; void load(); });
+    const pick = async (next) => { machine = next; await loadLists(); syncUrl(); rows = []; activity = []; void load(); };
+    $("m-machine").addEventListener("change", (e) => { const m = machines.find((x) => x.id === e.target.value); void pick(m ? { id: m.id, name: m.name } : allMachines()); });
+    $("m-blocks").addEventListener("click", (e) => {
+      const row = e.target.closest(".mon-row"); if (!row) return;
+      const m = machines.find((x) => x.id === row.dataset.id) || machines.find((x) => clean(x.name).toLowerCase() === clean(row.dataset.name).toLowerCase());
+      void pick(m ? { id: m.id, name: m.name } : { id: row.dataset.id, name: row.dataset.name });
+    });
     for (const id of ["m-date", "m-shift"]) $(id).addEventListener("change", () => { syncUrl(); rows = []; void load(); });
     $("m-now").addEventListener("click", () => { setCurrent(); syncUrl(); void load(); });
     $("m-refresh").addEventListener("click", () => void load());
