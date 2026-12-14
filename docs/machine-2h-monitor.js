@@ -48,7 +48,13 @@
     return out.map((v) => Object.fromEntries(hd.map((k, i) => [k, v[i] || ""])));
   };
 
+  // embed=1: shown inside the dashboard (dashboard-2h-monitor.js) — compact header, reports its height.
+  const embed = params.get("embed") === "1";
+  if (embed) document.documentElement.classList.add("mon-embed");
+  const SAVED_KEY = "jrtl-2h-monitor-machine";
+  const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || "null") || {}; } catch { return {}; } };
   let machines = [], products = [], machine = { id: clean(params.get("id")), name: clean(params.get("name")) };
+  if (!machine.id && !machine.name) machine = { id: clean(saved().id), name: clean(saved().name) };
   let rows = [], source = "", loadedAt = null, loading = false, request = 0;
 
   const base = (shift) => shift === "night" ? 1200 : 480;
@@ -218,6 +224,13 @@
     const entry = new URL("./machine-time-sheet.html", location.href);
     if (machine.id) entry.searchParams.set("id", machine.id); if (machine.name) entry.searchParams.set("name", machine.name);
     $("m-entry").href = entry.href;
+    if (machine.name || machine.id) { try { localStorage.setItem(SAVED_KEY, JSON.stringify(machine)); } catch {} }
+    tellParent();
+  }
+
+  function tellParent() {
+    if (!embed || parent === window) return;
+    try { parent.postMessage({ type: "jrtl-2h-monitor", height: Math.ceil(document.querySelector(".mon").getBoundingClientRect().height) + 2, machine }, location.origin); } catch {}
   }
 
   async function loadLists() {
@@ -236,6 +249,7 @@
   function setCurrent() { const c = currentShift(); $("m-date").value = c.date; $("m-shift").value = c.shift; }
 
   async function init() {
+    if (embed) { $("m-entry").target = "_blank"; new ResizeObserver(tellParent).observe(document.body); }
     if (params.get("date")) $("m-date").value = params.get("date"); else setCurrent();
     if (params.get("shift") === "day" || params.get("shift") === "night") $("m-shift").value = params.get("shift");
     await loadLists(); syncUrl(); void load();
