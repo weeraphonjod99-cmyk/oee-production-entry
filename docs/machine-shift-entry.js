@@ -36,6 +36,8 @@
   let machineId = clean(params.get("id"));
   let machineName = clean(params.get("name"));
   let products = [];
+  let specsLoaded = false;
+  let lockWant = null;   // Step / Tooling No. to select once the history list is ready
   let blocks = [];
   let sent = [];          // server rows for this machine/date/shift
   let sentSource = "";    // "blocks" | "legacy" | "local" | ""
@@ -53,7 +55,7 @@
   // ---------- header defaults ----------
   const header = () => ({
     employee: clean($("employee").value), date: $("date").value, shift: $("shift").value,
-    productName: clean($("product").value), partNo: clean($("part").value), step: clean($("step").value) || "-",
+    productName: clean($("product").value), partNo: clean($("part").value), step: lockedValue("step") || "-", toolingNo: lockedValue("tooling"),
     speed: clean($("speed").value), cavity: clean($("cavity").value), material: clean($("material").value),
   });
   const productForPart = (part) => products.find((p) => p.partNo.toLowerCase() === clean(part).toLowerCase());
@@ -193,7 +195,9 @@
     const h = header(), now = new Date(), t = bkk(now);
     const prod = productForPart(g.partNo);
     const productName = prod?.productName || (g.partNo.toLowerCase() === h.partNo.toLowerCase() ? h.productName : g.partNo);
-    const step = prod?.step && g.partNo.toLowerCase() !== h.partNo.toLowerCase() ? prod.step : h.step;
+    const isMain = g.partNo.toLowerCase() === h.partNo.toLowerCase();
+    const step = prod?.step && !isMain ? prod.step : h.step;
+    const toolingNo = isMain ? h.toolingNo : clean(prod?.toolingNo);
     const rows = [...g.rows].sort((a, b) => toShift(a.start) - toShift(b.start));
     const mins = (r) => toShiftEnd(r.end) - toShift(r.start);
     const totals = Object.fromEntries(CODES.map(([c]) => [c, 0]));
@@ -204,11 +208,11 @@
       id, recordDate: t.date, recordTime: t.time, entryUser: h.employee, submittedAt: `${t.date} ${t.time}`,
       timeIntervals: rows.map((r) => ({ start: r.start, end: r.end, code: r.code, minutes: mins(r), detail: clean(r.detail).replace(/\s+/g, " "), productName, partNo: g.partNo, machineSpeed: r.speed || g.speed })),
       blockRows: rows.map((r) => ({ block: blk.label, start: r.start, end: r.end, code: r.code, minutes: mins(r), productName, partNo: g.partNo, machineSpeed: r.speed || g.speed, goodQty: num(r.good), ngQty: num(r.ng), testQty: num(r.test), detail: clean(r.detail).replace(/\s+/g, " ") })),
-      buttonDetails: [`ตารางเวลา 2 ชม. / Time Sheet | ${h.date} | ${h.shift} | ช่วง ${blk.label} | ผู้กรอก ${h.employee}`,
+      buttonDetails: [`ตารางเวลา 2 ชม. / Time Sheet | ${h.date} | ${h.shift} | ช่วง ${blk.label} | ผู้กรอก ${h.employee}${step && step !== "-" ? ` | Step ${step}` : ""}${toolingNo ? ` | แม่พิมพ์ / Tooling ${toolingNo}` : ""}`,
         ...rows.map((r) => `${r.start}–${r.end} | ${r.code} ${LABEL[r.code]} | ${mins(r)} นาที | ${productName} / ${g.partNo} · ${r.speed || g.speed} ชิ้น/นาที | ดี ${num(r.good)} · NG ${num(r.ng)}${clean(r.detail) ? ` | ${clean(r.detail)}` : ""}`),
         `รวม ${total} นาที · A ${totals.A} นาที · หยุด ${total - totals.A} นาที`].join("\n"),
       date: h.date, shift: h.shift, shiftStartAt: `${h.date}T${h.shift === "night" ? "20:00" : "08:00"}:00+07:00`, shiftEndAt: h.shift === "night" ? `${nextDate}T08:00:00+07:00` : `${h.date}T20:00:00+07:00`,
-      machineId, machineName, productName, partNo: g.partNo, step, materialOfProduction: h.material,
+      machineId, machineName, productName, partNo: g.partNo, step, toolingNo, materialOfProduction: h.material,
       workMinutes: total, timeSlots: Math.round(total / 5), minutesPerSlot: 5, normalMinutes: totals.A, machineSpeed: g.speed, cavityQty: num(h.cavity) || 1,
       goodQty: rows.reduce((a, r) => a + num(r.good), 0), ngQty: rows.reduce((a, r) => a + num(r.ng), 0), testQty: rows.reduce((a, r) => a + num(r.test), 0),
       note: "", createdAt: now.toISOString(), updatedAt: now.toISOString(), source: "google-sheet",
@@ -223,6 +227,7 @@
     if (!h.date) return "กรุณาระบุวันที่ผลิต";
     if (!h.productName || !h.partNo) return "กรุณาระบุรุ่นงานและ Part No. หลักของกะ";
     if (!(num(h.speed) > 0) || !(num(h.cavity) > 0)) return "กรุณาระบุความเร็วเครื่องและจำนวนคาวิตี้";
+    const lockErr = lockError(); if (lockErr) return lockErr;
     return "";
   }
   async function sendBlock(i, { quiet = false } = {}) {
@@ -525,8 +530,12 @@
         const part = clean(sp.partNo); if (!part) continue;
         let p = products.find((x) => x.partNo.toLowerCase() === part.toLowerCase());
         if (!p) { p = { machineId, machineName, productName: clean(sp.productName), partNo: part, step: clean(sp.step) || "-" }; products.push(p); }
-        if (!(p.lastDate > (sp.lastDate || ""))) Object.assign(p, { machineSpeed: String(sp.machineSpeed || ""), cavityQty: String(sp.cavityQty || ""), lastDate: sp.lastDate || "" }, sp.productName && !p.productName ? { productName: clean(sp.productName) } : {});
+        if (!(p.lastDate > (sp.lastDate || ""))) Object.assign(p, { machineSpeed: String(sp.machineSpeed || ""), cavityQty: String(sp.cavityQty || ""), lastDate: sp.lastDate || "", step: clean(sp.step) || p.step || "-", toolingNo: clean(sp.toolingNo) }, sp.productName && !p.productName ? { productName: clean(sp.productName) } : {});
+        p.combos = Array.isArray(sp.combos) ? sp.combos : [];
+        p.registeredTooling = Array.isArray(sp.registeredTooling) ? sp.registeredTooling.map(clean).filter(Boolean) : [];
       }
+      specsLoaded = true;
+      refreshLocks();
       $("product-list").innerHTML = [...new Set(products.map((p) => p.productName))].map((n) => `<option value="${esc(n)}"></option>`).join("");
       $("part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
     } catch {}
@@ -547,11 +556,73 @@
     }
     if (!machineName) setStatus("กรุณาเปิดจากบัตรเครื่องหรือสแกน QR ประจำเครื่อง", "error");
   }
+  // ---------- Step / Tooling No. locked to this machine's history for the chosen Part No. ----------
+  const uniq = (list) => { const seen = new Set(); return list.filter((v) => { const k = clean(v).toLowerCase(); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
+  function lockedValue(kind) { const sel = $(`${kind}-select`); return clean(sel && !sel.hidden ? sel.value : $(kind).value); }
+  function lockOptions() {
+    const p = productForPart($("part").value);
+    const combos = Array.isArray(p?.combos) ? p.combos : [];
+    const steps = uniq(combos.map((c) => clean(c.step) || "-"));
+    const step = lockedValue("step");
+    const forStep = combos.filter((c) => (clean(c.step) || "-").toLowerCase() === (step || "-").toLowerCase());
+    const history = uniq((forStep.some((c) => clean(c.toolingNo)) ? forStep : combos).map((c) => clean(c.toolingNo)));
+    const registry = uniq((p?.registeredTooling || []).filter((t) => !history.some((h) => h.toLowerCase() === t.toLowerCase())));
+    return { p, combos, steps, history, registry };
+  }
+  function fillSelect(sel, options, want, placeholder) {
+    const keep = options.find((o) => o.value.toLowerCase() === clean(want).toLowerCase());
+    sel.innerHTML = (placeholder ? `<option value="">${esc(placeholder)}</option>` : "") + options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("");
+    sel.value = keep ? keep.value : (placeholder ? "" : options[0]?.value || "");
+  }
+  function refreshLocks() {
+    const stepSel = $("step-select"), toolSel = $("tooling-select"), hint = $("lock-hint");
+    const want = lockWant || { step: lockedValue("step"), tooling: lockedValue("tooling") };
+    lockWant = null;
+    const { p, steps } = lockOptions();
+    const stepLocked = steps.length > 0;
+    stepSel.hidden = !stepLocked; $("step").hidden = stepLocked;
+    if (stepLocked) {
+      const latest = clean(p.combos[0]?.step) || "-";
+      fillSelect(stepSel, steps.map((v) => ({ value: v, label: v })), steps.some((v) => v.toLowerCase() === clean(want.step).toLowerCase()) ? want.step : latest, "");
+    } else $("step").value = clean(want.step) || clean(p?.step) || "-";
+    const { history, registry } = lockOptions();
+    const toolLocked = history.length + registry.length > 0;
+    toolSel.hidden = !toolLocked; $("tooling").hidden = toolLocked;
+    if (toolLocked) {
+      const opts = [...history.map((v) => ({ value: v, label: v })), ...registry.map((v) => ({ value: v, label: `${v} · ทะเบียนแม่พิมพ์ / registry` }))];
+      fillSelect(toolSel, opts, want.tooling || (history.length === 1 && !registry.length ? history[0] : ""), "— เลือกแม่พิมพ์ / Choose tooling —");
+    } else $("tooling").value = clean(want.tooling);
+    if (!clean($("part").value) || !specsLoaded) { hint.hidden = true; return; }
+    hint.hidden = false;
+    hint.classList.toggle("warn", !stepLocked);
+    hint.textContent = stepLocked
+      ? `🔒 Step${toolLocked ? " และแม่พิมพ์" : ""} เลือกได้เฉพาะที่เคยผลิต Part นี้บนเครื่องนี้ / Step${toolLocked ? " and tooling" : ""} limited to this part's history on this machine${toolLocked ? "" : " · ยังไม่มีประวัติแม่พิมพ์ กรอกเองได้ / no tooling history yet, type it"}`
+      : "ยังไม่มีประวัติ Part นี้บนเครื่องนี้ กรอก Step และแม่พิมพ์เองได้ / No history for this part on this machine yet, type Step and tooling";
+  }
+  function applyCombo() {
+    const p = productForPart($("part").value); if (!Array.isArray(p?.combos) || !p.combos.length) return;
+    const step = (lockedValue("step") || "-").toLowerCase(), tool = lockedValue("tooling").toLowerCase();
+    const c = p.combos.find((x) => (clean(x.step) || "-").toLowerCase() === step && clean(x.toolingNo).toLowerCase() === tool)
+      || (tool ? null : p.combos.find((x) => (clean(x.step) || "-").toLowerCase() === step));
+    if (!c) return;
+    if (num(c.cavityQty) > 0) $("cavity").value = c.cavityQty;
+    // Through "change" so blocks not filled in yet follow the new speed.
+    if (num(c.machineSpeed) > 0 && $("speed").value !== String(c.machineSpeed)) { $("speed").value = c.machineSpeed; $("speed").dispatchEvent(new Event("change")); }
+    const note = specText({ machineSpeed: c.machineSpeed, cavityQty: c.cavityQty, lastDate: c.lastDate });
+    if (note) { $("product-hint").textContent = note; for (const id of ["speed", "cavity"]) { $(id).classList.remove("auto-filled"); void $(id).offsetWidth; $(id).classList.add("auto-filled"); } }
+  }
+  function lockError() {
+    const toolSel = $("tooling-select");
+    if (!toolSel.hidden && !toolSel.value) return "กรุณาเลือกหมายเลขแม่พิมพ์จากรายการ / Choose the tooling number from the list";
+    return "";
+  }
   function matchProduct(changed) {
     const prod = clean($("product").value).toLowerCase(), part = clean($("part").value).toLowerCase();
     const m = changed === "part" ? products.find((p) => p.partNo.toLowerCase() === part) : products.find((p) => p.productName.toLowerCase() === prod && (!part || p.partNo.toLowerCase() === part)) || products.find((p) => p.productName.toLowerCase() === prod);
-    if (!m) return;
-    $("product").value = m.productName; $("part").value = m.partNo; $("step").value = m.step || "-";
+    if (!m) { refreshLocks(); return; }
+    $("product").value = m.productName; $("part").value = m.partNo;
+    lockWant = { step: m.step || "-", tooling: clean(m.toolingNo) };
+    refreshLocks();
     // Fill the speed and cavity this machine last used for the part; the operator can still change them.
     if (num(m.machineSpeed) > 0) $("speed").value = m.machineSpeed;
     if (num(m.cavityQty) > 0) $("cavity").value = m.cavityQty;
@@ -641,7 +712,7 @@
     // Opened from the report archive: ?date=YYYY-MM-DD&shift=day|night[&report=1]
     if (/^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "")) $("date").value = params.get("date");
     if (params.get("shift") === "day" || params.get("shift") === "night") $("shift").value = params.get("shift");
-    try { const f = JSON.parse(localStorage.getItem(`jrtl-shift-blocks-form-v1:${machineName.toLowerCase()}`) || "null"); if (f) { for (const [k, id] of [["employee", "employee"], ["productName", "product"], ["partNo", "part"], ["step", "step"], ["speed", "speed"], ["cavity", "cavity"], ["material", "material"]]) if (f[k]) $(id).value = f[k]; } } catch {}
+    try { const f = JSON.parse(localStorage.getItem(`jrtl-shift-blocks-form-v1:${machineName.toLowerCase()}`) || "null"); if (f) { for (const [k, id] of [["employee", "employee"], ["productName", "product"], ["partNo", "part"], ["step", "step"], ["toolingNo", "tooling"], ["speed", "speed"], ["cavity", "cavity"], ["material", "material"]]) if (f[k]) $(id).value = f[k]; lockWant = { step: f.step || "-", tooling: f.toolingNo || "" }; } } catch {}
     const qr = sessionStorage.getItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`);
     if (qr) { $("employee").value = clean(qr); sessionStorage.removeItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`); }
     else if (params.get("employee")) $("employee").value = clean(params.get("employee"));
@@ -653,7 +724,9 @@
     $("date").addEventListener("change", onShiftChange); $("shift").addEventListener("change", onShiftChange);
     $("product").addEventListener("change", () => { matchProduct("product"); scheduleSave(); renderBlocks(); });
     $("part").addEventListener("change", () => { matchProduct("part"); scheduleSave(); renderBlocks(); });
-    for (const id of ["employee", "step", "speed", "cavity", "material"]) $(id).addEventListener("change", () => { scheduleSave(); renderSummary(); });
+    for (const id of ["employee", "step", "tooling", "speed", "cavity", "material"]) $(id).addEventListener("change", () => { scheduleSave(); renderSummary(); });
+    $("step-select").addEventListener("change", () => { refreshLocks(); applyCombo(); scheduleSave(); renderSummary(); });
+    $("tooling-select").addEventListener("change", () => { applyCombo(); scheduleSave(); renderSummary(); });
     // New, untouched blocks follow the shift's main job.
     for (const id of ["part", "speed"]) $(id).addEventListener("change", () => { blocks.forEach((b) => { if (!isDirty(b)) b.rows = [newRow(b)]; }); saveDraft(); renderBlocks(); });
     $("clear-shift").addEventListener("click", clearShift); $("clear-auth-submit").addEventListener("click", reauth);
