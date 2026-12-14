@@ -97,3 +97,17 @@ test("a speed fixed in the machine tab is copied to the 2-hour time records and 
     { row: 3, values: { machineSpeed: 3 } },
   ]));
 });
+
+test("part specs list every Step + Tooling No. pair from history and the registered molds", () => {
+  const app = backend();
+  const layout = { date: 2, shift: 3, productName: 4, partNo: 5, step: 6, hasStep: true, toolingNo: 7, theoreticalImpulse: 30, cavityQty: 31 };
+  const row = (date, step, tool, speed) => { const r = Array(31).fill(""); r[1] = date; r[3] = "Gland plate"; r[4] = "BRU53717"; r[5] = step; r[6] = tool; r[29] = speed; r[30] = 1; return r; };
+  const data = [row("2026-12-01", "2/3", "D25.TL.072", 3), row("2026-12-10", "2/3", "D25.TL.072", 3.2), row("2026-12-05", "1/3", "D25.TL.071", 4), row("2026-12-14", "2/3", "", 0.3)];
+  const parts = app.buildMachinePartSpecs_(data, layout, app.getToolingRegistryByPart_());
+  assert.equal(parts.length, 1);
+  const p = parts[0];
+  assert.equal(p.step, "2/3");
+  assert.equal(p.lastDate, "2026-12-14");
+  assert.deepEqual([...p.combos].map((c) => `${c.step}|${c.toolingNo}|${c.machineSpeed}|${c.count}`), ["2/3||0.3|1", "2/3|D25.TL.072|3.2|2", "1/3|D25.TL.071|4|1"]);
+  assert.deepEqual([...p.registeredTooling].sort(), ["D25.TL.071", "D25.TL.072", "D25.TL.073"]);
+});

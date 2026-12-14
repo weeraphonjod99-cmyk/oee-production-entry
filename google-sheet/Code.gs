@@ -1485,7 +1485,7 @@ function updateFormattedOeeRow(log) {
       };
       if (buildDuplicateOeeLogKey(candidate) !== wantedKey) continue;
       const row = OEE_FIRST_DATA_ROW + index;
-      writeOeeInputRow(sheet, layout, row, log);
+      writeOeeInputRow(sheet, layout, row, log, { keepToolingWhenEmpty: true });
       return { sheetName: sheet.getName(), row: row };
     }
   }
@@ -4076,7 +4076,7 @@ function copyOeeTemplateRow(sheet, templateRow, targetRow) {
   sheet.setRowHeight(targetRow, sheet.getRowHeight(templateRow));
 }
 
-function writeOeeInputRow(sheet, layout, row, log) {
+function writeOeeInputRow(sheet, layout, row, log, options) {
   const normalMinutes = minuteNumber(log.normalMinutes);
   const downtimeMinutes = [
     minutesToSheetMinutes(log.changeoverMinutes),
@@ -4133,7 +4133,11 @@ function writeOeeInputRow(sheet, layout, row, log) {
   sheet.getRange(row, layout.partNo).setNumberFormat("@").setValue(String(log.partNo || ""));
   // A copied template must never carry a previous production run's tooling number.
   const toolingColumn = findOeeToolingNoColumn(sheet);
-  if (toolingColumn) sheet.getRange(row, toolingColumn).setNumberFormat("@").setValue(String(log.toolingNo || ""));
+  // Updating the same run keeps its tooling number when this submission did not carry one.
+  const toolingNo = String(log.toolingNo || "").trim();
+  if (toolingColumn && (toolingNo || !(options && options.keepToolingWhenEmpty))) {
+    sheet.getRange(row, toolingColumn).setNumberFormat("@").setValue(toolingNo);
+  }
   if (layout.hasStep) {
     sheet.getRange(row, layout.step).setNumberFormat("@").setValue(String(log.step || "-"));
   }
@@ -6998,8 +7002,14 @@ function getMachinePartSpecs_(params) {
   const sheet = findOeeMachineSheet(getWorkbook(), machineName, machineId);
   if (!sheet || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return [];
   const layout = getOeeLayout(sheet);
-  const width = Math.max(layout.date, layout.productName, layout.partNo, layout.hasStep ? layout.step : 0, layout.theoreticalImpulse, layout.cavityQty);
+  const width = Math.max(layout.date, layout.productName, layout.partNo, layout.hasStep ? layout.step : 0, layout.toolingNo || 0, layout.theoreticalImpulse, layout.cavityQty);
   const rows = sheet.getRange(OEE_FIRST_DATA_ROW, 1, sheet.getLastRow() - OEE_FIRST_DATA_ROW + 1, width).getValues();
+  return buildMachinePartSpecs_(rows, layout, getToolingRegistryByPart_());
+}
+
+// Latest speed/cavity per Part No. plus every Step + Tooling No. pair this machine has run,
+// so the time-sheet form can offer only values that exist in the history.
+function buildMachinePartSpecs_(rows, layout, registry) {
   const byPart = {};
   rows.forEach(function(row) {
     const partNo = String(row[layout.partNo - 1] || "").trim();
@@ -7007,15 +7017,49 @@ function getMachinePartSpecs_(params) {
     if (!partNo || !(speed > 0)) return;
     const date = formatLegacyDate(row[layout.date - 1]);
     const key = partNo.toLowerCase();
-    if (byPart[key] && date && byPart[key].lastDate > date) return;
-    byPart[key] = {
-      partNo: partNo,
-      productName: String(row[layout.productName - 1] || "").trim(),
-      step: layout.hasStep ? String(row[layout.step - 1] || "-").trim() || "-" : "-",
-      machineSpeed: speed,
-      cavityQty: numberValue(row[layout.cavityQty - 1]),
-      lastDate: date,
-    };
+    const step = layout.hasStep ? String(row[layout.step - 1] || "-").trim() || "-" : "-";
+    const toolingNo = layout.toolingNo ? String(row[layout.toolingNo - 1] || "").trim() : "";
+    const cavityQty = numberValue(row[layout.cavityQty - 1]);
+    const productName = String(row[layout.productName - 1] || "").trim();
+    let part = byPart[key];
+    if (!part) part = byPart[key] = { partNo: partNo, productName: productName, step: step, toolingNo: toolingNo, machineSpeed: speed, cavityQty: cavityQty, lastDate: date, combos: {} };
+    else if (!date || !part.lastDate || date >= part.lastDate) Object.assign(part, { partNo: partNo, productName: productName || part.productName, step: step, toolingNo: toolingNo, machineSpeed: speed, cavityQty: cavityQty, lastDate: date || part.lastDate });
+    const comboKey = step.toLowerCase() + "|" + toolingNo.toLowerCase();
+    const combo = part.combos[comboKey];
+    if (!combo) part.combos[comboKey] = { step: step, toolingNo: toolingNo, machineSpeed: speed, cavityQty: cavityQty, lastDate: date, count: 1 };
+    else {
+      combo.count += 1;
+      if (!date || !combo.lastDate || date >= combo.lastDate) Object.assign(combo, { machineSpeed: speed, cavityQty: cavityQty, lastDate: date || combo.lastDate });
+    }
   });
-  return Object.keys(byPart).map(function(key) { return byPart[key]; });
+  return Object.keys(byPart).map(function(key) {
+    const part = byPart[key];
+    part.combos = Object.keys(part.combos).map(function(k) { return part.combos[k]; })
+      .sort(function(a, b) { return String(b.lastDate).localeCompare(String(a.lastDate)) || b.count - a.count; });
+    part.registeredTooling = (registry && registry[toolingPartKey_(part.partNo)]) || [];
+    return part;
+  });
+}
+
+function toolingPartKey_(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+// Molds registered per part in the tooling maintenance list (Spec. = Part No.).
+function getToolingRegistryByPart_() {
+  const registry = {};
+  let rows = [];
+  try {
+    const sheet = getWorkbook().getSheetByName("tooling_maintenance_periods");
+    if (sheet && sheet.getLastRow() > 1) rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getDisplayValues().map(function(r) { return { toolingNo: r[0], partNo: r[2] }; });
+  } catch (error) { rows = []; }
+  if (!rows.length) rows = toolingMaintenanceRows20261016_();
+  rows.forEach(function(r) {
+    const toolingNo = String(r.toolingNo || "").trim();
+    const key = toolingPartKey_(r.partNo);
+    if (!toolingNo || !key) return;
+    const list = registry[key] || (registry[key] = []);
+    if (list.indexOf(toolingNo) < 0) list.push(toolingNo);
+  });
+  return registry;
 }
