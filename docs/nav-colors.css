@@ -1,0 +1,23 @@
+/* Coloured sidebar menus: each button gets --nc from nav-colors.js */
+.side-nav nav > button.nc{position:relative;color:#1f3f5c;transition:background .15s,color .15s}
+.side-nav nav > button.nc > svg,
+.side-nav nav > button.nc > .nav-icon-badge{
+  box-sizing:content-box;width:18px;height:18px;padding:6px;border-radius:9px;flex:0 0 auto;
+  color:var(--nc);background:color-mix(in srgb,var(--nc) 15%,#fff);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--nc) 28%,transparent)
+}
+.side-nav nav > button.nc > .nav-icon-badge > svg{width:18px;height:18px;padding:0;background:none;box-shadow:none}
+.side-nav nav > button.nc:hover{background:color-mix(in srgb,var(--nc) 16%,#fff);color:color-mix(in srgb,var(--nc) 70%,#0b1b2b)}
+.side-nav nav > button.nc.active,
+.side-nav nav > button.nc.employee-entry{
+  background:linear-gradient(135deg,var(--nc),color-mix(in srgb,var(--nc) 72%,#0b1b2b));color:#fff;
+  box-shadow:0 4px 12px color-mix(in srgb,var(--nc) 35%,transparent)
+}
+.side-nav nav > button.nc.active > svg,
+.side-nav nav > button.nc.active > .nav-icon-badge,
+.side-nav nav > button.nc.employee-entry > .nav-icon-badge{color:var(--nc);background:#fff;box-shadow:none}
+.side-nav nav > button.nc.employee-entry:hover{filter:brightness(1.06)}
+/* Long two-language names wrap instead of spilling out of the button */
+.side-nav nav > button.nc{height:auto;min-height:44px;overflow:visible}
+.side-nav nav:has(> button.nc){grid-auto-rows:max-content;grid-template-rows:none;align-content:start}
+@media (min-width:1181px){.side-nav nav > button.nc{padding-left:8px;padding-right:8px;gap:9px;font-size:13.5px;line-height:1.3}}
