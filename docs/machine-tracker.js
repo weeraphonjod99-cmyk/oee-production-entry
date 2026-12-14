@@ -54,7 +54,7 @@
       const date = l.date.slice(0, 10);
       if (date > limit) continue;
       const t = h.targetOf(l), o = h.outputOf(l), loss = h.DOWNTIME.map(([k]) => h.lossOf(l, k));
-      out.push({ date, machine: String(l.machineName || l.machineId || "ไม่ระบุเครื่อง").trim(), shift: h.shiftOf(l.shift), out: o, good: h.num(l.goodQty), ng: h.num(l.ngQty), run: h.num(l.normalMinutes), down: loss.reduce((a, b) => a + b, 0), loss, target: t ?? 0, tOut: t === null ? 0 : o, matched: t === null ? 0 : 1 });
+      out.push({ date, machine: String(l.machineName || l.machineId || "ไม่ระบุเครื่อง").trim(), shift: h.shiftOf(l.shift), out: o, good: h.num(l.goodQty), ng: h.num(l.ngQty), run: h.num(l.normalMinutes), down: loss.reduce((a, b) => a + b, 0), loss, part: String(l.partNo || "").trim(), product: String(l.productName || "").trim(), target: t ?? 0, tOut: t === null ? 0 : o, matched: t === null ? 0 : 1 });
     }
     prepared = { src, rev, rows: out };
     return out;
@@ -62,6 +62,15 @@
   const SUMS = ["out", "good", "ng", "run", "down", "target", "tOut", "count", "matched"];
   const empty = () => ({ out: 0, good: 0, ng: 0, run: 0, down: 0, target: 0, tOut: 0, count: 0, matched: 0 });
   const add = (a, r) => { a.out += r.out; a.good += r.good; a.ng += r.ng; a.run += r.run; a.down += r.down; a.target += r.target; a.tOut += r.tOut; a.count++; a.matched += r.matched; };
+  // What each machine produced in a bucket: one entry per machine + Part No.
+  const addJob = (a, r) => {
+    const jobs = a.jobs || (a.jobs = new Map()), key = r.machine + "\u0000" + (r.part || r.product).toLowerCase();
+    let j = jobs.get(key);
+    if (!j) { j = { machine: r.machine, part: r.part, product: r.product, out: 0, target: 0, tOut: 0, run: 0, count: 0, last: "" }; jobs.set(key, j); }
+    j.out += r.out; j.target += r.target; j.tOut += r.tOut; j.run += r.run; j.count++;
+    if (r.date >= j.last) { j.last = r.date; if (r.product) j.product = r.product; }
+  };
+  const jobList = (a) => [...(a.jobs?.values() || [])].map((j) => ({ ...j, attain: j.target > 0 ? j.tOut / j.target : null })).sort((x, y) => y.out - x.out || naturalSort(x.machine, y.machine));
   const finish = (a) => {
     a.attain = a.target > 0 ? a.tOut / a.target : null;
     a.gap = a.target > 0 ? a.tOut - a.target : null;
@@ -172,7 +181,7 @@
     for (const r of all) {
       if (r.date < first || r.date > end || !shiftOk(r)) continue;
       const k = keyOf(r.date, state.period), i = index.get(k); if (i === undefined) continue;
-      if (!state.machine || r.machine === state.machine) { add(series[i], r); r.loss.forEach((v, j) => { reasons[j] += v; }); if (r.date > lastRecord) lastRecord = r.date; }
+      if (!state.machine || r.machine === state.machine) { add(series[i], r); addJob(series[i], r); r.loss.forEach((v, j) => { reasons[j] += v; }); if (r.date > lastRecord) lastRecord = r.date; }
       if (k === bucketKey) { if (!perMachine.has(r.machine)) perMachine.set(r.machine, empty()); add(perMachine.get(r.machine), r); }
     }
     // Skip leading periods with no production (e.g. a machine that started recently).
@@ -279,6 +288,7 @@
           </section>
         </div>
       </div>
+      ${jobsSection(sel, selLabel, PERIODS[state.period].one)}
       <details class="mt-table-view"${tableOpen ? " open" : ""}><summary>ดูข้อมูลกราฟเป็นตาราง</summary><table class="pd-table"><thead><tr><th>ช่วงเวลา</th><th class="num">ผลผลิต</th><th class="num">เป้า</th><th class="num">ส่วนต่าง</th><th class="num">ถึงเป้า</th><th class="num">OEE</th><th class="num">เดินเครื่อง</th><th class="num">คุณภาพ</th><th class="num">ผลิตจริง (ชม.)</th><th class="num">หยุด (ชม.)</th></tr></thead><tbody>${series.map((s, i) => `<tr><th scope="row">${h.esc(longLabel(keys[i], state.period))}</th><td class="num">${h.fmt(s.out)}</td><td class="num">${s.target ? h.fmt(s.target) : "—"}</td><td class="num">${s.gap === null ? "—" : (s.gap < 0 ? "−" : "+") + h.fmt(Math.abs(s.gap))}</td><td class="num">${h.apct(s.attain)}</td><td class="num">${h.pct(s.oee)}</td><td class="num">${h.pct(s.avail)}</td><td class="num">${h.pct(s.quality)}</td><td class="num">${h.fmt(s.run / 60, 1)}</td><td class="num">${h.fmt(s.down / 60, 1)}</td></tr>`).reverse().join("")}</tbody></table></details>
       <section class="mt-compare">
         <header><h4>เปรียบเทียบทุกเครื่อง <span>${h.esc(selLabel)} · ${shiftText}</span></h4><span>${machineRows.length} เครื่อง · <b class="pd-bad-ink">${below}</b> เครื่องต่ำกว่าเป้า · กดชื่อเครื่องเพื่อดูกราฟของเครื่องนั้น</span></header>
@@ -287,16 +297,33 @@
         </tbody></table></div>` : `<p class="pd-empty">ไม่มีการผลิตในช่วงเวลานี้</p>`}
       </section>`;
     body.querySelectorAll(`.mt-col[data-i="${cur}"]`).forEach((el) => el.classList.add("is-current"));
-    root._view = { keys, series, period: state.period };
+    root._view = { keys, series, period: state.period, machine: state.machine };
     const endInput = root.querySelector(".mt-end");
     endInput.value = end; endInput.max = h.today();
+  };
+
+  const jobsSection = (sel, selLabel, one) => {
+    const h = H(), jobs = jobList(sel), byMachine = !state.machine;
+    const machines = new Set(jobs.map((j) => j.machine)).size;
+    return `<section class="mt-chart mt-jobs">
+      <header><h4>งานที่ผลิตใน${one}ที่เลือก <span>Jobs produced · ${h.esc(selLabel)}</span></h4><span class="mt-legend">${h.fmt(jobs.length)} งาน / jobs${byMachine ? ` · ${h.fmt(machines)} เครื่อง / machines` : ""}</span></header>
+      ${jobs.length ? `<div class="mt-table-wrap mt-jobs-wrap"><table class="pd-table mt-jobs-table"><thead><tr>${byMachine ? "<th>เครื่อง / Machine</th>" : ""}<th>Part No.</th><th>ชื่องาน / Product</th><th class="num">ผลผลิต / Output</th><th class="num">เป้า / Target</th><th>ถึงเป้า / Attainment</th><th class="num">ผลิตจริง / Run (ชม. / h)</th><th class="num">รายการ / Records</th></tr></thead><tbody>
+        ${jobs.map((j) => { const js = h.status(j.attain); return `<tr>${byMachine ? `<th scope="row"><button type="button" class="mt-pick" data-machine="${h.esc(j.machine)}">${h.esc(j.machine)}</button></th>` : ""}<td class="mt-job-part">${h.esc(j.part || "—")}</td><td>${h.esc(j.product || "—")}</td><td class="num">${h.fmt(j.out)}</td><td class="num">${j.target ? h.fmt(j.target) : "—"}</td><td><span class="pd-status pd-${js.cls}"><b>${js.icon}</b> ${j.attain === null ? "ไม่มีเป้า / No target" : h.apct(j.attain)}</span></td><td class="num">${h.fmt(j.run / 60, 1)}</td><td class="num">${h.fmt(j.count)}</td></tr>`; }).join("")}
+      </tbody></table></div>` : `<p class="pd-empty">ไม่มีงานที่ผลิตใน${one}นี้ / No jobs in this period</p>`}
+    </section>`;
+  };
+
+  const tipJobs = (s, machine) => {
+    const h = H(), jobs = jobList(s); if (!jobs.length) return "";
+    const shown = jobs.slice(0, 5);
+    return `<div class="mt-tip-jobs"><em>งานที่ผลิต / Jobs</em>${shown.map((j) => `<span>${machine ? "" : `<i>${h.esc(j.machine)}</i> `}${h.esc(j.part || "—")}${j.product ? ` <small>${h.esc(j.product)}</small>` : ""}</span><span>${h.fmt(j.out)}</span>`).join("")}${jobs.length > shown.length ? `<span class="mt-tip-more">+ อีก ${jobs.length - shown.length} งาน / more</span><span></span>` : ""}</div>`;
   };
 
   const tooltip = (root, i, ev) => {
     const v = root._view, h = H(); if (!v || !v.series[i]) return;
     const s = v.series[i], tip = root.querySelector(".mt-tip");
     tip.innerHTML = s.count
-      ? `<b>${h.esc(longLabel(v.keys[i], v.period))}</b><div class="mt-tip-grid"><span>ผลผลิต</span><span>${h.fmt(s.out)} ชิ้น</span><span>เป้าหมาย</span><span>${s.target ? h.fmt(s.target) + " ชิ้น" : "—"}</span><span>ถึงเป้า</span><span>${h.apct(s.attain)}${s.gap === null ? "" : ` (${s.gap < 0 ? "−" : "+"}${h.fmt(Math.abs(s.gap))})`}</span><span>OEE</span><span>${h.pct(s.oee)} = ${h.pct(s.avail)} × ${h.pct(s.quality)}</span><span>ผลิตจริง</span><span>${h.fmt(s.run / 60, 1)} ชม.</span><span>หยุด</span><span>${h.fmt(s.down / 60, 1)} ชม.</span></div><small>${h.fmt(s.count)} รายการ · กดเพื่อดูรายละเอียดและเปรียบเทียบเครื่อง</small>`
+      ? `<b>${h.esc(longLabel(v.keys[i], v.period))}</b><div class="mt-tip-grid"><span>ผลผลิต</span><span>${h.fmt(s.out)} ชิ้น</span><span>เป้าหมาย</span><span>${s.target ? h.fmt(s.target) + " ชิ้น" : "—"}</span><span>ถึงเป้า</span><span>${h.apct(s.attain)}${s.gap === null ? "" : ` (${s.gap < 0 ? "−" : "+"}${h.fmt(Math.abs(s.gap))})`}</span><span>OEE</span><span>${h.pct(s.oee)} = ${h.pct(s.avail)} × ${h.pct(s.quality)}</span><span>ผลิตจริง</span><span>${h.fmt(s.run / 60, 1)} ชม.</span><span>หยุด</span><span>${h.fmt(s.down / 60, 1)} ชม.</span></div>${tipJobs(s, v.machine)}<small>${h.fmt(s.count)} รายการ / records · กดเพื่อดูงานที่ผลิตและเปรียบเทียบเครื่อง / Click for jobs and machine comparison</small>`
       : `<b>${h.esc(longLabel(v.keys[i], v.period))}</b>ไม่มีบันทึกการผลิต`;
     const box = root.getBoundingClientRect();
     tip.style.display = "block";
