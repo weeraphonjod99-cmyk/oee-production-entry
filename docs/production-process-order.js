@@ -100,9 +100,9 @@
       if (card.dataset.processLabel !== labels[category]) card.dataset.processLabel = labels[category];
     });
   }
-  let pending = false;
-  const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; update(); }); } };
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+  // The dashboard changes frequently; checking periodically avoids observing its
+  // unrelated mutations and keeps machine-card updates lightweight.
+  window.setInterval(update, 1500);
   update();
 })();
 
