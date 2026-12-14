@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>รายงานย้อนหลัง / Past reports · JRTL-PS</title><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214">
+<style>
+.ar-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.ar-controls .rp-field{margin:0;min-width:160px;flex:1 1 160px}
+.ar-tabs{display:flex;gap:6px;margin:12px 0 0}
+.ar-tabs button[aria-selected="true"]{background:#0f2a44;border-color:#0f2a44;color:#fff}
+.ar-table{width:100%;border-collapse:collapse;font-size:14px}
+.ar-table th{position:sticky;top:0;padding:8px;background:#f5f9fd;color:#5d758c;font-size:12px;text-align:left;border-bottom:1px solid #d6e3f0;white-space:nowrap}
+.ar-table td{padding:8px;border-bottom:1px solid #edf3f9;vertical-align:top}
+.ar-table .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ar-wrap{overflow-x:auto}
+.ar-act{display:flex;flex-wrap:wrap;gap:6px}
+.ar-act .rp-btn{padding:6px 10px;font-size:13px}
+.ar-sum{margin:8px 0;color:#5d758c;font-size:13px}
+</style></head>
+<body><main class="rp" style="max-width:1200px">
+  <header class="rp-top">
+    <div><p class="rp-eyebrow">JRTL PRODUCTION · รายงานย้อนหลัง / PAST REPORTS</p><h1>🗂 ใบรายงานกะและบันทึกการซ่อมย้อนหลัง / Past shift reports and repairs</h1><p class="rp-machine" id="a-machine-title">—</p></div>
+    <nav class="rp-top-links"><a class="rp-btn rp-btn-light" id="a-sheet" href="./machine-time-sheet.html">🕑 ใบลงเวลา / Time sheet</a></nav>
+  </header>
+
+  <section class="rp-panel">
+    <div class="ar-controls">
+      <label class="rp-field"><span>เครื่องจักร / Machine</span><select id="a-machine"></select></label>
+      <label class="rp-field"><span>ตั้งแต่ / From</span><input id="a-from" type="date"></label>
+      <label class="rp-field"><span>ถึง / To</span><input id="a-to" type="date"></label>
+      <button type="button" class="rp-btn rp-btn-primary" id="a-load">ค้นหา / Search</button>
+    </div>
+    <div class="ar-tabs" role="tablist">
+      <button type="button" class="rp-btn" role="tab" aria-selected="true" data-tab="shifts">ใบรายงานกะ / Shift reports</button>
+      <button type="button" class="rp-btn" role="tab" aria-selected="false" data-tab="repairs">ประวัติการซ่อม / Repair history</button>
+    </div>
+  </section>
+
+  <section class="rp-panel" id="a-shifts"><p class="rp-hint">เลือกเครื่องแล้วกดค้นหา / Pick a machine and search</p></section>
+  <section class="rp-panel" id="a-repairs" hidden></section>
+</main>
+<script src="./shift-report-archive.js?v=repair-20261214" defer></script></body></html>

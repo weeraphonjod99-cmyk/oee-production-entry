@@ -58,12 +58,37 @@
     const overview = nav.querySelector('a[href="#pd-overview"]');
     if (overview) overview.after(a); else nav.append(a);
   };
+  // Link to the read-only production capacity page (capacity.html).
+  const addCapacityLink = () => {
+    const nav = document.getElementById("pd-nav");
+    if (!nav || nav.querySelector('a[data-jrtl-capacity]')) return;
+    const a = document.createElement("a");
+    a.href = "./capacity.html";
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.dataset.jrtlCapacity = "1";
+    a.textContent = "กำลังการผลิต / Capacity ↗";
+    nav.append(a);
+  };
+  const addArchiveLink = () => {
+    const nav = document.getElementById("pd-nav");
+    if (!nav || nav.querySelector('a[data-jrtl-archive]')) return;
+    const a = document.createElement("a");
+    a.href = "./shift-report-archive.html";
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.dataset.jrtlArchive = "1";
+    a.textContent = "รายงานย้อนหลัง / Past reports ↗";
+    nav.append(a);
+  };
 
   const refresh = () => {
     const layout = document.querySelector(".dashboard-layout");
     if (!layout) return;
     if (!layout.querySelector(`:scope > #${ID}`)) layout.append(build());
     addNavLink();
+    addCapacityLink();
+    addArchiveLink();
   };
   setInterval(() => { if (!document.hidden) refresh(); }, 2000);
   refresh();

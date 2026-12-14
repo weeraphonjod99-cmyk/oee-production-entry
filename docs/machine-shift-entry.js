@@ -381,12 +381,34 @@
   function renderAll() { renderSummary(); renderBlocks(); }
 
   // ---------- report (print / save as PDF) ----------
-  function printReport() {
+  // Repair records (repair-entry.html) of this machine and shift, printed with the shift report.
+  async function loadRepairs() {
+    const url = new URL(API);
+    Object.entries({ action: "repairRecords", machine: machineName, date: $("date").value, shift: $("shift").value, signatures: "1" }).forEach(([k, v]) => url.searchParams.set(k, v));
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+    try { const ans = await (await fetch(url, { cache: "no-store", signal: ctl.signal })).json(); return Array.isArray(ans?.records) ? ans.records : null; }
+    catch { return null; } finally { clearTimeout(t); }
+  }
+  const repairSection = (repairs) => {
+    if (repairs === null) return `<h2>บันทึกการซ่อม / Repair records</h2><p class="ft">โหลดบันทึกการซ่อมไม่ได้ / Could not load repair records</p>`;
+    if (!repairs.length) return `<h2>บันทึกการซ่อม / Repair records</h2><p class="ft">ไม่มีการซ่อมในกะนี้ / No repairs in this shift</p>`;
+    const total = repairs.reduce((a, r) => a + num(r.minutes), 0);
+    const rows = repairs.map((r) => `<tr><td>${r.type === "mold" ? "แม่พิมพ์ / Mold" : "เครื่อง / Machine"}</td><td>${esc(r.startTime)}–${esc(r.endTime || "…")}</td><td class="n">${r.minutes == null ? "—" : fmt(num(r.minutes))}</td><td>${esc(r.partNo || "")}${r.toolingNo ? `<br><small>${esc(r.toolingNo)}</small>` : ""}</td><td>${esc(r.problem)}${r.cause ? `<br><small>สาเหตุ / Cause: ${esc(r.cause)}</small>` : ""}</td><td>${(r.repairItems || []).filter(Boolean).map(esc).join("<br>")}${r.partsUsed ? `<br><small>อะไหล่ / Parts: ${esc(r.partsUsed)}</small>` : ""}</td><td>${esc(r.repairer)}${r.signature && /^data:image\/png;base64,/.test(r.signature) ? `<br><img class="sig" src="${r.signature}" alt="">` : ""}</td><td>${esc(r.checkedBy || "")}</td><td>${r.status === "open" ? "ยังไม่เสร็จ / Open" : "เสร็จ / Done"}</td></tr>`).join("");
+    const pics = repairs.flatMap((r) => (r.photoIds || []).map((id) => `<figure><img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w400" alt=""><figcaption>${r.type === "mold" ? "แม่พิมพ์ / Mold" : "เครื่อง / Machine"} ${esc(r.startTime)}</figcaption></figure>`));
+    const dMin = sum(sent.filter((x) => x.activityCode === "D"), "minutes"), eMin = sum(sent.filter((x) => x.activityCode === "E"), "minutes");
+    return `<h2>บันทึกการซ่อม / Repair records · ${repairs.length} รายการ / items · ${fmt(total)} นาที / min</h2>
+      <table><thead><tr><th>ประเภท / Type</th><th>เวลา / Time</th><th class="n">นาที / min</th><th>Part No.</th><th>อาการ / Problem</th><th>รายการซ่อม / Repair items</th><th>ผู้ซ่อม / Repaired by</th><th>ตรวจรับ / Checked</th><th>สถานะ / Status</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="ft">เทียบใบลงเวลา / Compare with the time sheet: D ซ่อมเครื่อง / Machine repair ${fmt(dMin)} นาที / min · E ซ่อมแม่พิมพ์ / Mold repair ${fmt(eMin)} นาที / min</p>
+      ${pics.length ? `<div class="pics">${pics.join("")}</div>` : ""}`;
+  };
+  const sum = (list, k) => list.reduce((a, r) => a + num(r[k]), 0);
+  async function printReport() {
     const h = header();
     const rows = sent;
     if (!rows.length && !confirm("กะนี้ยังไม่มีรายการที่ส่งเข้า Google Sheet ต้องการพิมพ์ใบรายงานเปล่าหรือไม่?")) return;
+    setStatus("กำลังรวมบันทึกการซ่อม… / Adding repair records…");
+    const repairs = await loadRepairs();
     const cavity = num(h.cavity) || 1;
-    const sum = (list, k) => list.reduce((a, r) => a + num(r[k]), 0);
     const target = (r) => r.activityCode === "A" ? (num(r.speedTargetQty) || Math.round(num(r.machineSpeed) * num(r.minutes) * cavity)) : 0;
     const aRows = rows.filter((r) => r.activityCode === "A");
     const good = sum(rows, "goodQty"), ng = sum(rows, "ngQty"), test = sum(rows, "testQty");
@@ -412,7 +434,7 @@
       .kp{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}.kp div{background:#f1f6fb;border-radius:5px;padding:6px 8px}.kp span{display:block;color:#5b7690;font-size:9px}.kp b{font-size:15px}
       table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #c9d8e8;padding:3px 5px;vertical-align:top}th{background:#0f2a44;color:#fff;font-size:9.5px;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.blk{font-weight:700;background:#f1f6fb;white-space:nowrap}tr.empty td{color:#8aa0b5;text-align:center}tr.empty td.blk{text-align:left;color:#0f2a44}
       h2{font-size:12px;margin:10px 0 2px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}.sign div{border-top:1px solid #0f2a44;padding-top:4px;text-align:center;color:#4a647d}
-      .ft{margin-top:10px;color:#7890a6;font-size:9px}tfoot td{font-weight:700;background:#f1f6fb}
+      .ft{margin-top:10px;color:#7890a6;font-size:9px}tfoot td{font-weight:700;background:#f1f6fb}img.sig{height:26px;margin-top:2px}.pics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}.pics figure{margin:0;break-inside:avoid}.pics img{width:100%;height:110px;object-fit:cover;border:1px solid #c9d8e8;border-radius:4px}.pics figcaption{font-size:8.5px;color:#5b7690}small{color:#5b7690}
     </style></head><body>
       <div class="hd"><div><h1>ใบรายงานการผลิตประจำกะ</h1><p>Shift Production Report · JRTL-PS</p></div><div class="r"><b>${esc(machineName)}</b><p>พิมพ์ ${dateLabel(issued.date)} ${issued.time}</p></div></div>
       <div class="meta"><div><span>เครื่องจักร</span><b>${esc(machineName)}</b></div><div><span>วันที่ผลิต</span><b>${dateLabel(h.date)}</b></div><div><span>กะ</span><b>${shiftLabel(h.shift)}</b></div><div><span>ผู้กรอก</span><b>${esc(people.join(", ") || h.employee || "—")}</b></div></div>
@@ -421,6 +443,7 @@
       <tfoot><tr><td colspan="4">รวมทั้งกะ</td><td class="n">${fmt(allMin)}</td><td class="n">${fmt(good)}</td><td class="n">${fmt(ng)}</td><td class="n">${tgt ? fmt(tgt) : ""}</td><td class="n">${tgt ? fmt((good + ng) / tgt * 100, 0) + "%" : ""}</td><td colspan="2"></td></tr></tfoot></table>
       <div class="two"><div><h2>สรุปตามรุ่นงาน</h2><table><thead><tr><th>Part No.</th><th>รุ่น</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">เวลาผลิต</th></tr></thead><tbody>${parts.map(([p, n, g, x, m]) => `<tr><td>${esc(p)}</td><td>${esc(n)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td><td class="n">${dur(m)}</td></tr>`).join("") || `<tr class="empty"><td colspan="5">—</td></tr>`}</tbody></table></div>
       <div><h2>เวลาหยุด / กิจกรรมอื่น</h2><table><thead><tr><th>รหัส</th><th>กิจกรรม</th><th class="n">นาที</th></tr></thead><tbody>${stops.map(([c, th, m]) => `<tr><td><b>${c}</b></td><td>${th}</td><td class="n">${fmt(m)}</td></tr>`).join("") || `<tr class="empty"><td colspan="3">ไม่มีเวลาหยุด</td></tr>`}</tbody></table></div></div>
+      ${repairSection(repairs)}
       <div class="sign"><div>ผู้กรอก / Operator</div><div>หัวหน้างาน / Leader</div><div>QC / ผู้ตรวจสอบ</div></div>
       <p class="ft">รหัส: ${CODES.map(([c, th]) => `${c} ${th}`).join(" · ")} · ยอดตามความเร็ว = ความเร็ว × นาทีผลิต (A) × คาวิตี้</p>
     </body></html>`;
@@ -516,6 +539,12 @@
     document.title = `${machineName || "ใบลงเวลา"} · ใบลงเวลา 2 ชม. · JRTL-PS`;
     const mon = $("monitor-link");
     if (mon) { const u = new URL("./machine-2h-monitor.html", location.href); if (machineId) u.searchParams.set("id", machineId); if (machineName) u.searchParams.set("name", machineName); mon.href = u.href; }
+    for (const [id, page, extra] of [["repair-machine-link", "./repair-entry.html", { type: "machine" }], ["repair-mold-link", "./repair-entry.html", { type: "mold" }], ["archive-link", "./shift-report-archive.html", {}]]) {
+      const a = $(id); if (!a) continue;
+      const u = new URL(page, location.href); Object.entries(extra).forEach(([k, v]) => u.searchParams.set(k, v));
+      if (machineId) u.searchParams.set("id", machineId); if (machineName) u.searchParams.set("name", machineName);
+      a.href = u.href;
+    }
     if (!machineName) setStatus("กรุณาเปิดจากบัตรเครื่องหรือสแกน QR ประจำเครื่อง", "error");
   }
   function matchProduct(changed) {
@@ -609,6 +638,9 @@
     const now = bkk(), hour = +now.time.slice(0, 2);
     $("shift").value = hour >= 20 || hour < 8 ? "night" : "day";
     $("date").value = $("shift").value === "night" && hour < 8 ? bkk(new Date(Date.now() - 864e5)).date : now.date;
+    // Opened from the report archive: ?date=YYYY-MM-DD&shift=day|night[&report=1]
+    if (/^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "")) $("date").value = params.get("date");
+    if (params.get("shift") === "day" || params.get("shift") === "night") $("shift").value = params.get("shift");
     try { const f = JSON.parse(localStorage.getItem(`jrtl-shift-blocks-form-v1:${machineName.toLowerCase()}`) || "null"); if (f) { for (const [k, id] of [["employee", "employee"], ["productName", "product"], ["partNo", "part"], ["step", "step"], ["speed", "speed"], ["cavity", "cavity"], ["material", "material"]]) if (f[k]) $(id).value = f[k]; } } catch {}
     const qr = sessionStorage.getItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`);
     if (qr) { $("employee").value = clean(qr); sessionStorage.removeItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`); }
@@ -626,7 +658,7 @@
     for (const id of ["part", "speed"]) $(id).addEventListener("change", () => { blocks.forEach((b) => { if (!isDirty(b)) b.rows = [newRow(b)]; }); saveDraft(); renderBlocks(); });
     $("clear-shift").addEventListener("click", clearShift); $("clear-auth-submit").addEventListener("click", reauth);
     window.addEventListener("beforeunload", saveDraft);
-    void loadMachineData().then(() => { loadDraft(); renderAll(); return loadSent(); });
+    void loadMachineData().then(() => { loadDraft(); renderAll(); return loadSent(); }).then(() => { if (params.get("report") === "1") void printReport(); });
   }
   init();
 })();

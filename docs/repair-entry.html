@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ใบบันทึกการซ่อม / Repair record · JRTL-PS</title><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214"></head>
+<body><main class="rp">
+  <header class="rp-top" id="rp-top">
+    <div>
+      <p class="rp-eyebrow" id="r-eyebrow">JRTL PRODUCTION</p>
+      <h1 id="r-title">ใบบันทึกการซ่อม / Repair record</h1>
+      <p class="rp-machine" id="r-machine">กำลังโหลด… / Loading…</p>
+    </div>
+    <nav class="rp-top-links">
+      <a class="rp-btn rp-btn-light" id="r-other" href="#">⇄</a>
+      <a class="rp-btn rp-btn-light" id="r-sheet" href="./machine-time-sheet.html">🕑 ใบลงเวลา / Time sheet</a>
+      <a class="rp-btn rp-btn-light" id="r-archive" href="./shift-report-archive.html">🗂 รายงานย้อนหลัง / Past reports</a>
+    </nav>
+  </header>
+
+  <form id="r-form" novalidate>
+    <section class="rp-panel">
+      <h2>1 · ข้อมูลงาน / Job</h2>
+      <div class="rp-grid">
+        <label class="rp-field"><span>วันที่ผลิต / Production date <b>*</b></span><input id="r-date" type="date" required></label>
+        <label class="rp-field"><span>กะ / Shift <b>*</b></span><select id="r-shift"><option value="day">กลางวัน / Day 08:00–20:00</option><option value="night">กลางคืน / Night 20:00–08:00</option></select></label>
+        <label class="rp-field"><span>ผู้แจ้งซ่อม / Reported by</span><input id="r-reporter" maxlength="120" autocomplete="name" placeholder="ชื่อพนักงานผลิต / Operator name"></label>
+        <label class="rp-field mold-only"><span>Part No. <b>*</b></span><input id="r-part" list="r-part-list" maxlength="120" placeholder="รหัสชิ้นงาน / Part number"><datalist id="r-part-list"></datalist></label>
+        <label class="rp-field mold-only wide"><span>ชื่องาน / Part name</span><input id="r-product" maxlength="200"></label>
+        <label class="rp-field mold-only"><span>Step</span><input id="r-step" maxlength="40" placeholder="เช่น / e.g. 2/5"></label>
+        <label class="rp-field mold-only"><span>เลขแม่พิมพ์ / Mold No.</span><input id="r-tooling" maxlength="120" placeholder="ถ้ามี / If any"></label>
+      </div>
+    </section>
+
+    <section class="rp-panel">
+      <h2>2 · อาการและการซ่อม / Problem and repair</h2>
+      <label class="rp-field"><span>อาการเสีย / Problem <b>*</b></span><textarea id="r-problem" rows="3" maxlength="2000" required placeholder="เช่น เครื่องหยุดกลางจังหวะ, ชิ้นงานมีครีบ / e.g. stops mid-stroke, burr on parts"></textarea></label>
+      <div class="rp-field"><span>รายการซ่อม / Repair items</span>
+        <ol class="rp-items" id="r-items"></ol>
+        <button type="button" class="rp-btn" id="r-add-item">+ เพิ่มรายการ / Add item</button>
+      </div>
+      <div class="rp-grid two">
+        <label class="rp-field"><span>สาเหตุ / Cause</span><textarea id="r-cause" rows="2" maxlength="2000"></textarea></label>
+        <label class="rp-field"><span>อะไหล่ที่ใช้ / Parts used</span><textarea id="r-parts" rows="2" maxlength="2000" placeholder="ชื่อ · จำนวน / Name · qty"></textarea></label>
+      </div>
+    </section>
+
+    <section class="rp-panel">
+      <h2>3 · เวลาซ่อม / Repair time</h2>
+      <div class="rp-grid">
+        <div class="rp-field"><span>เริ่มซ่อม / Start <b>*</b></span><div class="rp-time"><input id="r-start" type="time" required><button type="button" class="rp-btn" data-now="r-start">ตอนนี้ / Now</button></div></div>
+        <div class="rp-field"><span>ซ่อมเสร็จ / Finish</span><div class="rp-time"><input id="r-end" type="time"><button type="button" class="rp-btn" data-now="r-end">ตอนนี้ / Now</button></div></div>
+        <div class="rp-field"><span>รวมเวลา / Duration</span><output id="r-minutes" class="rp-minutes">—</output></div>
+        <fieldset class="rp-field rp-status"><span>สถานะ / Status <b>*</b></span>
+          <label><input type="radio" name="r-status" value="done" checked> ✅ ซ่อมเสร็จ / Done</label>
+          <label><input type="radio" name="r-status" value="open"> ⏳ ยังไม่เสร็จ / Not finished</label>
+        </fieldset>
+      </div>
+    </section>
+
+    <section class="rp-panel">
+      <h2>4 · รูปถ่าย / Photos</h2>
+      <p class="rp-hint">ถ่ายก่อนและหลังซ่อม ได้สูงสุด 6 รูปต่อรายการ ระบบย่อรูปให้เอง / Before and after photos, up to 6 per repair; photos are resized automatically</p>
+      <label class="rp-btn rp-btn-primary rp-photo-pick">📷 ถ่ายรูป / เลือกรูป / Take or choose photos<input id="r-photo" type="file" accept="image/*" capture="environment" multiple hidden></label>
+      <div class="rp-photos" id="r-photos"></div>
+      <p class="rp-hint" id="r-photo-status"></p>
+    </section>
+
+    <section class="rp-panel">
+      <h2>5 · ลงชื่อ / Sign-off</h2>
+      <div class="rp-grid two">
+        <label class="rp-field"><span>ผู้ซ่อม / Repaired by <b>*</b></span><input id="r-repairer" maxlength="120" autocomplete="name" required></label>
+        <label class="rp-field"><span>ผู้ตรวจรับ (ฝ่ายผลิต) / Checked by (production)</span><input id="r-checker" maxlength="120"></label>
+      </div>
+      <div class="rp-field"><span>ลายเซ็นผู้ซ่อม / Repairer's signature <small id="r-sign-note"></small></span>
+        <canvas id="r-sign" class="rp-sign" width="600" height="180" aria-label="ช่องลายเซ็น / Signature pad"></canvas>
+        <button type="button" class="rp-btn" id="r-sign-clear">ล้างลายเซ็น / Clear signature</button>
+      </div>
+      <label class="rp-field"><span>หมายเหตุ / Note</span><textarea id="r-note" rows="2" maxlength="2000"></textarea></label>
+    </section>
+
+    <div class="rp-actions">
+      <button type="submit" class="rp-btn rp-btn-primary rp-big" id="r-save">💾 บันทึก / Save</button>
+      <button type="button" class="rp-btn" id="r-new">+ เริ่มใบใหม่ / New record</button>
+      <p class="rp-status-msg" id="r-msg" role="status" aria-live="polite"></p>
+    </div>
+  </form>
+
+  <section class="rp-panel">
+    <div class="rp-list-head"><h2>การซ่อมของกะนี้ / Repairs this shift</h2><button type="button" class="rp-btn" id="r-reload">รีเฟรช / Refresh</button></div>
+    <div id="r-list"><p class="rp-hint">กำลังโหลด… / Loading…</p></div>
+  </section>
+</main>
+<script src="./repair-entry.js?v=repair-20261214" defer></script></body></html>

@@ -660,6 +660,12 @@ function doGet(e) {
     if (action === "shiftActivity") {
       return jsonResponse(Object.assign({ ok: true }, getShiftActivity_(e.parameter || {})));
     }
+    if (action === "repairRecords") {
+      return jsonResponse({ ok: true, records: getRepairRecords_(e.parameter || {}) });
+    }
+    if (action === "shiftReportIndex") {
+      return jsonResponse({ ok: true, shifts: getShiftReportIndex_(e.parameter || {}) });
+    }
     if (action === "partSpecs") {
       return jsonResponse({ ok: true, parts: getMachinePartSpecs_(e.parameter || {}) });
     }
@@ -783,6 +789,7 @@ function doPost(e) {
     if (body.action === "customerComplaints") return jsonResponse(customerComplaints_(body.payload));
     if (body.action === "syncDieMaintenance") return jsonResponse(syncDieMaintenance_(body.payload));
     if (body.action === "backupDieMaintenance") return jsonResponse(backupDieMaintenance_(body.payload));
+    if (body.action === "saveRepairRecord") return jsonResponse({ ok: true, record: saveRepairRecord_(body.payload || {}) });
     if (body.action === "appendLog") {
       const log = appendLog(body.payload || {});
       return jsonResponse({ ok: true, log });
