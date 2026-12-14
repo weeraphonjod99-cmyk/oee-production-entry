@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>วิเคราะห์การผลิต / Production analytics · JRTL-PS</title><link rel="stylesheet" href="./production-analytics.css?v=pa-20261214"></head>
+<body><main class="pa">
+  <header class="pa-top">
+    <div>
+      <p class="pa-eyebrow">JRTL PRODUCTION SYSTEM</p>
+      <h1>วิเคราะห์การผลิต / Production analytics</h1>
+      <p class="pa-sub">ยอดดี (FG), NG, % Yield และชั่วโมงเครื่อง จากบันทึกการผลิตทุกเครื่อง / Good output (FG), NG, % yield and machine hours from every production record</p>
+    </div>
+    <div class="pa-top-side">
+      <div class="pa-top-btns">
+        <a class="pa-btn pa-btn-light" href="./production-tv.html">📺 จอ TV / TV ↗</a>
+        <button type="button" class="pa-btn pa-btn-light" id="a-pptx">📑 PowerPoint</button>
+      </div>
+      <span id="a-updated">กำลังโหลด… / Loading…</span>
+    </div>
+  </header>
+
+  <section class="pa-controls" aria-label="ตัวกรอง / Filters">
+    <label><span>ช่วงเวลา / Range</span><select id="a-range">
+      <option value="7">7 วันล่าสุด / Last 7 days</option>
+      <option value="30">30 วันล่าสุด / Last 30 days</option>
+      <option value="90">90 วันล่าสุด / Last 90 days</option>
+      <option value="month">เดือนนี้ / This month</option>
+      <option value="year">ปีนี้ / This year</option>
+      <option value="custom">กำหนดเอง / Custom</option>
+    </select></label>
+    <label><span>ตั้งแต่ / From</span><input type="date" id="a-from"></label>
+    <label><span>ถึง / To</span><input type="date" id="a-to"></label>
+    <div class="pa-seg-wrap"><span>แบ่งตาม / Group by</span>
+      <div class="pa-seg" id="a-period" role="group" aria-label="แบ่งตาม / Group by">
+        <button type="button" data-p="day">วัน<small>Day</small></button>
+        <button type="button" data-p="week">สัปดาห์<small>Week</small></button>
+        <button type="button" data-p="month">เดือน<small>Month</small></button>
+        <button type="button" data-p="quarter">ไตรมาส<small>Quarter</small></button>
+        <button type="button" data-p="year">ปี<small>Year</small></button>
+      </div>
+    </div>
+    <label><span>เครื่อง / Machine</span><select id="a-machine"></select></label>
+    <label class="pa-grow"><span>Part No. / ชื่องาน / Part</span><input id="a-part" list="a-parts" type="search" placeholder="ทุกรุ่น / All parts" autocomplete="off"><datalist id="a-parts"></datalist></label>
+    <label><span>กะ / Shift</span><select id="a-shift"><option value="">ทุกกะ / All</option><option value="d">กลางวัน / Day</option><option value="n">กลางคืน / Night</option></select></label>
+    <button type="button" class="pa-btn" id="a-refresh">รีเฟรช / Refresh</button>
+  </section>
+
+  <section class="pa-kpis" id="a-kpis" aria-live="polite"></section>
+
+  <section class="pa-grid">
+    <article class="pa-card" data-chart="yield">
+      <header><h2>% Yield แยกเครื่อง / % Yield by machine</h2><div class="pa-card-tools"></div></header>
+      <div class="pa-chart" id="c-yield"></div>
+      <p class="pa-note"><span id="n-yield"></span>% Yield = FG ÷ (FG + NG) × 100 · ไม่รวมงานทดลอง / test pieces excluded</p>
+    </article>
+    <article class="pa-card" data-chart="output">
+      <header><h2>ยอดผลิตตามช่วง / Output by period</h2><div class="pa-card-tools"></div></header>
+      <div class="pa-chart" id="c-output"></div>
+      <h3 class="pa-sub-h">ชั่วโมงเครื่อง / Machine hours</h3>
+      <div class="pa-chart pa-chart-sm" id="c-hours"></div>
+      <details class="pa-table"><summary>ตารางข้อมูล / Data table</summary><div id="t-output"></div></details>
+    </article>
+    <article class="pa-card" data-chart="ngrate">
+      <header><h2>% NG ตามช่วง / NG rate trend</h2><div class="pa-card-tools"></div></header>
+      <div class="pa-chart" id="c-ngrate"></div>
+      <p class="pa-note">% NG = NG ÷ (FG + NG) × 100 · เส้นประ = ค่าเฉลี่ยทั้งช่วง / dashed line = average for the range</p>
+    </article>
+    <article class="pa-card" data-chart="ngmachine">
+      <header><h2>Trend NG แยกเครื่อง / NG trend by machine</h2><div class="pa-card-tools"></div></header>
+      <div class="pa-chart" id="c-ngmachine"></div>
+      <p class="pa-note">5 เครื่องที่ NG มากที่สุด · % = NG ของเครื่อง ÷ ยอดผลิตรวมของช่วงนั้น × 100 · ระบบยังไม่บันทึกอาการ NG แยกรายการ จึงแยกตามเครื่องแทน / Top 5 machines by NG · % = machine NG ÷ total output of the period × 100 · NG symptoms are not recorded yet, so NG is split by machine</p>
+    </article>
+  </section>
+  <div class="pa-tip" id="a-tip" role="tooltip" hidden></div>
+</main>
+<script src="./vendor/pptxgen.bundle.js?v=3.12.0" defer></script>
+<script src="./chart-draw-tool.js?v=pa-20261214" defer></script>
+<script src="./production-analytics.js?v=pa-20261214" defer></script></body></html>

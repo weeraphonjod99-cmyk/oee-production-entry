@@ -1,0 +1,65 @@
+/* Production TV page (production-tv.html). Dark, large type for a wall screen. */
+:root { color-scheme: dark; --bg: #0b1726; --card: #12233a; --line: #23395a; --ink: #eef4fb; --muted: #9fb3c8;
+  --fg: #338ced; --ng: #eb6263; --target: #c9d4e0; --good: #22c55e; --warn: #f2a600; --bad: #ef4444; --stale: #64748b; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Sarabun", "Noto Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif; }
+.tv { padding: 14px 18px 20px; max-width: 1920px; margin: 0 auto; }
+.tv-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.tv-eyebrow { margin: 0; font-size: 13px; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+.tv-top h1 { margin: 2px 0; font-size: clamp(26px, 3vw, 44px); line-height: 1.1; }
+.tv-shift { margin: 0; font-size: clamp(16px, 1.5vw, 22px); color: #cfe0f1; }
+.tv-top-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; color: var(--muted); font-size: 13px; text-align: right; }
+.tv-clock { font-size: clamp(34px, 4vw, 60px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.tv-btns { display: flex; gap: 8px; }
+.tv-btn { padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: none; }
+.tv-btn:hover { background: #1a3150; }
+
+.tv-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.tv-kpi { padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.tv-kpi span { display: block; font-size: clamp(13px, 1.1vw, 17px); font-weight: 700; color: var(--muted); }
+.tv-kpi strong { display: block; margin: 4px 0 2px; font-size: clamp(30px, 3.4vw, 58px); line-height: 1; font-variant-numeric: tabular-nums; }
+.tv-kpi small { color: var(--muted); font-size: clamp(12px, .9vw, 15px); }
+.tv-kpi.good strong { color: var(--good); } .tv-kpi.warn strong { color: var(--warn); } .tv-kpi.bad strong { color: var(--bad); }
+.tv-kpi i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 3px; }
+
+.tv-main { display: grid; grid-template-columns: 1.25fr 1fr .8fr; gap: 12px; margin-bottom: 12px; }
+.tv-card { min-width: 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.tv-card h2 { margin: 0 0 8px; font-size: clamp(15px, 1.2vw, 19px); }
+.tv-chart { position: relative; height: clamp(240px, 30vh, 380px); }
+.tv-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tv-empty { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 16px; text-align: center; }
+.tv-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.tv-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.tv-legend i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; }
+.tv-legend i.line { height: 3px; } .tv-legend i.dash { height: 0; border-top: 3px dashed var(--target); background: none !important; }
+.tv-legend i.run, .tv-m.run .tv-dot { background: var(--good); }
+.tv-legend i.stop, .tv-m.stop .tv-dot { background: var(--warn); }
+.tv-legend i.repair, .tv-m.repair .tv-dot { background: var(--bad); }
+.tv-legend i.stale, .tv-m.stale .tv-dot { background: var(--stale); }
+
+.tv-models table { width: 100%; border-collapse: collapse; font-size: clamp(13px, 1vw, 16px); }
+.tv-models th, .tv-models td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.tv-models th { color: var(--muted); font-size: 12px; font-weight: 700; }
+.tv-models th:first-child, .tv-models td:first-child { text-align: left; }
+.tv-models td:first-child small { display: block; color: var(--muted); font-size: 12px; }
+
+.tv-machines { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.tv-m { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #0f1e33; }
+.tv-m header { display: flex; align-items: center; gap: 8px; font-size: clamp(16px, 1.2vw, 20px); font-weight: 800; }
+.tv-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.tv-m .st { margin-left: auto; max-width: 45%; font-size: 12px; font-weight: 700; color: var(--muted); text-align: right; }
+.tv-m.run { border-color: #22c55e66; } .tv-m.repair { border-color: #ef444499; background: #2a1420; } .tv-m.stop { border-color: #f2a60066; }
+.tv-m p { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-m .q { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; }
+.tv-m .q strong { font-size: clamp(22px, 1.8vw, 30px); font-variant-numeric: tabular-nums; }
+.tv-m .q span { font-size: 18px; font-weight: 800; text-align: right; line-height: 1.1; }
+.tv-m .q span small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.tv-bar { height: 6px; margin-top: 6px; border-radius: 3px; background: #23395a; overflow: hidden; }
+.tv-bar b { display: block; height: 100%; border-radius: 3px; background: var(--fg); }
+.tv-note { margin: 10px 2px 0; color: var(--muted); font-size: 13px; }
+
+.tv-tip { position: fixed; z-index: 50; max-width: 340px; padding: 9px 11px; border-radius: 8px; background: #000d; border: 1px solid var(--line); color: #fff; font-size: 13px; line-height: 1.45; pointer-events: none; }
+.tv-tip b { display: block; margin-bottom: 3px; }
+
+@media (max-width: 1200px) { .tv-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tv-main { grid-template-columns: 1fr 1fr; } .tv-models { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .tv-top { flex-direction: column; } .tv-top-side { align-items: flex-start; text-align: left; } .tv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tv-main { grid-template-columns: 1fr; } }

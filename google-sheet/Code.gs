@@ -663,6 +663,9 @@ function doGet(e) {
     if (action === "repairRecords") {
       return jsonResponse({ ok: true, records: getRepairRecords_(e.parameter || {}) });
     }
+    if (action === "productionDaily") {
+      return jsonResponse(Object.assign({ ok: true }, getProductionDaily_(e.parameter || {})));
+    }
     if (action === "shiftReportIndex") {
       return jsonResponse({ ok: true, shifts: getShiftReportIndex_(e.parameter || {}) });
     }
