@@ -3,13 +3,14 @@
 // GET ?action=productionDaily[&from=YYYY-MM-DD&to=YYYY-MM-DD][&refresh=1]
 // Reads every production log once, removes duplicates the same way as the KPI sheets
 // (dedupeKpiLogs), then adds them up per date × shift × machine × Part No. Reading all logs takes
-// about a minute, so the summary is kept in the script cache for 20 minutes.
+// about a minute, so the summary is kept in the script cache for 30 minutes; the KPI refresh
+// (every 10 minutes, refreshKpiSheets) rebuilds it from the logs it already read.
 //
 // Response: { ok, generatedAt, machines: [name], parts: [[partNo, productName]],
 //   rows: [[date, shift ("d"|"n"), machineIndex, partIndex, good, ng, test, workMin, runMin, targetQty]] }
 
 const PRODUCTION_DAILY_CACHE_KEY_ = "productionDaily:v1";
-const PRODUCTION_DAILY_CACHE_SECONDS_ = 20 * 60;
+const PRODUCTION_DAILY_CACHE_SECONDS_ = 30 * 60;
 const PRODUCTION_DAILY_CHUNK_ = 90000;
 
 function getProductionDaily_(params) {

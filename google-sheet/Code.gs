@@ -4863,6 +4863,8 @@ function refreshKpiSheets() {
   ensureKpiAutoRefreshTrigger();
   const capacityLookup = {};
   const rawLogs = getLogs(100000);
+  // The analytics page reads the same logs: refresh its cached summary while they are in memory.
+  try { writeProductionDailyCache_(buildProductionDaily_(rawLogs)); } catch (error) { console.error("productionDaily cache refresh failed: " + error); }
   const logs = dedupeKpiLogs(rawLogs, capacityLookup);
   const duplicateRowsRemoved = rawLogs.length - logs.length;
   const machineRows = buildKpiMachineRows(logs);
