@@ -102,7 +102,7 @@ jobs:
             if echo "$body" | grep -q '"records"'; then echo "API ใช้งานได้ / API is live"; exit 0; fi
             sleep 10
           done
-          echo "::error::API ไม่ตอบ action ใหม่หลัง deploy / API did not answer the new action"
+          echo "::error::API ไม่ตอบ action ใหม่หลัง deploy ถ้ามีสิทธิ์ใหม่ ให้เปิด Apps Script แล้วกด ▶ ฟังก์ชันใดก็ได้เพื่ออนุญาต / API did not answer the new action; if new permissions are needed, run any function in the Apps Script editor to authorize"
           exit 1
 
       - name: Remove credentials
