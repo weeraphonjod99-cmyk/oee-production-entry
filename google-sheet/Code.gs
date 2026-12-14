@@ -657,6 +657,9 @@ function doGet(e) {
     if (action === "shiftBlocks") {
       return jsonResponse({ ok: true, rows: getShiftBlocks_(e.parameter || {}) });
     }
+    if (action === "shiftActivity") {
+      return jsonResponse(Object.assign({ ok: true }, getShiftActivity_(e.parameter || {})));
+    }
     if (action === "partSpecs") {
       return jsonResponse({ ok: true, parts: getMachinePartSpecs_(e.parameter || {}) });
     }
@@ -1236,6 +1239,32 @@ function getShiftBlocks_(params) {
   }
   result.forEach(function(entry) { entry.version = versions[entry.submissionId] || entry.submittedAt; });
   return result.slice(-500);
+}
+
+// Every machine's time records for one shift (2-hour monitor, "all active machines" view):
+// rows from the 2-hour block sheet and from the older per-interval sheet, read as shown text.
+function getShiftActivity_(params) {
+  const date = String(params.date || "").trim();
+  const shift = String(params.shift || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (shift !== "day" && shift !== "night")) {
+    throw new Error("Production date and shift are required");
+  }
+  const read = function(name) {
+    const sheet = timeSheetSheet_(name);
+    if (!sheet || sheet.getLastRow() < 2) return [];
+    const width = sheet.getLastColumn();
+    const headers = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
+    const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getDisplayValues();
+    const out = [];
+    values.forEach(function(row) {
+      const entry = {};
+      headers.forEach(function(header, index) { if (header) entry[header] = row[index] || ""; });
+      if (formatRecordDate(entry.productionDate) !== date || toOriginalShift(entry.shift) !== toOriginalShift(shift)) return;
+      out.push(entry);
+    });
+    return out.slice(-3000);
+  };
+  return { blocks: read(SHIFT_BLOCK_SHEET), intervals: read(TIME_INTERVAL_SHEET) };
 }
 
 function validateTimeIntervals(raw) {
