@@ -81,6 +81,28 @@
 
   // ---------- evaluation ----------
   const sentRowsOf = (i) => sent.filter((r) => r._block === i);
+  // A machine can run several parts at the same time (one stroke makes more than one Part No.):
+  // production rows (A) of different Part No. may share the same minutes; each job then gets the full time.
+  // Anything else may not overlap. Machine time (the "x / 120" cover) counts shared minutes once.
+  const partKey = (p) => clean(p || header().partNo).toLowerCase();
+  const canShare = (a, b) => a.code === "A" && b.code === "A" && partKey(a.part) !== partKey(b.part);
+  const unionMin = (spans) => {
+    const list = spans.filter((x) => x.to > x.from).sort((a, b) => a.from - b.from);
+    let total = 0, end = -Infinity;
+    for (const x of list) { if (x.from >= end) { total += x.to - x.from; end = x.to; } else if (x.to > end) { total += x.to - end; end = x.to; } }
+    return total;
+  };
+  const sentSpans = (i, skipId) => sentRowsOf(i).filter((r) => !skipId || r.submissionId !== skipId)
+    .map((r) => ({ from: toShift(r.startTime), to: toShiftEnd(r.endTime), code: r.activityCode, part: r.partNo, n: -1 }))
+    .filter((x) => x.from !== null && x.to !== null);
+  const sentMin = (i, f = () => true) => Math.min(BLOCK_MIN, unionMin(sentSpans(i).filter(f)));
+  const coverMin = (blk, i) => Math.min(BLOCK_MIN, unionMin(draftSpans(blk).concat(sentSpans(i, blk.editing?.id))));
+  const draftSpans = (blk) => blk.rows.map((r, n) => ({ from: toShift(r.start), to: toShiftEnd(r.end), code: r.code, part: r.partNo, n })).filter((x) => x.from !== null && x.to !== null);
+  const togetherRows = (blk) => {
+    const list = draftSpans(blk), out = new Set();
+    list.forEach((a) => list.forEach((b) => { if (a.n !== b.n && a.from < b.to && b.from < a.to && canShare(a, b)) out.add(a.n); }));
+    return out;
+  };
   const evaluateBlock = (blk, i) => {
     const errors = [];
     const spans = [];
@@ -94,13 +116,20 @@
       }
       for (const k of ["good", "ng", "test"]) { const v = r[k]; if (v !== "" && (!Number.isInteger(Number(v)) || Number(v) < 0)) errors.push(`รายการ ${n + 1}: ยอดต้องเป็นจำนวนเต็มไม่ติดลบ`); }
       if (r.code !== "A" && (num(r.good) || num(r.ng))) errors.push(`รายการ ${n + 1}: ใส่ยอดได้เฉพาะรหัส A ผลิตงาน`);
-      spans.push({ from, to, n });
+      spans.push({ from, to, n, code: r.code, part: r.partNo });
     });
     // Do not overlap activities that were already sent for this block (unless we are editing that submission).
-    sentRowsOf(i).filter((r) => !blk.editing || r.submissionId !== blk.editing.id).forEach((r) => { const from = toShift(r.startTime), to = toShiftEnd(r.endTime); if (from !== null && to !== null) spans.push({ from, to, n: -1 }); });
-    spans.sort((a, b) => a.from - b.from);
-    for (let k = 1; k < spans.length; k++) if (spans[k].from < spans[k - 1].to) { errors.push(spans[k].n < 0 || spans[k - 1].n < 0 ? "ช่วงเวลาทับกับรายการที่ส่งแล้ว" : `รายการ ${spans[k - 1].n + 1} กับ ${spans[k].n + 1}: เวลาทับกัน`); break; }
-    const minutes = blk.rows.reduce((a, r) => { const f = toShift(r.start), t = toShiftEnd(r.end); return a + (f !== null && t !== null && t > f ? t - f : 0); }, 0);
+    spans.push(...sentSpans(i, blk.editing?.id));
+    clash: for (let a = 0; a < spans.length; a++) for (let b = a + 1; b < spans.length; b++) {
+      const x = spans[a], y = spans[b];
+      if (x.n < 0 && y.n < 0) continue;
+      if (x.from < y.to && y.from < x.to && !canShare(x, y)) {
+        const pair = x.n < 0 || y.n < 0 ? "ช่วงเวลาทับกับรายการที่ส่งแล้ว / Overlaps a sent record" : `รายการ ${Math.min(x.n, y.n) + 1} กับ ${Math.max(x.n, y.n) + 1}: เวลาทับกัน / times overlap`;
+        errors.push(x.code === "A" && y.code === "A" ? `${pair} — ผลิตพร้อมกันได้เฉพาะ Part No. ต่างกัน / only different Part No. can run at the same time` : pair);
+        break clash;
+      }
+    }
+    const minutes = unionMin(spans.filter((x) => x.n >= 0));
     return { errors: [...new Set(errors)], minutes };
   };
 
@@ -265,9 +294,9 @@
     const opt = (v, sel) => `<option value="${pad(v)}"${v === sel ? " selected" : ""}>${pad(v)}</option>`;
     return `<span class="tp" data-tp="${k}"><select data-tp-part="h" aria-label="${k === "start" ? "ชั่วโมงเริ่ม / Start hour" : "ชั่วโมงสิ้นสุด / End hour"}"${disabled}>${h === null ? '<option value="">--</option>' : ""}${hours.map((v) => opt(v, h)).join("")}</select><b>:</b><select data-tp-part="m" aria-label="${k === "start" ? "นาทีเริ่ม / Start minute" : "นาทีสิ้นสุด / End minute"}"${disabled}>${mm === null ? '<option value="">--</option>' : ""}${mins.map((v) => opt(v, mm)).join("")}</select><input type="hidden" data-k="${k}" value="${esc(value)}"></span>`;
   }
-  function rowHtml(r, n, disabled, blk) {
+  function rowHtml(r, n, disabled, blk, together = false) {
     const isA = r.code === "A";
-    return `<div class="row${isA ? "" : " is-stop"}" data-row="${n}">
+    return `<div class="row${isA ? "" : " is-stop"}${together ? " is-together" : ""}" data-row="${n}">${together ? `<span class="together-chip">ผลิตพร้อมกัน / Same time</span>` : ""}
       <div class="f f-time"><span>เริ่ม / Start</span>${timePicker("start", r.start, blk, disabled)}</div>
       <div class="f f-time"><span>ถึง / End</span>${timePicker("end", r.end, blk, disabled)}</div>
       <label class="f f-code"><span>รหัส / ทำอะไร</span><select data-k="code" class="code-${r.code}"${disabled}>${codeOptions(r.code)}</select></label>
@@ -295,7 +324,7 @@
     const nowMin = h.date === now.date || (h.shift === "night" && now.date > h.date) ? toShift(now.time) : null;
     $("blocks").innerHTML = blocks.map((blk, i) => {
       const done = sentRowsOf(i);
-      const doneMin = done.reduce((a, r) => a + num(r.minutes), 0);
+      const doneMin = sentMin(i);
       const doneGood = done.reduce((a, r) => a + num(r.goodQty), 0), doneNg = done.reduce((a, r) => a + num(r.ngQty), 0);
       const dirty = isDirty(blk);
       const ev = evaluateBlock(blk, i);
@@ -311,11 +340,12 @@
           ${!showForm && state === "partial" ? `<button type="button" class="button small" data-act="open">+ เพิ่มรายการในช่วงนี้</button>` : ""}
         </header>
         ${sentTable(done)}
-        ${showForm ? `<div class="rows">${blk.rows.map((r, n) => rowHtml(r, n, disabled, blk)).join("")}</div>
+        ${showForm ? `<div class="rows">${(() => { const tg = togetherRows(blk); return blk.rows.map((r, n) => rowHtml(r, n, disabled, blk, tg.has(n))).join(""); })()}</div>
           ${ev.errors.length && dirty ? `<p class="block-err">${esc(ev.errors[0])}</p>` : ""}
           <div class="block-actions">
             <button type="button" class="button small" data-act="split"${disabled}>+ แบ่งช่วง / เพิ่มกิจกรรม</button>
-            <span class="cover">${ev.minutes + (blk.editing ? 0 : doneMin)} / ${BLOCK_MIN} นาที</span>
+            <button type="button" class="button small" data-act="together"${disabled} title="เครื่องผลิตหลาย Part No. ในเวลาเดียวกัน / The machine makes more than one Part No. at once">+ งานที่ผลิตพร้อมกัน / Same-time job</button>
+            <span class="cover">${coverMin(blk, i)} / ${BLOCK_MIN} นาที</span>
             ${blk.editing ? `<button type="button" class="button small" data-act="cancel"${disabled}>ยกเลิกแก้ไข</button>` : dirty ? `<button type="button" class="button small ghost-btn" data-act="reset"${disabled}>ล้างร่าง</button>` : ""}
             <button type="button" class="button primary small" data-act="send"${disabled}>${blk.sending ? "กำลังส่ง…" : blk.editing ? "บันทึกแก้ไข" : "ส่งช่วงนี้"}</button>
           </div>` : ""}
@@ -331,7 +361,7 @@
     const stopMin = sum("minutes", (r) => r.activityCode !== "A");
     const cavity = num(h.cavity) || 1;
     const speedTarget = rows.filter((r) => r.activityCode === "A").reduce((a, r) => a + (num(r.speedTargetQty) || num(r.machineSpeed) * num(r.minutes) * cavity), 0);
-    const doneBlocks = blocks.filter((b, i) => sentRowsOf(i).reduce((a, r) => a + num(r.minutes), 0) >= BLOCK_MIN).length;
+    const doneBlocks = blocks.filter((b, i) => sentMin(i) >= BLOCK_MIN).length;
     const pct = speedTarget > 0 ? (good + ng) / speedTarget : null;
     const people = [...new Set(rows.map((r) => clean(r.entryUser)).filter(Boolean))];
     $("kpis").innerHTML = [
@@ -341,7 +371,7 @@
       ["ช่วงที่ส่งครบ", `${doneBlocks}/6`, "ช่วง", people.length ? `ผู้กรอก: ${people.join(", ")}` : "ยังไม่มีผู้ส่ง"],
     ].map(([l, v, u, s]) => `<div class="kpi"><span>${l}</span><strong>${v}${u ? ` <em>${u}</em>` : ""}</strong><small>${esc(s)}</small></div>`).join("");
     // Timeline: one cell per block, filled by the share of minutes already sent.
-    $("progress").innerHTML = blocks.map((b, i) => { const m = Math.min(BLOCK_MIN, sentRowsOf(i).reduce((a, r) => a + num(r.minutes), 0)); const a = Math.min(m, sentRowsOf(i).filter((r) => r.activityCode === "A").reduce((x, r) => x + num(r.minutes), 0)); return `<button type="button" class="tl" data-goto="${i}" title="${b.label}: ส่งแล้ว ${dur(m)}"><span class="tl-bar"><i class="tl-a" style="width:${a / BLOCK_MIN * 100}%"></i><i class="tl-s" style="width:${(m - a) / BLOCK_MIN * 100}%"></i></span><span class="tl-label">${b.start}</span></button>`; }).join("");
+    $("progress").innerHTML = blocks.map((b, i) => { const m = sentMin(i); const a = Math.min(m, sentMin(i, (x) => x.code === "A")); return `<button type="button" class="tl" data-goto="${i}" title="${b.label}: ส่งแล้ว ${dur(m)}"><span class="tl-bar"><i class="tl-a" style="width:${a / BLOCK_MIN * 100}%"></i><i class="tl-s" style="width:${(m - a) / BLOCK_MIN * 100}%"></i></span><span class="tl-label">${b.start}</span></button>`; }).join("");
     const byCode = CODES.filter(([c]) => c !== "A").map(([c, th]) => [c, th, sum("minutes", (r) => r.activityCode === c)]).filter((x) => x[2] > 0).sort((a, b) => b[2] - a[2]);
     $("code-bar").innerHTML = byCode.length ? `<span class="hint">เวลาหยุด/กิจกรรมอื่น:</span>${byCode.map(([c, th, m]) => `<span class="pill"><span class="code-chip code-${c}">${c}</span> ${th} <b>${dur(m)}</b></span>`).join("")}` : "";
     const src = { blocks: "ข้อมูลจาก Google Sheet", legacy: "ข้อมูลจาก Google Sheet (รูปแบบเดิม)", local: "แสดงรายการที่ส่งจากเครื่องนี้", offline: "เชื่อมต่อ Google Sheet ไม่ได้", "": "" }[sentSource] || "";
@@ -506,12 +536,18 @@
   function refreshBlockMeta(i) {
     const blk = blocks[i], el = $(`block-${i}`); if (!el) return;
     const ev = evaluateBlock(blk, i), done = sentRowsOf(i);
-    const doneMin = done.reduce((a, r) => a + num(r.minutes), 0);
+    const doneMin = sentMin(i);
     const doneGood = done.reduce((a, r) => a + num(r.goodQty), 0), doneNg = done.reduce((a, r) => a + num(r.ngQty), 0);
     const draftGood = blk.rows.reduce((a, r) => a + num(r.good), 0);
     const stats = el.querySelector(".block-stats");
     if (stats) stats.innerHTML = `${doneMin ? `<span>ส่งแล้ว <b>${fmt(doneGood)}</b> ชิ้น${doneNg ? ` · NG ${fmt(doneNg)}` : ""}</span>` : ""}<span>ร่าง <b>${fmt(draftGood)}</b> ชิ้น · ${dur(ev.minutes)}</span>`;
-    const cover = el.querySelector(".cover"); if (cover) cover.textContent = `${ev.minutes + (blk.editing ? 0 : doneMin)} / ${BLOCK_MIN} นาที`;
+    const cover = el.querySelector(".cover"); if (cover) cover.textContent = `${coverMin(blk, i)} / ${BLOCK_MIN} นาที`;
+    const tg = togetherRows(blk);
+    el.querySelectorAll("[data-row]").forEach((rowEl) => {
+      const on = tg.has(+rowEl.dataset.row); rowEl.classList.toggle("is-together", on);
+      const chip = rowEl.querySelector(".together-chip");
+      if (on && !chip) rowEl.insertAdjacentHTML("afterbegin", `<span class="together-chip">ผลิตพร้อมกัน / Same time</span>`); else if (!on) chip?.remove();
+    });
     let err = el.querySelector(".block-err");
     if (ev.errors.length) { if (!err) { err = document.createElement("p"); err.className = "block-err"; el.querySelector(".rows")?.after(err); } err.textContent = ev.errors[0]; }
     else err?.remove();
@@ -551,6 +587,15 @@
       if (lastEnd >= blk.to) { cut = Math.max(lastStart + 5, Math.round((lastStart + (lastEnd - lastStart) / 2) / 5) * 5); last.end = clockOf(cut); }
       if (cut >= blk.to) { setStatus(`ช่วง ${blk.label} เต็ม 120 นาทีแล้ว แก้เวลาสิ้นสุดของรายการก่อนหน้าก่อน`, "error"); return; }
       const r = newRow(blk, cut, blk.to); r.code = "B"; r.partNo = last.partNo; r.speed = last.speed; blk.rows.push(r);
+    }
+    if (act === "together") {
+      // A second job in the same minutes as the last production row: same start/end, its own Part No. and speed.
+      const src = [...blk.rows].reverse().find((r) => r.code === "A") || blk.rows[blk.rows.length - 1];
+      const r = newRow(blk); r.start = src.start; r.end = src.end; r.partNo = ""; r.speed = ""; blk.rows.push(r);
+      blk.open = true;
+      saveDraft(); renderBlocks(); renderSummary();
+      document.querySelector(`#block-${i} [data-row="${blk.rows.length - 1}"] [data-k="partNo"]`)?.focus();
+      return;
     }
     if (act === "remove") { const n = +btn.closest("[data-row]").dataset.row; blk.rows.splice(n, 1); if (!blk.rows.length) blk.rows = [newRow(blk)]; }
     if (act === "reset") { if (!confirm(`ล้างร่างของช่วง ${blk.label}?`)) return; Object.assign(blk, { rows: [newRow(blk)], touched: false, pending: [], open: false }); }
