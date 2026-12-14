@@ -47,3 +47,28 @@
 .tlp-nav[hidden] { display: none; }
 .tlp-prev { left: -8px; } .tlp-next { right: -8px; }
 @media (max-width: 700px) { .tlp-cols { grid-template-columns: 1fr; } .tlp-hint { flex-basis: 100%; } }
+
+/* Summary cards */
+.tlp-summary { margin: 14px 0 4px; display: grid; gap: 10px; }
+.tlp-sum-wait { margin: 0; padding: 12px; border: 1px dashed #bed5cc; border-radius: 10px; color: #5f7a71; font-size: 13px; }
+.tlp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tlp-kpi { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid #d3e4dc; border-radius: 10px; background: #fff; }
+.tlp-kpi span { font-size: 12px; font-weight: 700; color: #47635b; }
+.tlp-kpi strong { font-size: 28px; line-height: 1.15; color: #164b3b; }
+.tlp-kpi small { font-size: 11.5px; color: #6b847b; }
+.tlp-kpi-main { background: linear-gradient(135deg, #195c47, #237a5e); border-color: #195c47; }
+.tlp-kpi-main span, .tlp-kpi-main small { color: #d6efe4; }
+.tlp-kpi-main strong { color: #fff; }
+.tlp-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tlp-group { padding: 10px 12px; border: 1px solid #d3e4dc; border-radius: 10px; background: #fbfdfc; min-width: 0; }
+.tlp-group h4 { margin: 0 0 8px; font-size: 13px; color: #164b3b; }
+.tlp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tlp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid #bed5cc; border-radius: 999px; background: #fff; color: #23463b; font: inherit; font-size: 12.5px; cursor: pointer; }
+.tlp-chip b { padding: 1px 7px; border-radius: 999px; background: #e6f3ec; color: #164b3b; font-size: 12px; }
+.tlp-chip:hover { border-color: #195c47; background: #f1f8f4; }
+.tlp-chip.is-on { background: #195c47; border-color: #195c47; color: #fff; }
+.tlp-chip.is-on b { background: #fff; }
+.tlp-chip.is-none { cursor: default; color: #7a8f87; border-style: dashed; }
+.tlp-more { font-size: 12px; color: #6b847b; align-self: center; }
+.tlp-sum-note { margin: 0; font-size: 12px; color: #6b847b; }
+@media (max-width: 900px) { .tlp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tlp-groups { grid-template-columns: 1fr; } }
