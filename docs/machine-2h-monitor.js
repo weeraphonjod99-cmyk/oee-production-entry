@@ -112,7 +112,7 @@
   function summarize(list, shift, prods = products) {
     const blocks = Array.from({ length: 6 }, (_, i) => {
       const from = base(shift) + i * BLOCK_MIN;
-      return { i, from, label: `${clockOf(from)}–${clockOf(from + BLOCK_MIN)}`, good: 0, ng: 0, test: 0, codes: {}, runMin: 0, speedMin: 0, cavity: 0, parts: new Set(), rows: 0, users: new Set() };
+      return { i, from, label: `${clockOf(from)}–${clockOf(from + BLOCK_MIN)}`, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set() };
     });
     for (const r of list) {
       let i = -1;
@@ -123,14 +123,31 @@
       const b = blocks[i], code = clean(r.activityCode).toUpperCase(), min = num(r.minutes);
       b.rows++; b.good += num(r.goodQty); b.ng += num(r.ngQty); b.test += num(r.testQty);
       b.codes[code] = (b.codes[code] || 0) + min;
-      if (code === "A" && num(r.machineSpeed) > 0) { b.runMin += min; b.speedMin += num(r.machineSpeed) * min; }
+      // Speed per job (Part No.): a machine can make several parts in the same minutes, each with its own target.
+      if (code === "A" && num(r.machineSpeed) > 0) {
+        const key = clean(r.partNo).toLowerCase() || "-";
+        const j = b.jobs.get(key) || { runMin: 0, speedMin: 0, cavity: 0 };
+        j.runMin += min; j.speedMin += num(r.machineSpeed) * min; if (num(r.cavityQty) > 0) j.cavity = num(r.cavityQty);
+        b.jobs.set(key, j);
+        const f = minutesOf(r.startTime), t = minutesOf(r.endTime);
+        if (f !== null && t !== null) { const from = (f - base(shift) + 1440) % 1440; let to = (t - base(shift) + 1440) % 1440; if (to <= from) to += 1440; b.aSpans.push([from, to]); }
+      }
       if (num(r.cavityQty) > 0) b.cavity = num(r.cavityQty);
       if (clean(r.partNo)) b.parts.add(clean(r.partNo) + (clean(r.productName) ? ` · ${clean(r.productName)}` : ""));
       if (clean(r.entryUser)) b.users.add(clean(r.entryUser));
     }
     // Speed and cavity: the block's own run, otherwise the nearest block before (or after) it,
     // otherwise the last run of this machine from the product list.
-    const own = blocks.map((b) => b.runMin > 0 ? { speed: b.speedMin / b.runMin, cavity: b.cavity || 0 } : null);
+    // Each job's weight = its run minutes / the block's production minutes counted once. Jobs made at the same
+    // time (same minutes) both weigh 1, so their targets add up; jobs made one after another share the block.
+    const unionOf = (spans) => { let total = 0, end = -Infinity; [...spans].sort((a, b) => a[0] - b[0]).forEach(([f, t]) => { if (f >= end) { total += t - f; end = t; } else if (t > end) { total += t - end; end = t; } }); return total; };
+    const own = blocks.map((b) => {
+      if (!b.jobs.size) return null;
+      const jobs = [...b.jobs.values()], sumRun = jobs.reduce((a, j) => a + j.runMin, 0);
+      const runOnce = unionOf(b.aSpans) || sumRun;
+      b.runOnce = Math.min(BLOCK_MIN, runOnce);
+      return jobs.map((j) => ({ speed: j.speedMin / j.runMin, cavity: j.cavity || b.cavity || 0, weight: Math.min(1, j.runMin / runOnce) }));
+    });
     const fallback = (() => {
       const p = [...prods].filter((x) => num(x.machineSpeed) > 0).sort((a, b) => String(b.lastDate).localeCompare(String(a.lastDate)))[0];
       return p ? { speed: num(p.machineSpeed), cavity: num(p.cavityQty) || 1, part: p.partNo } : null;
@@ -140,12 +157,15 @@
       for (let k = i - 1; !spec && k >= 0; k--) spec = own[k];
       for (let k = i + 1; !spec && k < 6; k++) spec = own[k];
       b.estimated = !own[i];
-      if (spec && !spec.cavity) spec = { ...spec, cavity: blocks.find((x) => x.cavity)?.cavity || 1 };
-      if (!spec && fallback) { spec = fallback; b.fromProducts = true; }
-      b.speed = spec ? spec.speed : 0; b.cavityUsed = spec ? spec.cavity || 1 : 0;
+      if (spec) spec = spec.map((x) => x.cavity ? x : { ...x, cavity: blocks.find((y) => y.cavity)?.cavity || 1 });
+      if (!spec && fallback) { spec = [fallback]; b.fromProducts = true; }
+      b.specs = spec || [];
+      b.speed = b.specs.length ? b.specs[0].speed : 0; b.cavityUsed = b.specs.length ? b.specs[0].cavity || 1 : 0;
+      b.speedText = b.specs.map((x) => `${+x.speed.toFixed(2)} × ${x.cavity || 1}`).join(" + ");
       const planned = PLANNED_CODES.reduce((a, c) => a + (b.codes[c] || 0), 0);
       b.available = Math.max(0, BLOCK_MIN - planned);
-      b.target = b.speed > 0 ? Math.round(b.speed * b.cavityUsed * b.available * TARGET_FACTOR) : null;
+      // Jobs made at the same time each get the full available minutes, so their targets add up.
+      b.target = b.specs.length ? Math.round(b.specs.reduce((a, x) => a + x.speed * (x.cavity || 1) * (x.weight ?? 1), 0) * b.available * TARGET_FACTOR) : null;
       b.output = b.good + b.ng;
       b.stops = Object.entries(b.codes).filter(([c, m]) => c !== "A" && m > 0).sort((x, y) => y[1] - x[1]);
     });
@@ -185,7 +205,7 @@
         if (b.target !== null) { total += b.target; if (b.rows || b.state === "missing" || b.state === "done") toNow += b.target; }
       });
       const last = [...blocks].reverse().find((b) => b.parts.size);
-      return { ...g, blocks, out, toNow: Math.round(toNow), total, sent, part: last ? [...last.parts].pop() : "", pct: toNow > 0 ? out / Math.round(toNow) : null };
+      return { ...g, blocks, out, toNow: Math.round(toNow), total, sent, part: last ? [...last.parts].join(" + ") : "", pct: toNow > 0 ? out / Math.round(toNow) : null };
     });
     const sum = (k) => list.reduce((a, m) => a + m[k], 0);
     const out = sum("out"), toNow = sum("toNow"), pct = toNow > 0 ? out / toNow : null;
@@ -258,8 +278,8 @@
         <div class="mon-pct">${b.rows && pct !== null ? `${Math.round(pct * 100)}%` : b.state === "missing" ? "ยังไม่ส่ง / Not sent" : "&nbsp;"}</div>
         <dl class="mon-meta">
           <div><dt>ดี / Good · NG</dt><dd>${fmt(b.good)} · ${fmt(b.ng)}</dd></div>
-          <div><dt>เดินเครื่อง / Run</dt><dd>${fmt(b.codes.A || 0)} นาที / min</dd></div>
-          <div><dt>ความเร็ว / Speed</dt><dd>${b.speed ? `${+b.speed.toFixed(2)} × ${b.cavityUsed}` : "—"}${b.estimated && b.speed ? ` <em title="ใช้ค่าจากช่วงอื่น / taken from another block">*</em>` : ""}</dd></div>
+          <div><dt>เดินเครื่อง / Run</dt><dd>${fmt(b.runOnce ?? (b.codes.A || 0))} นาที / min</dd></div>
+          <div><dt>ความเร็ว / Speed</dt><dd>${b.speedText || "—"}${b.estimated && b.speed ? ` <em title="ใช้ค่าจากช่วงอื่น / taken from another block">*</em>` : ""}</dd></div>
         </dl>
         ${b.stops.length ? `<ul class="mon-stops">${b.stops.map(([c, m]) => `<li><span class="mon-code mon-code-${c}">${c}</span>${esc((CODES[c] || [c, c]).join(" / "))}<b>${fmt(m)} นาที / min</b></li>`).join("")}</ul>` : ""}
         ${b.parts.size ? `<p class="mon-part" title="${esc([...b.parts].join(", "))}">${esc([...b.parts].join(", "))}</p>` : ""}
