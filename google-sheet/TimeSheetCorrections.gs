@@ -52,6 +52,7 @@ function updateTimeSheetSubmission_(p) {
     if (nextBlocks.length) { deleteShiftBlockRowsBySubmission_(id); appendShiftBlockRows_(id, changed, nextBlocks); }
     writeSerializedLogRow(logSheet, logRow, log);
     var formatted = updateFormattedOeeRow(log);
+    recordToolingShots_(id, Object.assign({}, changed, { date: first.productionDate, shift: first.shift, machineId: first.machineId, machineName: first.machineName, partNo: first.partNo, step: first.step }), true);
     appendSubmitHistory(Object.assign({}, changed, { note: 'แก้ไขรอบส่งเดิม ' + id }), 'แก้ไขยอดและช่วงเวลาที่ส่งแล้ว', formatted);
     return log;
   } finally { lock.releaseLock(); }
