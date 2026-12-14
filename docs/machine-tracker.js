@@ -1,9 +1,9 @@
-// Machine performance tracker: per machine (or all machines) by month, week or day —
+// Machine performance tracker: per machine (or all machines) by year, quarter, month, week or day —
 // output vs target, OEE (A × Q), actual run time vs downtime, downtime reasons, and a machine comparison table.
 // Relies on the shared helpers published by dashboard-overview.js (globalThis.__PD__).
 (() => {
   const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-  const PERIODS = { month: { n: 12, label: "รายเดือน", unit: "12 เดือน", one: "เดือน" }, week: { n: 12, label: "รายสัปดาห์", unit: "12 สัปดาห์", one: "สัปดาห์" }, day: { n: 31, label: "รายวัน", unit: "31 วัน", one: "วัน" } };
+  const PERIODS = { year: { n: 5, label: "รายปี / Yearly", unit: "ย้อนหลังสูงสุด 5 ปี / up to 5 years", one: "ปี" }, quarter: { n: 8, label: "รายไตรมาส / Quarterly", unit: "8 ไตรมาส / quarters", one: "ไตรมาส" }, month: { n: 12, label: "รายเดือน", unit: "12 เดือน", one: "เดือน" }, week: { n: 12, label: "รายสัปดาห์", unit: "12 สัปดาห์", one: "สัปดาห์" }, day: { n: 31, label: "รายวัน", unit: "31 วัน", one: "วัน" } };
   const OEE_REF = 0.85; // Common world-class OEE reference.
   const GROUPS = [
     ["เครื่องปั๊ม", (n) => /^(?:[1-9]|1[0-3])\s*#/.test(n)],
@@ -20,21 +20,29 @@
   const parse = (s) => new Date(s + "T00:00:00Z");
   const mondayOf = (s) => { const d = parse(s); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return iso(d); };
   const isoWeek = (s) => { const d = parse(s); d.setUTCDate(d.getUTCDate() + 3 - ((d.getUTCDay() + 6) % 7)); const y = new Date(Date.UTC(d.getUTCFullYear(), 0, 4)); return 1 + Math.round(((d - y) / 864e5 - 3 + ((y.getUTCDay() + 6) % 7)) / 7); };
-  const keyOf = (date, period) => period === "month" ? date.slice(0, 7) : period === "week" ? mondayOf(date) : date;
+  const quarterOf = (date) => `${date.slice(0, 4)}-Q${Math.ceil(+date.slice(5, 7) / 3)}`;
+  const keyStart = (key, period) => period === "year" ? `${key}-01-01` : period === "quarter" ? `${key.slice(0, 4)}-${pad((+key.slice(6) - 1) * 3 + 1)}-01` : period === "month" ? key + "-01" : key;
+  const keyOf = (date, period) => period === "year" ? date.slice(0, 4) : period === "quarter" ? quarterOf(date) : period === "month" ? date.slice(0, 7) : period === "week" ? mondayOf(date) : date;
   const windowKeys = (end, period) => {
     const keys = [];
-    if (period === "month") { const d = parse(end.slice(0, 7) + "-01"); for (let i = 0; i < 12; i++) { keys.unshift(iso(d).slice(0, 7)); d.setUTCMonth(d.getUTCMonth() - 1); } }
+    if (period === "year") { for (let i = 0; i < 5; i++) keys.unshift(String(+end.slice(0, 4) - i)); }
+    else if (period === "quarter") { let y = +end.slice(0, 4), q = Math.ceil(+end.slice(5, 7) / 3); for (let i = 0; i < 8; i++) { keys.unshift(`${y}-Q${q}`); if (--q < 1) { q = 4; y--; } } }
+    else if (period === "month") { const d = parse(end.slice(0, 7) + "-01"); for (let i = 0; i < 12; i++) { keys.unshift(iso(d).slice(0, 7)); d.setUTCMonth(d.getUTCMonth() - 1); } }
     else if (period === "week") { const d = parse(mondayOf(end)); for (let i = 0; i < 12; i++) { keys.unshift(iso(d)); d.setUTCDate(d.getUTCDate() - 7); } }
     else { const d = parse(end); for (let i = 0; i < 31; i++) { keys.unshift(iso(d)); d.setUTCDate(d.getUTCDate() - 1); } }
     return keys;
   };
   const labelOf = (key, period) => {
+    if (period === "year") return [key, String(+key + 543)];
+    if (period === "quarter") return [key.slice(5), key.slice(0, 4)];
     if (period === "month") return [TH_MONTHS[+key.slice(5, 7) - 1], key.slice(2, 4)];
     if (period === "week") { const e = parse(key); e.setUTCDate(e.getUTCDate() + 6); return ["W" + isoWeek(key), `${+key.slice(8)}/${+key.slice(5, 7)}–${e.getUTCDate()}/${e.getUTCMonth() + 1}`]; }
     return [`${+key.slice(8)}/${+key.slice(5, 7)}`, ""];
   };
   const thaiDate = (s) => `${+s.slice(8, 10)} ${TH_MONTHS[+s.slice(5, 7) - 1]} ${+s.slice(0, 4) + 543}`;
   const longLabel = (key, period) => {
+    if (period === "year") return `ปี ${+key + 543} / ${key}`;
+    if (period === "quarter") return `ไตรมาส ${key.slice(6)}/${+key.slice(0, 4) + 543} / ${key.slice(5)} ${key.slice(0, 4)}`;
     if (period === "month") return `${TH_MONTHS[+key.slice(5, 7) - 1]} ${+key.slice(0, 4) + 543}`;
     if (period === "week") { const [w, r] = labelOf(key, period); return `สัปดาห์ ${w.slice(1)} (${r})`; }
     return thaiDate(key);
@@ -153,7 +161,7 @@
     const lastDate = all.reduce((m, r) => (r.date > m ? r.date : m), "");
     const end = state.end && state.end <= h.today() ? state.end : lastDate;
     let keys = windowKeys(end, state.period);
-    const first = state.period === "month" ? keys[0] + "-01" : keys[0];
+    const first = keyStart(keys[0], state.period);
     const shiftOk = (r) => state.shift === "all" || r.shift === state.shift;
 
     // Machine list from the last 13 months.
@@ -186,7 +194,7 @@
     }
     // Skip leading periods with no production (e.g. a machine that started recently).
     const firstUsed = series.findIndex((s) => s.count);
-    if (firstUsed > 0 && keys.length - firstUsed >= 2) { keys = keys.slice(firstUsed); series = series.slice(firstUsed); }
+    if (firstUsed > 0 && keys.length - firstUsed >= (state.period === "year" ? 1 : 2)) { keys = keys.slice(firstUsed); series = series.slice(firstUsed); }
     series.forEach(finish);
     const cur = keys.indexOf(bucketKey);
     const total = finish(series.reduce((a, s) => { for (const k of SUMS) a[k] += s[k]; return a; }, empty()));
