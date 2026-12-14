@@ -3156,6 +3156,7 @@ function appendFormattedOeeRow(log) {
   const templateRow = findOeeTemplateRow(sheet, layout, log, targetRow - 1);
   copyOeeTemplateRow(sheet, templateRow, targetRow);
   writeOeeInputRow(sheet, layout, targetRow, log);
+  rememberMachineTabKey_(sheet, log);
 
   return { sheetName: sheet.getName(), row: targetRow };
 }
@@ -6536,4 +6537,268 @@ function customerComplaints_(p){
   var json=JSON.stringify(c);if(json.length>350000)throw Error('ประวัติรายการมีขนาดเกินขีดจำกัด กรุณาติดต่อผู้ดูแล');
   var writeRows=[];for(var pos=0;pos<json.length;pos+=40000)writeRows.push([c.id,c.revision,now,user.username,'json:'+json.slice(pos,pos+40000)]);sheet.getRange(sheet.getLastRow()+1,1,writeRows.length,5).setValues(writeRows);SpreadsheetApp.flush();map[c.id]=c;return result();
  }finally{lock.releaseLock();}
+}
+
+// ---------------------------------------------------------------------------
+// Machine tab -> production_logs sync.
+// The Dashboard reads production_logs, so a correction typed into a machine tab
+// (e.g. "1# OCP-80T") must reach production_logs too:
+//   - a changed quantity, minute, product name, speed or cavity updates the matching log;
+//   - a tab row that is cleared or deleted removes the matching log (moved to
+//     production_logs_removed, so it can be restored).
+// Rows are matched on date + shift + machine + Part No. + Step. Only rows the tab has
+// held since sync was set up are ever removed: a log that never had a tab row is left alone.
+// Run setupMachineSheetSync() once from the Apps Script editor to install the triggers.
+// ---------------------------------------------------------------------------
+const MACHINE_SYNC_SHEET = "_machine_tab_sync";
+const MACHINE_SYNC_REMOVED_SHEET = "production_logs_removed";
+const MACHINE_SYNC_DIRTY_PROPERTY = "MACHINE_SYNC_DIRTY";
+const MACHINE_SYNC_CHUNK = 40000;
+const MACHINE_SYNC_DOWNTIME_FIELDS = [
+  "changeoverMinutes", "inspectionMinutes", "equipmentRepairMinutes", "moldRepairMinutes",
+  "materialChangeMinutes", "emergencyStopMinutes", "meetingMinutes", "plannedStopMinutes",
+];
+const MACHINE_SYNC_NUMBER_FIELDS = ["goodQty", "ngQty", "testQty", "machineSpeed", "cavityQty"];
+const MACHINE_SYNC_MINUTE_FIELDS = ["normalMinutes"].concat(MACHINE_SYNC_DOWNTIME_FIELDS);
+
+function setupMachineSheetSync() {
+  const book = getWorkbook();
+  const handlers = ["onMachineSheetEdit", "onMachineSheetChange", "syncDirtyMachineSheets"];
+  ScriptApp.getProjectTriggers().forEach(function(trigger) {
+    if (handlers.indexOf(trigger.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(trigger);
+  });
+  ScriptApp.newTrigger("onMachineSheetEdit").forSpreadsheet(book).onEdit().create();
+  ScriptApp.newTrigger("onMachineSheetChange").forSpreadsheet(book).onChange().create();
+  ScriptApp.newTrigger("syncDirtyMachineSheets").timeBased().everyMinutes(10).create();
+  const machineByName = getMachineMap();
+  const result = { sheets: 0, keys: 0 };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    book.getSheets().forEach(function(sheet) {
+      const machine = machineByName[normalizeSheetName(sheet.getName())];
+      if (!machine || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return;
+      const tab = readMachineTabRows_(sheet, getOeeLayout(sheet), machine);
+      writeMachineSyncKeys_(sheet.getName(), Object.keys(tab));
+      result.sheets++;
+      result.keys += Object.keys(tab).length;
+    });
+  } finally { lock.releaseLock(); }
+  console.log(JSON.stringify(result));
+  return result;
+}
+
+function onMachineSheetEdit(e) {
+  if (e && e.range) syncMachineSheetSafely_(e.range.getSheet());
+}
+
+function onMachineSheetChange(e) {
+  // Cell edits arrive through onMachineSheetEdit; this catches deleted and inserted rows.
+  if (!e || e.changeType === "EDIT" || e.changeType === "FORMAT") return;
+  const sheet = e.source && e.source.getActiveSheet ? e.source.getActiveSheet() : null;
+  if (sheet) syncMachineSheetSafely_(sheet);
+}
+
+function syncDirtyMachineSheets() {
+  const properties = PropertiesService.getScriptProperties();
+  const names = JSON.parse(properties.getProperty(MACHINE_SYNC_DIRTY_PROPERTY) || "[]");
+  if (!names.length) return;
+  properties.deleteProperty(MACHINE_SYNC_DIRTY_PROPERTY);
+  const book = getWorkbook();
+  names.forEach(function(name) {
+    const sheet = book.getSheetByName(name);
+    if (sheet) syncMachineSheetSafely_(sheet);
+  });
+}
+
+function syncMachineSheetSafely_(sheet) {
+  const name = sheet.getName();
+  if (name === LOG_SHEET || name === MACHINE_SYNC_SHEET || name === MACHINE_SYNC_REMOVED_SHEET) return null;
+  const machine = getMachineMap()[normalizeSheetName(name)];
+  if (!machine) return null;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) { markMachineSheetDirty_(name); return null; }
+  try {
+    return syncMachineSheetToLogs_(sheet, machine);
+  } catch (error) {
+    markMachineSheetDirty_(name);
+    console.error("Machine tab sync failed for " + name + ": " + error);
+    return null;
+  } finally { lock.releaseLock(); }
+}
+
+function markMachineSheetDirty_(name) {
+  const properties = PropertiesService.getScriptProperties();
+  const names = JSON.parse(properties.getProperty(MACHINE_SYNC_DIRTY_PROPERTY) || "[]");
+  if (names.indexOf(name) < 0) names.push(name);
+  properties.setProperty(MACHINE_SYNC_DIRTY_PROPERTY, JSON.stringify(names));
+}
+
+// Reads a machine tab into { key: values }, using the input cells the submit writes.
+function readMachineTabRows_(sheet, layout, machine) {
+  const last = sheet.getLastRow();
+  const result = {};
+  if (last < OEE_FIRST_DATA_ROW) return result;
+  const width = Math.max(layout.cavityQty, layout.theoreticalImpulse, layout.testQty, layout.goodQty, layout.ngQty,
+    layout.downtimeStart + 7, layout.normalSlot, layout.partNo, layout.hasStep ? layout.step : 0);
+  const rows = sheet.getRange(OEE_FIRST_DATA_ROW, 1, last - OEE_FIRST_DATA_ROW + 1, width).getValues();
+  rows.forEach(function(row) {
+    const date = formatLegacyDate(row[layout.date - 1]);
+    const partNo = String(row[layout.partNo - 1] || "").trim();
+    if (!date || !partNo) return;
+    const step = layout.hasStep ? String(row[layout.step - 1] || "-").trim() || "-" : "-";
+    const key = buildDuplicateOeeLogKey({ date: date, shift: row[layout.shift - 1], machineName: machine.name, partNo: partNo, step: step });
+    const values = {
+      productName: String(row[layout.productName - 1] || "").trim(),
+      normalMinutes: minuteNumber(row[layout.normalSlot - 1]),
+      goodQty: numberValue(row[layout.goodQty - 1]),
+      ngQty: numberValue(row[layout.ngQty - 1]),
+      testQty: numberValue(row[layout.testQty - 1]),
+      machineSpeed: numberValue(row[layout.theoreticalImpulse - 1]),
+      cavityQty: numberValue(row[layout.cavityQty - 1]),
+    };
+    MACHINE_SYNC_DOWNTIME_FIELDS.forEach(function(field, index) {
+      values[field] = minuteNumber(row[layout.downtimeStart - 1 + index]);
+    });
+    const existing = result[key];
+    if (!existing) { result[key] = values; return; }
+    // The same job twice in one tab: the Dashboard should show the sum.
+    MACHINE_SYNC_NUMBER_FIELDS.concat(MACHINE_SYNC_MINUTE_FIELDS).forEach(function(field) {
+      if (field === "machineSpeed" || field === "cavityQty") return;
+      existing[field] += values[field];
+    });
+  });
+  return result;
+}
+
+// Decides what to change in production_logs. Pure: easy to test.
+//   tab:   { key: values } from readMachineTabRows_
+//   known: keys the tab held at the last sync (null on the first sync)
+//   logs:  [{ row, key, log }] for this machine
+function planMachineSheetSync_(tab, known, logs) {
+  const byKey = {};
+  logs.forEach(function(entry) { (byKey[entry.key] = byKey[entry.key] || []).push(entry); });
+  const plan = { updates: [], removals: [] };
+  if (!known) return plan;
+  known.forEach(function(key) {
+    if (!tab[key] && byKey[key]) byKey[key].forEach(function(entry) { plan.removals.push(entry); });
+  });
+  Object.keys(tab).forEach(function(key) {
+    const entries = byKey[key];
+    if (!entries || entries.length !== 1) return;
+    const entry = entries[0], values = tab[key], changed = [];
+    MACHINE_SYNC_NUMBER_FIELDS.forEach(function(field) {
+      if (Math.abs(numberValue(entry.log[field]) - values[field]) > 0.001) changed.push(field);
+    });
+    MACHINE_SYNC_MINUTE_FIELDS.forEach(function(field) {
+      if (minuteNumber(entry.log[field]) !== values[field]) changed.push(field);
+    });
+    if (values.productName && normalizeLookup(entry.log.productName) !== normalizeLookup(values.productName)) changed.push("productName");
+    if (!changed.length) return;
+    const log = Object.assign({}, entry.log);
+    changed.forEach(function(field) { log[field] = values[field]; });
+    log.workMinutes = minuteNumber(MACHINE_SYNC_MINUTE_FIELDS.reduce(function(sum, field) { return sum + minuteNumber(log[field]); }, 0) +
+      minuteNumber(log.newModelMinutes));
+    if (numberValue(log.minutesPerSlot) > 0) log.timeSlots = roundNumber(log.workMinutes / numberValue(log.minutesPerSlot));
+    plan.updates.push({ row: entry.row, log: log, changed: changed });
+  });
+  return plan;
+}
+
+function syncMachineSheetToLogs_(sheet, machine) {
+  const layout = getOeeLayout(sheet);
+  const tab = readMachineTabRows_(sheet, layout, machine);
+  const known = readMachineSyncKeys_(sheet.getName());
+  const result = { sheet: sheet.getName(), updated: 0, removed: 0, initialized: !known };
+  if (known) {
+    const logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
+    const values = logSheet.getLastRow() > 1 ? logSheet.getDataRange().getValues() : [];
+    const headers = values.length ? values[0].map(String) : LOG_HEADERS;
+    const machineName = normalizeSheetName(machine.name);
+    const logs = [];
+    for (let index = 1; index < values.length; index += 1) {
+      const log = rowToObject(headers, values[index]);
+      if (String(log.machineId || "") !== String(machine.id) && normalizeSheetName(log.machineName) !== machineName) continue;
+      const key = buildDuplicateOeeLogKey(Object.assign({}, log, { machineName: machine.name, step: layout.hasStep ? log.step : "-" }));
+      logs.push({ row: index + 1, key: key, log: log });
+    }
+    const plan = planMachineSheetSync_(tab, known, logs);
+    const now = new Date().toISOString();
+    plan.updates.forEach(function(update) {
+      update.log.updatedAt = now;
+      writeSerializedLogRow(logSheet, update.row, update.log);
+      try { appendSubmitHistory(update.log, "แก้จากแท็บเครื่อง / Edited in machine tab", { sheetName: sheet.getName(), row: "" }); } catch (error) {}
+      result.updated++;
+    });
+    if (plan.removals.length) {
+      const removedSheet = ensureSheet(MACHINE_SYNC_REMOVED_SHEET, ["removedAt", "reason"].concat(LOG_HEADERS));
+      const archive = plan.removals.map(function(entry) {
+        return [now, "ลบในแท็บเครื่อง / Removed in machine tab: " + sheet.getName()].concat(LOG_HEADERS.map(function(header) {
+          return serializeTypedValue(header, entry.log[header], LOG_NUMBER_HEADERS);
+        }));
+      });
+      removedSheet.getRange(removedSheet.getLastRow() + 1, 1, archive.length, archive[0].length).setValues(archive);
+      plan.removals.map(function(entry) { return entry.row; }).sort(function(a, b) { return b - a; }).forEach(function(row) {
+        logSheet.deleteRow(row);
+      });
+      plan.removals.forEach(function(entry) {
+        try { appendSubmitHistory(entry.log, "ลบจากแท็บเครื่อง / Removed in machine tab", { sheetName: sheet.getName(), row: "" }); } catch (error) {}
+      });
+      result.removed = plan.removals.length;
+    }
+  }
+  writeMachineSyncKeys_(sheet.getName(), Object.keys(tab));
+  if (result.updated || result.removed) console.log(JSON.stringify(result));
+  return result;
+}
+
+// Keys each machine tab held at its last sync: one row per tab, keys as JSON split over cells.
+function machineSyncSheet_() {
+  const book = getWorkbook();
+  let sheet = book.getSheetByName(MACHINE_SYNC_SHEET);
+  if (!sheet) { sheet = book.insertSheet(MACHINE_SYNC_SHEET); sheet.hideSheet(); }
+  return sheet;
+}
+
+function readMachineSyncKeys_(sheetName) {
+  const sheet = machineSyncSheet_();
+  if (sheet.getLastRow() < 1) return null;
+  const rows = sheet.getRange(1, 1, sheet.getLastRow(), Math.max(1, sheet.getLastColumn())).getValues();
+  for (let index = 0; index < rows.length; index += 1) {
+    if (String(rows[index][0]) !== sheetName) continue;
+    return JSON.parse(rows[index].slice(1).join("") || "[]");
+  }
+  return null;
+}
+
+function writeMachineSyncKeys_(sheetName, keys) {
+  const sheet = machineSyncSheet_();
+  const json = JSON.stringify(keys);
+  const cells = [sheetName];
+  for (let pos = 0; pos < json.length; pos += MACHINE_SYNC_CHUNK) cells.push(json.slice(pos, pos + MACHINE_SYNC_CHUNK));
+  const last = sheet.getLastRow();
+  let row = last + 1;
+  if (last >= 1) {
+    const names = sheet.getRange(1, 1, last, 1).getValues();
+    for (let index = 0; index < names.length; index += 1) if (String(names[index][0]) === sheetName) { row = index + 1; break; }
+  }
+  const width = Math.max(cells.length, sheet.getLastColumn());
+  while (cells.length < width) cells.push("");
+  if (width > sheet.getMaxColumns()) sheet.insertColumnsAfter(sheet.getMaxColumns(), width - sheet.getMaxColumns());
+  sheet.getRange(row, 1, 1, width).setNumberFormat("@").setValues([cells]);
+}
+
+// A job the submit just wrote into a tab: remember it, so deleting that row later removes its log.
+function rememberMachineTabKey_(sheet, log) {
+  try {
+    const known = readMachineSyncKeys_(sheet.getName());
+    if (!known) return;
+    const layout = getOeeLayout(sheet);
+    const key = buildDuplicateOeeLogKey(Object.assign({}, log, { machineName: sheet.getName(), step: layout.hasStep ? log.step : "-" }));
+    if (known.indexOf(key) >= 0) return;
+    known.push(key);
+    writeMachineSyncKeys_(sheet.getName(), known);
+  } catch (error) {
+    console.error("Could not remember machine tab key: " + error);
+  }
 }
