@@ -118,8 +118,24 @@ function setupRepairPhotos() {
   return folder.getUrl();
 }
 
+// True when the owner still has to grant a scope (Google Drive) in the Apps Script editor.
+// A web app call that touches DriveApp without that grant fails in a way a try/catch does not stop,
+// so photos are skipped before any Drive call.
+function repairDriveNeedsAuthorization_() {
+  try {
+    if (typeof ScriptApp === "undefined" || !ScriptApp.getAuthorizationInfo) return false;
+    const info = ScriptApp.getAuthorizationInfo(ScriptApp.AuthMode.FULL);
+    return info.getAuthorizationStatus() === ScriptApp.AuthorizationStatus.REQUIRED;
+  } catch (error) {
+    return false;
+  }
+}
+
 function saveRepairPhotos_(record) {
   if (!record.photos.length) return [];
+  if (repairDriveNeedsAuthorization_()) {
+    throw new Error("ยังไม่ได้อนุญาต Google Drive ให้ Apps Script (เรียกใช้ setupRepairPhotos ในตัวแก้ไข Apps Script) / Google Drive is not authorised for Apps Script yet (run setupRepairPhotos in the Apps Script editor)");
+  }
   const folder = repairPhotoFolder_();
   return record.photos.map(function (p, i) {
     const bytes = Utilities.base64Decode(p.data.slice(p.data.indexOf(",") + 1));
