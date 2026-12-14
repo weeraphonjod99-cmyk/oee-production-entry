@@ -189,3 +189,15 @@
   .pd-machine-tracker .mt-controls, .mt-table-view, .mt-tip, .mt-hint { display: none !important; }
   .mt-banner { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+/* Jobs produced: in the tooltip and as a table for the selected period */
+.pd-machine-tracker .mt-tip-jobs { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; margin: 8px 0 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.18); max-width: 340px; }
+.pd-machine-tracker .mt-tip-jobs em { grid-column: 1 / -1; font-style: normal; font-weight: 700; color: #9fc3e6; font-size: 11px; }
+.pd-machine-tracker .mt-tip-jobs > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-machine-tracker .mt-tip-jobs > span:nth-of-type(even) { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+.pd-machine-tracker .mt-tip-jobs i { font-style: normal; color: #9fc3e6; }
+.pd-machine-tracker .mt-tip-jobs small { display: inline; margin: 0; color: #b9c9da; }
+.pd-machine-tracker .mt-tip-jobs .mt-tip-more { color: #b9c9da; font-size: 11px; }
+.pd-machine-tracker .mt-jobs { margin-top: 12px; }
+.pd-machine-tracker .mt-jobs-wrap { max-height: 360px; overflow: auto; }
+.pd-machine-tracker .mt-jobs-table thead th { position: sticky; top: 0; z-index: 1; }
+.pd-machine-tracker .mt-job-part { font-weight: 700; white-space: nowrap; }
