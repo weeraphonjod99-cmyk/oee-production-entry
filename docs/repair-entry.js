@@ -243,6 +243,13 @@
       const ans = await post({ action: "saveRepairRecord", payload: { record } });
       localStorage.setItem("jrtl-repairer-name", record.repairer);
       editing = { ...ans.record, hasSignature: !!(record.signature || editing?.hasSignature) };
+      if (ans.record?.photoError) {
+        // Record saved, photos not: keep them on the form so the next Save sends them again.
+        clearSign(); renderPhotos(); setSaveLabel(); saveDraft();
+        setMsg(`⚠️ บันทึกใบซ่อมแล้ว แต่ยังเก็บรูปไม่ได้ (${photos.length} รูปยังอยู่ในฟอร์ม) — ผู้ดูแลต้องอนุญาต Google Drive ใน Apps Script (ฟังก์ชัน setupRepairPhotos) แล้วกดบันทึกอีกครั้ง / Repair saved, but the photos were not stored (${photos.length} still on the form) — an admin must allow Google Drive in Apps Script (setupRepairPhotos), then press Save again`, "error");
+        await loadList();
+        return;
+      }
       photos = []; clearSign(); renderPhotos(); setSaveLabel(); saveDraft();
       setMsg(status === "done" ? "✅ บันทึกแล้ว รายการนี้จะแสดงในใบรายงานกะ / Saved — it will appear in the shift report" : "⏳ บันทึกแล้ว กลับมากด “ทำต่อ” เมื่อซ่อมเสร็จ / Saved — tap “Continue” when the repair is finished", "success");
       await loadList();
