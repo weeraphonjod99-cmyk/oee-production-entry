@@ -121,3 +121,17 @@ test("photos are skipped before any Drive call while Drive still needs authorisa
   assert.match(saved.photoError, /setupRepairPhotos/);
   assert.equal(app.sheet.rows.length, 2, "the record row is written");
 });
+
+test("report index lists shifts from production logs even without time sheet rows", () => {
+  const app = backend();
+  app.getProductionDaily_ = () => ({
+    machines: ["7# GTX-300T", "13# 110T"], parts: [["BRU53717", "Gland plate"], ["P2", ""]],
+    rows: [["2026-12-13", "d", 1, 0, 1583, 2, 0, 660, 595, 0], ["2026-12-13", "d", 1, 1, 100, 0, 0, 60, 50, 0], ["2026-12-13", "n", 0, 0, 999, 0, 0, 600, 595, 0]],
+  });
+  const shifts = app.getShiftReportIndex_({ machine: "13# 110T", from: "2026-12-01", to: "2026-12-31" });
+  assert.equal(shifts.length, 1);
+  assert.equal(shifts[0].source, "log");
+  assert.equal(shifts[0].good, 1683);
+  assert.equal(shifts[0].runMinutes, 645);
+  assert.equal([...shifts[0].parts].join(), "BRU53717,P2");
+});

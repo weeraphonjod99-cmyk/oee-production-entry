@@ -42,10 +42,10 @@
       if (!shifts.length) { box.innerHTML = `<p class="rp-hint">ไม่พบบันทึกในช่วงวันที่นี้ / No records in this date range</p>`; return; }
       const good = shifts.reduce((a, s) => a + s.good, 0), rep = shifts.reduce((a, s) => a + s.repairs, 0);
       box.innerHTML = `<p class="ar-sum">${fmt(shifts.length)} กะ / shifts · งานดี / Good ${fmt(good)} · ซ่อม / Repairs ${fmt(rep)} รายการ / items</p><div class="ar-wrap"><table class="ar-table"><thead><tr>
-        <th>วันที่ / Date</th><th>กะ / Shift</th><th class="n">ผลิต (A) / Run</th><th class="n">งานดี / Good</th><th class="n">NG</th><th class="n">ซ่อม / Repairs</th><th>ผู้กรอก / Entered by</th><th>ใบรายงาน / Report</th></tr></thead><tbody>${shifts.map((s) => `<tr>
+        <th>วันที่ / Date</th><th>กะ / Shift</th><th class="n">ผลิต (A) / Run</th><th class="n">งานดี / Good</th><th class="n">NG</th><th class="n">ซ่อม / Repairs</th><th>ผู้กรอก / Entered by · Part</th><th>ใบรายงาน / Report</th></tr></thead><tbody>${shifts.map((s) => `<tr>
           <td>${dateLabel(s.date)}</td><td>${shiftLabel(s.shift)}</td><td class="n">${fmt(s.runMinutes / 60, 1)} ชม. / h</td><td class="n">${fmt(s.good)}</td><td class="n">${fmt(s.ng)}</td>
           <td class="n">${s.repairs ? `${fmt(s.repairs)} · ${fmt(s.repairMinutes)} นาที / min${s.openRepairs ? ` <span class="rp-chip warn">⏳ ${s.openRepairs}</span>` : ""}` : "—"}</td>
-          <td>${esc((s.users || []).join(", ")) || "—"}</td>
+          <td>${esc((s.users || []).join(", ")) || "—"}${s.source === "log" ? `<br><span class="rp-chip">📋 จากบันทึกการผลิต / From production log</span>` : ""}${(s.parts || []).length ? `<br><small>${esc(s.parts.join(", "))}</small>` : ""}</td>
           <td><div class="ar-act"><a class="rp-btn rp-btn-primary" target="_blank" rel="noopener" href="${link("./machine-time-sheet.html", { date: s.date, shift: s.shift, report: "1" })}">⤓ เปิดใบรายงาน / Open report</a><a class="rp-btn" target="_blank" rel="noopener" href="${link("./machine-time-sheet.html", { date: s.date, shift: s.shift })}">ดูใบลงเวลา / Time sheet</a></div></td></tr>`).join("")}</tbody></table></div>`;
     } catch (e) { box.innerHTML = `<p class="rp-hint">${deployMsg(e)}</p>`; }
   }

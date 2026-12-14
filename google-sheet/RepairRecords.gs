@@ -257,6 +257,27 @@ function getShiftReportIndex_(params) {
       if (c.user >= 0 && row[c.user]) s.users[row[c.user]] = true;
     });
   }
+  // Every production record counts, not only the 2-hour time sheet: shifts entered another way
+  // (employee entry, machine tab) come from the production log summary (refreshed every 10 min).
+  try {
+    const daily = getProductionDaily_({ from: from, to: to });
+    const mIdx = (daily.machines || []).findIndex(function (n) { return String(n).trim().toLowerCase() === machine; });
+    if (mIdx >= 0) {
+      const logs = {};
+      daily.rows.forEach(function (r) {
+        if (r[2] !== mIdx) return;
+        const key = r[0] + "|" + (r[1] === "n" ? "night" : "day");
+        const l = logs[key] || (logs[key] = { date: r[0], shift: r[1] === "n" ? "night" : "day", good: 0, ng: 0, minutes: 0, runMinutes: 0, parts: {} });
+        l.good += Number(r[4]) || 0; l.ng += Number(r[5]) || 0; l.minutes += Number(r[7]) || 0; l.runMinutes += Number(r[8]) || 0;
+        const part = daily.parts[r[3]]; if (part && part[0]) l.parts[part[0]] = true;
+      });
+      Object.keys(logs).forEach(function (key) {
+        const l = logs[key], s = slot(l.date, l.shift);
+        s.logGood = l.good; s.logNg = l.ng; s.parts = Object.keys(l.parts);
+        if (!s.entries) { s.good = l.good; s.ng = l.ng; s.minutes = l.minutes; s.runMinutes = l.runMinutes; s.source = "log"; }
+      });
+    }
+  } catch (error) { console.error("shiftReportIndex production logs: " + error); }
   readRepairRecords_({ machine: machine, from: from, to: to }).forEach(function (r) {
     const s = slot(r.productionDate, r.shift);
     s.repairs++; s.repairMinutes += Number(r.minutes) || 0;
@@ -265,6 +286,7 @@ function getShiftReportIndex_(params) {
   return Object.keys(map).sort().reverse().map(function (k) {
     const s = map[k];
     s.users = Object.keys(s.users);
+    if (!s.source) s.source = s.entries ? "timesheet" : "repair";
     return s;
   });
 }
