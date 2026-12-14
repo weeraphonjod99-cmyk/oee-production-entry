@@ -66,3 +66,19 @@ test("tab rows are read by key and the same job twice is summed", () => {
   assert.equal(tab[key(app)].normalMinutes, 600);
   assert.equal(tab[key(app)].equipmentRepairMinutes, 30);
 });
+
+test("part specs return the latest speed and cavity per Part No. from the machine tab", () => {
+  const app = backend();
+  const layout = { date: 2, shift: 3, productName: 4, partNo: 5, hasStep: false, theoreticalImpulse: 30, cavityQty: 31 };
+  const row = (date, part, speed, cavity) => { const r = Array(31).fill(""); r[1] = date; r[3] = "ARC"; r[4] = part; r[29] = speed; r[30] = cavity; return r; };
+  const data = [row("2026-11-05", "P1", 110, 8), row("2026-10-01", "P1", 90, 4), row("2026-12-01", "P2", 0, 2), row("2026-12-02", "P3", 50, 1)];
+  app.getWorkbook = () => ({});
+  app.findOeeMachineSheet = () => ({ getLastRow: () => 3 + data.length, getRange: () => ({ getValues: () => data }) });
+  app.getOeeLayout = () => layout;
+  const parts = app.getMachinePartSpecs_({ machineName: "1# OCP-80T" });
+  const p1 = parts.find((p) => p.partNo === "P1");
+  assert.equal(parts.length, 2);
+  assert.equal(p1.machineSpeed, 110);
+  assert.equal(p1.cavityQty, 8);
+  assert.equal(p1.lastDate, "2026-11-05");
+});
