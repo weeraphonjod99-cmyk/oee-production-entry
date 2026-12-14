@@ -364,8 +364,16 @@
     $("a-refresh").addEventListener("click", () => load(true));
     $("a-pptx").addEventListener("click", exportPptx);
     document.querySelectorAll(".pa-card").forEach((card) => window.ChartDrawTool?.attach(card, card.querySelector(".pa-card-tools")));
-    let rt = 0;
-    addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
+    // Redraw on width changes only: inside the dashboard the frame's height follows the page.
+    let rt = 0, lastW = innerWidth;
+    addEventListener("resize", () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rt); rt = setTimeout(render, 150); });
+    // embed=1: shown inside the dashboard (dashboard-2h-monitor.js) and reports its height.
+    if (new URLSearchParams(location.search).get("embed") === "1" && parent !== window) {
+      document.documentElement.classList.add("pa-embed");
+      document.querySelectorAll(".pa-top a").forEach((a) => { a.target = "_blank"; a.rel = "noopener"; });
+      const tell = () => { try { parent.postMessage({ type: "jrtl-analytics", height: Math.ceil(document.querySelector(".pa").getBoundingClientRect().height) + 2 }, location.origin); } catch {} };
+      new ResizeObserver(tell).observe(document.querySelector(".pa")); tell();
+    }
     try { const cached = JSON.parse(localStorage.getItem(CACHE) || "null"); if (cached?.rows) setData(cached, "ข้อมูลล่าสุด / Last data"); } catch {}
     load(false);
   }

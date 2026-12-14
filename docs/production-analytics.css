@@ -92,3 +92,12 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
   .cdt-bar { top: 44px; left: 8px; right: 8px; transform: none; flex-wrap: wrap; justify-content: center; }
 }
 @media print { .pa-controls, .pa-top-btns, .cdt-toggle, .cdt-bar { display: none !important; } .pa-card { break-inside: avoid; } }
+
+/* Inside the dashboard (?embed=1): no page title, the dashboard section has its own. */
+.pa-embed body { background: transparent; }
+.pa-embed .pa { max-width: none; padding: 0; }
+.pa-embed .pa-top { padding: 0; background: none; color: var(--ink); justify-content: flex-end; }
+.pa-embed .pa-top > div:first-child { display: none; }
+.pa-embed .pa-top-side { flex-direction: row; align-items: center; color: var(--muted); }
+.pa-embed .pa-btn-light { background: #fff; border-color: #b9d1e9; color: var(--ink); }
+.pa-embed .pa-controls { position: static; }
