@@ -1,0 +1,110 @@
+name: Deploy Apps Script
+
+# Pushes google-sheet/*.gs + appsscript.json to the Apps Script project and
+# moves the existing web-app deployment to the new version (the /exec URL stays the same).
+# Needs repository secrets CLASPRC_JSON and APPS_SCRIPT_ID; see google-sheet/README.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "google-sheet/**.gs"
+      - "google-sheet/appsscript.json"
+      - ".github/workflows/deploy-apps-script.yml"
+      - "scripts/apps-script-remote-check.mjs"
+  workflow_dispatch:
+    inputs:
+      allow_delete:
+        description: "Allow removing Apps Script files that are not in the repo"
+        type: boolean
+        default: false
+
+concurrency:
+  group: apps-script-deploy
+  cancel-in-progress: false
+
+env:
+  DEPLOYMENT_ID: ${{ vars.APPS_SCRIPT_DEPLOYMENT_ID || 'AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg' }}
+  CLASP_VERSION: "2.4.2"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        id: secrets
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$APPS_SCRIPT_ID" ]; then
+            echo "::warning::ยังไม่ได้ตั้ง secret CLASPRC_JSON / APPS_SCRIPT_ID — ข้ามการ deploy / Secrets not set, skipping deploy"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 20
+
+      - name: Run Apps Script tests
+        if: steps.secrets.outputs.ready == 'true'
+        run: for f in tests/*.test.mjs; do echo "== $f"; node "$f"; done
+
+      - name: Install clasp and credentials
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          npm install -g "@google/clasp@${CLASP_VERSION}"
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          node -e 'JSON.parse(require("fs").readFileSync(process.env.HOME+"/.clasprc.json","utf8"))' \
+            || { echo "::error::CLASPRC_JSON ไม่ใช่ JSON ที่ถูกต้อง / is not valid JSON"; exit 1; }
+          printf '{"scriptId":"%s","rootDir":"."}' "$APPS_SCRIPT_ID" > google-sheet/.clasp.json
+
+      - name: Compare with the live Apps Script project
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          APPS_SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+          ALLOW_DELETE: ${{ inputs.allow_delete && 'true' || 'false' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/remote"
+          printf '{"scriptId":"%s","rootDir":"."}' "$APPS_SCRIPT_ID" > "$RUNNER_TEMP/remote/.clasp.json"
+          (cd "$RUNNER_TEMP/remote" && clasp pull)
+          node scripts/apps-script-remote-check.mjs "$RUNNER_TEMP/remote" google-sheet
+
+      - name: Push code
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: google-sheet
+        run: clasp push --force
+
+      - name: Deploy new version to the existing web app
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: google-sheet
+        run: |
+          clasp deploy --deploymentId "$DEPLOYMENT_ID" \
+            --description "auto ${GITHUB_SHA::7} $(TZ=Asia/Bangkok date +%Y-%m-%d_%H:%M)"
+          clasp deployments
+
+      - name: Smoke test
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          url="https://script.google.com/macros/s/${DEPLOYMENT_ID}/exec"
+          for i in 1 2 3 4 5 6; do
+            body=$(curl -sL "${url}?action=repairRecords&machine=test&date=$(TZ=Asia/Bangkok date +%F)&shift=day" || true)
+            echo "attempt $i: ${body:0:200}"
+            if echo "$body" | grep -q '"records"'; then echo "API ใช้งานได้ / API is live"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::API ไม่ตอบ action ใหม่หลัง deploy / API did not answer the new action"
+          exit 1
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f "$HOME/.clasprc.json" google-sheet/.clasp.json

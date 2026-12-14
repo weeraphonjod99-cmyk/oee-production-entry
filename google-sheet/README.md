@@ -1,5 +1,39 @@
 # Google Sheet API
 
+## Auto deploy จาก GitHub / Auto deploy from GitHub
+
+เมื่อไฟล์ `google-sheet/*.gs` หรือ `appsscript.json` ถูก merge เข้า `main`
+workflow `.github/workflows/deploy-apps-script.yml` จะทำงานเอง:
+1. รันเทสต์ฝั่ง Apps Script.
+2. เทียบกับโปรเจกต์ Apps Script จริง. ถ้ามีไฟล์ที่ไม่อยู่ใน repo จะหยุด เพื่อไม่ให้ไฟล์นั้นถูกลบ.
+3. `clasp push` แล้วย้าย deployment เดิม (`AKfycbz05f1…`) ไปเวอร์ชันใหม่. URL `/exec` ไม่เปลี่ยน.
+4. เรียก API เพื่อตรวจว่าใช้งานได้.
+
+When `google-sheet/*.gs` or `appsscript.json` is merged into `main`, the workflow
+runs the Apps Script tests, compares with the live project (stops if the live
+project has files the repo lacks), pushes with clasp, moves the existing
+deployment to a new version (same `/exec` URL) and smoke-tests the API.
+
+### ตั้งค่าครั้งเดียว / One-time setup
+
+1. เปิด https://script.google.com/home/usersettings แล้วเปิด **Google Apps Script API**.
+2. ในคอมพิวเตอร์ที่มี Node.js รัน:
+   ```
+   npx @google/clasp@2.4.2 login
+   ```
+   ล็อกอินด้วยบัญชีเจ้าของสคริปต์. จะได้ไฟล์ `.clasprc.json` ในโฟลเดอร์ผู้ใช้
+   (Windows: `%USERPROFILE%\.clasprc.json`, Mac: `~/.clasprc.json`).
+3. ใน GitHub repo → Settings → Secrets and variables → Actions → New repository secret:
+   - `CLASPRC_JSON` = เนื้อหาทั้งหมดของ `.clasprc.json`
+   - `APPS_SCRIPT_ID` = Script ID (Apps Script → ⚙️ การตั้งค่าโปรเจกต์ / Project settings → รหัสสคริปต์ / Script ID)
+4. ไปที่แท็บ Actions → **Deploy Apps Script** → Run workflow เพื่อลองครั้งแรก.
+
+ถ้ายังไม่ได้ตั้ง secret workflow จะข้ามการ deploy (ไม่ขึ้นสีแดง).
+If the secrets are not set the workflow skips the deploy.
+
+ฟังก์ชันที่ต้องกด ▶ เองใน Apps Script (เช่น `setupMachineSheetSync`, `syncAllMachineSheetsNow`)
+ไม่ถูกรันอัตโนมัติ / Functions that must be run once by hand are not run automatically.
+
 ## Automatic deploy with clasp
 
 Run once from the project root:
