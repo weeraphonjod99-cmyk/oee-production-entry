@@ -236,20 +236,35 @@
     const ev = evaluateBlock(blk, i);
     if (ev.errors.length) { setStatus(`ช่วง ${blk.label}: ${ev.errors[0]}`, "error"); blk.open = true; renderBlocks(); return false; }
     const groups = groupsFor(blk);
-    if (blk.editing && groups.length !== 1) { setStatus(`ช่วง ${blk.label}: การแก้ไขรอบเดิมต้องเป็น Part No. เดียว`, "error"); return false; }
+    // Editing a sent round: rows of its Part No. update that round (spelling and speed differences included);
+    // rows of other Part Nos. in the same block are sent as new rounds.
+    let edit = null, fresh = groups;
+    if (blk.editing) {
+      const key = (v) => String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
+      const ek = key(blk.editing.partNo || groups[0]?.partNo);
+      const same = (p) => { const k = key(p); return !!k && (k === ek || ek.startsWith(k) || k.startsWith(ek)); };
+      const hits = groups.filter((g) => same(g.partNo));
+      if (!hits.length) { setStatus(`ช่วง ${blk.label}: รอบเดิมเป็น Part No. ${blk.editing.partNo} ต้องมีแถวของ Part No. นี้อยู่ด้วย (ใส่ยอด 0 ได้) / Keep a row for the sent Part No. ${blk.editing.partNo}`, "error"); return false; }
+      const partNo = blk.editing.partNo || hits[0].partNo;
+      edit = { ...hits[0], partNo, rows: hits.flatMap((g) => g.rows).map((r) => ({ ...r, partNo })) };
+      fresh = groups.filter((g) => !hits.includes(g));
+    }
     // Keep the same submission IDs across retries so a resend is never counted twice.
-    if (!blk.editing && blk.pending.length !== groups.length) blk.pending = groups.map(() => uid());
+    if (blk.pending.length !== fresh.length) blk.pending = fresh.map(() => uid());
     saveDraft();
     blk.sending = true; renderBlocks(); if (!quiet) setStatus(`กำลังส่งช่วง ${blk.label} …`);
+    const remember = (payload) => { try { const list = JSON.parse(localStorage.getItem(localKey()) || "[]").filter((r) => r.submissionId !== payload.id); payload.blockRows.forEach((r) => list.push({ submissionId: payload.id, block: r.block, startTime: r.start, endTime: r.end, activityCode: r.code, minutes: r.minutes, productName: r.productName, partNo: r.partNo, machineSpeed: r.machineSpeed, goodQty: r.goodQty, ngQty: r.ngQty, testQty: r.testQty, detail: r.detail, entryUser: payload.entryUser, submittedAt: payload.submittedAt, version: payload.submittedAt })); localStorage.setItem(localKey(), JSON.stringify(list.slice(-300))); } catch {} };
     try {
-      for (let g = 0; g < groups.length; g++) {
-        const payload = payloadFor(blk, groups[g], blk.editing ? blk.editing.id : blk.pending[g]);
-        if (blk.editing) {
-          if (blk.editing.partNo && blk.editing.partNo.toLowerCase() !== payload.partNo.toLowerCase()) throw new Error("แก้ Part No. ของรอบที่ส่งแล้วไม่ได้ ให้ลบยอดในรอบเดิมเป็น 0 แล้วส่งรายการใหม่");
-          await call({ action: "updateTimeSheetSubmission", payload: { ...payload, expectedSubmittedAt: blk.editing.version } });
-        } else await call({ action: "appendLog", payload });
-        try { const list = JSON.parse(localStorage.getItem(localKey()) || "[]").filter((r) => r.submissionId !== payload.id); payload.blockRows.forEach((r) => list.push({ submissionId: payload.id, block: r.block, startTime: r.start, endTime: r.end, activityCode: r.code, minutes: r.minutes, productName: r.productName, partNo: r.partNo, machineSpeed: r.machineSpeed, goodQty: r.goodQty, ngQty: r.ngQty, testQty: r.testQty, detail: r.detail, entryUser: payload.entryUser, submittedAt: payload.submittedAt, version: payload.submittedAt })); localStorage.setItem(localKey(), JSON.stringify(list.slice(-300))); } catch {}
-        blk.pending[g] = null;
+      // New rounds first: a resend with the same ID is ignored by the server, so a retry after a failed edit is safe.
+      for (let g = 0; g < fresh.length; g++) {
+        const payload = payloadFor(blk, fresh[g], blk.pending[g]);
+        await call({ action: "appendLog", payload });
+        remember(payload);
+      }
+      if (edit) {
+        const payload = payloadFor(blk, edit, blk.editing.id);
+        await call({ action: "updateTimeSheetSubmission", payload: { ...payload, expectedSubmittedAt: blk.editing.version } });
+        remember(payload);
       }
       const wasEdit = !!blk.editing;
       Object.assign(blk, { rows: [newRow(blk)], touched: false, pending: [], editing: null, sending: false, open: false });
@@ -258,7 +273,7 @@
       await loadSent();
       return true;
     } catch (error) {
-      blk.sending = false; blk.pending = blk.pending.filter(Boolean).length ? blk.pending : []; saveDraft(); renderBlocks();
+      blk.sending = false; saveDraft(); renderBlocks();
       setStatus(`ช่วง ${blk.label} ยังส่งไม่สำเร็จ: ${error.message || "เครือข่ายขัดข้อง"} · ร่างยังอยู่ กดส่งซ้ำได้ ระบบจะไม่บวกยอดซ้ำ`, "error");
       return false;
     }
