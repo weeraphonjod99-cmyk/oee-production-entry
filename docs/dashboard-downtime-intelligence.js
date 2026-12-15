@@ -236,7 +236,7 @@
   const schedule = () => { if (document.hidden || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!document.hidden) render(); }); };
   const observer = new MutationObserver(schedule);
   document.addEventListener("visibilitychange", schedule);
-  const start = () => { observer.observe(document.body, { childList: true, subtree: true }); schedule(); setInterval(schedule, 1200); };
+  const start = () => { observer.observe(document.body, { childList: true, subtree: true }); schedule(); setInterval(schedule, 4000); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
 })();
 
@@ -266,14 +266,18 @@
   let selectedDate = "";
   let selectedShift = "all";
   let sourceSignature = "";
+  let datesFor = null, datesCache = [];
   function render() {
     const dashboard = document.querySelector(".dashboard-layout");
     const filters = dashboard?.querySelector(".dashboard-filter-panel");
     if (!dashboard || !filters || !dashboard.getClientRects().length) {
       panel?.remove(); panel = null; sourceSignature = ""; return;
     }
+    // Hidden by the simplified dashboard view: skip the work until it is shown ("แสดงกราฟทั้งหมด / Show all charts").
+    if (panel && dashboard.contains(panel) && !panel.getClientRects().length) return;
     const logs = Array.isArray(globalThis.__JRTL_REPORT_LOGS__) ? globalThis.__JRTL_REPORT_LOGS__ : [];
-    const dates = logs.map(row => String(row?.date || row?.recordDate || "").slice(0, 10)).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+    if (datesFor !== logs) { datesFor = logs; datesCache = logs.map(row => String(row?.date || row?.recordDate || "").slice(0, 10)).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort(); }
+    const dates = datesCache;
     if (!selectedDate && dates.length) selectedDate = dates.at(-1);
     if (!panel || !dashboard.contains(panel)) {
       panel = document.createElement("section");
@@ -337,6 +341,6 @@
   let queued = false;
   const schedule = () => { if (document.hidden || queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!document.hidden) render(); }); };
   document.addEventListener("visibilitychange", schedule);
-  const start = () => { new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true }); schedule(); setInterval(schedule, 1000); };
+  const start = () => { new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true }); schedule(); setInterval(schedule, 4000); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
 })();

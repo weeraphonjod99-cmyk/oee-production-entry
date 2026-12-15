@@ -103,7 +103,7 @@
       updatedAt = new Date().toLocaleString("th-TH");
       ensureView();
       render();
-      setStatus(`อ้างอิง Google Sheet • ${records.length} รายการ • อัปเดตสำเร็จ ${updatedAt} • อัตโนมัติทุก 10 วินาที`);
+      setStatus(`อ้างอิง Google Sheet • ${records.length} รายการ • อัปเดตสำเร็จ ${updatedAt} • อัตโนมัติทุก 1 นาที / Auto-refresh every 1 min`);
     } catch (error) {
       const message = `อัปเดตจาก Google Sheet ไม่สำเร็จ: ${error instanceof Error ? error.message : "ตรวจการเชื่อมต่อ/สิทธิ์ชีต"}`;
       setStatus(message, true);
@@ -305,7 +305,7 @@
   });
   if (document.documentElement) observer.observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void fetchAll(); });
-  window.setInterval(() => { if (document.visibilityState === "visible") void fetchAll(); }, 10000);
+  window.setInterval(() => { if (document.visibilityState === "visible") void fetchAll(); }, 60000);
   observe();
 })();
 

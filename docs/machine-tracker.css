@@ -1,5 +1,5 @@
 /* Machine performance tracker (see machine-tracker.js) — control-room / MES style */
-.dashboard-layout > #pd-machine-tracker { order: 6; }
+.dashboard-layout > #pd-machine-tracker { order: 11; }
 .pd-machine-tracker {
   position: relative; scroll-margin-top: 64px; background: #f4f7fb; border: 1px solid #c9d8e8; border-radius: 14px;
   overflow: hidden; box-shadow: 0 8px 24px rgba(15, 42, 68, .10); color: #173b60;

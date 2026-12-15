@@ -138,7 +138,7 @@
     const a = document.createElement("a");
     a.href = `#${PA_ID}`;
     a.textContent = "ประสิทธิภาพเครื่อง / Machine efficiency";
-    const after = nav.querySelector(`a[href="#${ID}"]`) || nav.querySelector('a[href="#pd-overview"]');
+    const after = nav.querySelector('a[href="#pd-g-machine"]') || nav.querySelector(`a[href="#${ID}"]`) || nav.querySelector('a[href="#pd-overview"]');
     if (after) after.after(a); else nav.append(a);
   };
 

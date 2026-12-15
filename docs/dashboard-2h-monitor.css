@@ -1,6 +1,6 @@
 /* Dashboard section that embeds the 2-hour monitor (see dashboard-2h-monitor.js). Sits right under the overview. */
-.dashboard-layout > #pd-2h-monitor { order: 2; }
-.dashboard-layout > #pd-analytics { order: 3; }
+.dashboard-layout > #pd-2h-monitor { order: 4; }
+.dashboard-layout > #pd-analytics { order: 12; }
 .pd-2h-monitor {
   scroll-margin-top: 64px; background: #fff; border: 1px solid #cfe1f4; border-radius: 16px;
   padding: 18px 20px 20px; box-shadow: 0 8px 24px rgba(37, 88, 136, .08); color: #173b60;

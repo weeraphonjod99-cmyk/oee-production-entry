@@ -14,8 +14,8 @@
     ["newModelMinutes", "ทดลองงานใหม่"],
   ];
   const GROUPS = [
-    { id: "pd-g-machine", order: 5, title: "ติดตามกำลังผลิตรายเครื่อง", en: "Machine performance tracker" },
-    { id: "pd-g-target", order: 20, title: "ยอดผลิตเทียบเป้าหมาย", en: "Output vs target", long: true },
+    { id: "pd-g-daily", order: 1, title: "รายวัน", en: "Daily", long: true },
+    { id: "pd-g-machine", order: 10, title: "ติดตามกำลังผลิตรายเครื่อง", en: "Machine performance tracker" },
     { id: "pd-g-loss", order: 30, title: "การสูญเสียและ OEE", en: "Losses & OEE" },
     { id: "pd-g-month", order: 50, title: "สรุปรายเดือน", en: "Monthly summary" },
     { id: "pd-g-maint", order: 70, title: "การเปลี่ยนรุ่นและการบำรุงรักษา", en: "Changeovers & maintenance" },
@@ -105,7 +105,7 @@
   const render = (root) => {
     const logs = allLogs();
     const dates = [...new Set(logs.map((l) => l.date.slice(0, 10)))].filter((d) => d <= today()).sort();
-    if (!dates.length) { root.querySelector(".pd-body").innerHTML = `<p class="pd-empty">กำลังโหลดข้อมูลการผลิต…</p>`; return; }
+    if (!dates.length) { root.querySelector(".pd-body").innerHTML = `<p class="pd-empty">กำลังโหลดข้อมูลการผลิต… / Loading production data…</p>`; return; }
     if (!state.date || !dates.includes(state.date)) state.date = dates[dates.length - 1];
     const shiftOk = (l) => state.shift === "all" || shiftOf(l.shift) === state.shift;
     const dayLogs = logs.filter((l) => l.date.slice(0, 10) === state.date && shiftOk(l));
@@ -166,7 +166,7 @@
           <header><h4>เครื่องที่ต้องติดตาม / Machines below target</h4><span>เรียงตามยอดที่ขาดจากเป้า</span></header>
           ${below.length ? `<table class="pd-table"><thead><tr><th>เครื่อง</th><th class="num">ผลผลิต</th><th class="num">เป้า</th><th class="num">ขาด</th><th>ถึงเป้า</th><th class="num">หยุด (นาที)</th><th>สาเหตุหยุดหลัก</th></tr></thead><tbody>
             ${below.slice(0, 8).map((m) => { const ms = status(m.attain); return `<tr><th scope="row">${esc(m.name)}</th><td class="num">${fmt(m.matchedOutput)}</td><td class="num">${fmt(m.target)}</td><td class="num">${fmt(m.target - m.matchedOutput)}</td><td><div class="pd-mini"><span class="pd-mini-bar"><span class="pd-${ms.cls}" style="width:${Math.min(100, m.attain * 100)}%"></span></span><span class="pd-status pd-${ms.cls}"><b>${ms.icon}</b> ${apct(m.attain)}</span></div></td><td class="num">${fmt(m.down)}</td><td>${m.topReason ? esc(m.topReason[0]) : "—"}</td></tr>`; }).join("")}
-          </tbody></table>${below.length > 8 ? `<p class="pd-note">และอีก ${below.length - 8} เครื่อง · ดูทั้งหมดในหัวข้อ “ยอดผลิตเทียบเป้าหมาย”</p>` : ""}`
+          </tbody></table>${below.length > 8 ? `<p class="pd-note">และอีก / plus ${below.length - 8} เครื่อง / machines · ดูทั้งหมดในกราฟ “ยอดผลิตรายวันทุกเครื่อง” ด้านล่าง / see all in the All Machines Daily chart below</p>` : ""}`
           : `<p class="pd-ok"><b>✓</b> ${machines.length ? "ทุกเครื่องที่มีเป้าถึงเป้าแล้ว" : "ยังไม่มีการบันทึกยอดในวันที่เลือก"}</p>`}
         </section>
         <section class="pd-card">
@@ -188,7 +188,7 @@
     if (tableOpen) body.querySelector(".pd-table-view")?.setAttribute("open", "");
     const dateInput = root.querySelector(".pd-date");
     dateInput.value = state.date; dateInput.min = dates[0]; dateInput.max = dates[dates.length - 1];
-    root.querySelector(".pd-updated").textContent = `ข้อมูลวันที่ ${state.date}${state.shift === "all" ? "" : state.shift === "day" ? " · กะกลางวัน" : " · กะกลางคืน"} · ${s.count} รายการ · อัปเดต ${new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`;
+    root.querySelector(".pd-updated").textContent = `ข้อมูลวันที่ / Date ${state.date}${state.shift === "all" ? "" : state.shift === "day" ? " · กะกลางวัน / Day" : " · กะกลางคืน / Night"} · ${s.count} รายการ / records · อัปเดต / Updated ${new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`;
     root.dataset.dates = JSON.stringify([dates[0], dates[dates.length - 1]]);
     root._dates = dates;
   };
@@ -201,7 +201,7 @@
     root.className = "pd-overview";
     root.innerHTML = `
       <header class="pd-head">
-        <div><h2>ภาพรวมการผลิต / Production Overview</h2><p class="pd-updated">กำลังโหลด…</p></div>
+        <div><h2>ภาพรวมการผลิต / Production Overview</h2><p class="pd-updated">กำลังโหลด… / Loading…</p></div>
         <div class="pd-controls">
           <div class="pd-seg" role="group" aria-label="กะ">
             <button type="button" data-shift="all" class="is-on">ทุกกะ</button><button type="button" data-shift="day">กลางวัน</button><button type="button" data-shift="night">กลางคืน</button>
@@ -231,14 +231,14 @@
     const nav = document.createElement("nav");
     nav.id = "pd-nav";
     nav.className = "pd-nav";
-    nav.setAttribute("aria-label", "หัวข้อใน Dashboard");
-    nav.innerHTML = `<button type="button" class="pd-nav-toggle" aria-pressed="false"></button><a href="#pd-overview">ภาพรวม</a>` + GROUPS.map((g) => `<a href="#${g.id}">${g.title}</a>`).join("");
+    nav.setAttribute("aria-label", "หัวข้อใน Dashboard / Dashboard sections");
+    nav.innerHTML = `<button type="button" class="pd-nav-toggle" aria-pressed="false"></button><a href="#pd-overview">ภาพรวม / Overview</a>` + GROUPS.filter((g) => g.id !== "pd-g-daily").map((g) => `<a href="#${g.id}">${g.title} / ${g.en}</a>`).join("");
     const toggle = nav.querySelector(".pd-nav-toggle");
     const setFull = (on) => {
       document.body.classList.toggle("pd-full", on);
       toggle.setAttribute("aria-pressed", String(on));
-      toggle.textContent = on ? "ซ่อนกราฟที่ซ้ำ" : "แสดงกราฟทั้งหมด";
-      toggle.title = on ? "กลับไปมุมมองแบบย่อ" : "แสดงกราฟเดิมที่ซ่อนไว้ (OEE donut, แนวโน้มรายวัน, กราฟรายกลุ่ม ฯลฯ)";
+      toggle.textContent = on ? "ซ่อนกราฟที่ซ้ำ / Hide extra charts" : "แสดงกราฟทั้งหมด / Show all charts";
+      toggle.title = on ? "กลับไปมุมมองแบบย่อ / Back to the simple view" : "แสดงกราฟเดิมที่ซ่อนไว้ / Show the hidden charts (OEE donut, daily trends, group charts…)";
       try { localStorage.setItem(FULL_KEY, on ? "1" : "0"); } catch {}
     };
     let saved = false; try { saved = localStorage.getItem(FULL_KEY) === "1"; } catch {}
@@ -256,11 +256,11 @@
     el.id = g.id;
     el.className = "pd-group-title";
     el.style.order = String(g.order);
-    el.innerHTML = `<span class="pd-group-no">${n}</span><h3>${g.title}</h3><span class="pd-group-en">${g.en}</span>` +
-      (g.long ? `<button type="button" class="pd-expand">แสดงตารางเต็ม</button>` : "");
+    el.innerHTML = `<span class="pd-group-no">${n}</span><h3>${g.title} / ${g.en}</h3>` +
+      (g.long ? `<button type="button" class="pd-expand">แสดงตารางเต็ม / Full table</button>` : "");
     el.querySelector(".pd-expand")?.addEventListener("click", (e) => {
       const on = document.body.classList.toggle("pd-expand-long");
-      e.currentTarget.textContent = on ? "ย่อตาราง" : "แสดงตารางเต็ม";
+      e.currentTarget.textContent = on ? "ย่อตาราง / Collapse" : "แสดงตารางเต็ม / Full table";
     });
     return el;
   };
@@ -274,6 +274,7 @@
       let root = layout.querySelector(":scope > #pd-overview");
       if (!document.getElementById("pd-nav")) layout.prepend(buildNav());
       if (!root) { root = build(); layout.prepend(root); force = true; }
+      layout.querySelector(":scope > #pd-g-target")?.remove();
       GROUPS.forEach((g, i) => { if (!layout.querySelector(`:scope > #${g.id}`)) layout.append(buildGroupTitle(g, i + 1)); });
       const logs = sourceLogs();
       const sig = [Array.isArray(logs) ? logs.length : -1, logs?.[0]?.id, logs?.[0]?.updatedAt, globalThis.__JRTL_CAPACITY__?.fetchedAt, globalThis.__JRTL_TARGET_REVISION__ || 0, state.date, state.shift].join("|");
