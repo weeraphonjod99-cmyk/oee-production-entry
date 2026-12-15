@@ -646,7 +646,7 @@ function doGet(e) {
   try {
     if (action === "logs") {
       const limit = Number(e.parameter.limit || 500);
-      return jsonResponse({ ok: true, logs: getLogs(limit) });
+      return jsonResponse({ ok: true, logs: getLogsCached_(limit, String(e.parameter.force || "") === "1") });
     }
     if (action === "timeSheetStatus") {
       return jsonResponse({ ok: true, entries: getTimeSheetStatus(e.parameter || {}) });
@@ -796,8 +796,12 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  let logWrite = false;
   try {
     const body = JSON.parse(e.postData.contents || "{}");
+    // Log writes change the cached GET ?action=logs list: move it to a new key before and after the write.
+    logWrite = !!LOG_CHANGING_ACTIONS_[body.action];
+    if (logWrite) bumpLogsCacheVersion_();
     if (body.action === "customerComplaints") return jsonResponse(customerComplaints_(body.payload));
     if (body.action === "syncDieMaintenance") return jsonResponse(syncDieMaintenance_(body.payload));
     if (body.action === "backupDieMaintenance") return jsonResponse(backupDieMaintenance_(body.payload));
@@ -869,6 +873,8 @@ if (body.action === "deleteTimeSheetReport") {
     return jsonResponse({ ok: false, error: "Unknown action" });
   } catch (error) {
     return jsonResponse({ ok: false, error: String(error && error.message ? error.message : error) });
+  } finally {
+    if (logWrite) bumpLogsCacheVersion_();
   }
 }
 

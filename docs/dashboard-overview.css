@@ -11,7 +11,7 @@
 
 /* 0 · overview */
 .dashboard-layout > #pd-nav { order: 0; }
-.dashboard-layout > #pd-overview { order: 1; }
+.dashboard-layout > #pd-overview { order: 2; }
 /* The "Filters & selected period" section (filter panel, KPI cards, target warning) was removed on request.
    The filters are left empty, so every dashboard panel shows all data. */
 .dashboard-layout > .dashboard-filter-panel,
@@ -19,9 +19,9 @@
 .dashboard-layout > .capacity-target-warning,
 .dashboard-layout > #pd-g-filter { display: none !important; }
 /* 2 · output vs target */
-.dashboard-layout > .monthly-report > .mr-blue-chart-row > .mr-all-machine-daily-report { order: 21; }
-.dashboard-layout > .capacity-panel { order: 22; }
-.dashboard-layout > .dashboard-machine-production { order: 23; }
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > .mr-all-machine-daily-report { order: 3; }
+.dashboard-layout > .capacity-panel { order: 13; }
+.dashboard-layout > .dashboard-machine-production { order: 14; }
 /* 3 · losses and OEE */
 .dashboard-layout > .oee-summary-chart { order: 31; }
 .dashboard-layout > .dashboard-downtime-intelligence { order: 32; }
@@ -42,7 +42,7 @@
 .dashboard-layout > .monthly-report > .mr-empty-state,
 .dashboard-layout > .monthly-report > .mr-actions { order: 60; }
 /* 6 · changeovers and maintenance */
-.dashboard-layout > .monthly-report > .mr-blue-chart-row > #mr-daily-model-changeover { order: 71; }
+.dashboard-layout > .monthly-report > .mr-blue-chart-row > #mr-daily-model-changeover { order: 5; }
 .dashboard-layout > .monthly-report > .mr-blue-chart-row > #mr-changeover-trends { order: 72; }
 .dashboard-layout > .reliability-panel { order: 73; }
 /* 7 · parts, machines, manpower */

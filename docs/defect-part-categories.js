@@ -174,7 +174,7 @@
   const observer = new MutationObserver(scheduleRender);
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { void loadCategories(); scheduleRender(); } });
-  window.setInterval(() => { if (!document.hidden && (!categoryByPart.size || Date.now()-Date.parse(window.__JRTL_PART_CATEGORY_STATUS__?.updated || 0)>60000) && (document.querySelector('.defect-statistics') || document.querySelector('.monthly-report'))) void loadCategories(); }, 10_000);
+  window.setInterval(() => { if (!document.hidden && (!categoryByPart.size || Date.now()-Date.parse(window.__JRTL_PART_CATEGORY_STATUS__?.updated || 0)>600000) && (document.querySelector('.defect-statistics') || document.querySelector('.monthly-report'))) void loadCategories(); }, 10_000);
   void loadCategories();
   scheduleRender();
 })();
