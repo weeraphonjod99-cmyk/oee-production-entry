@@ -64,7 +64,7 @@
           <td>${esc(r.partNo || "")}${r.toolingNo ? `<br><small>${esc(r.toolingNo)}</small>` : ""}</td><td>${esc(r.problem)}</td><td>${(r.repairItems || []).filter(Boolean).map(esc).join("<br>")}</td><td>${esc(r.repairer)}</td>
           <td>${(r.photoIds || []).map((id) => `<a href="https://drive.google.com/file/d/${encodeURIComponent(id)}/view" target="_blank" rel="noopener">📷</a>`).join(" ") || "—"}</td>
           <td>${r.status === "open" ? `<span class="rp-chip warn">⏳ ยังไม่เสร็จ / Open</span>` : `<span class="rp-chip good">✅ เสร็จ / Done</span>`}</td>
-          <td><a class="rp-btn" target="_blank" rel="noopener" href="${link("./repair-entry.html", { type: r.type, edit: r.id, date: r.productionDate, shift: r.shift })}">✎ เปิด / Open</a>${r.pdfId ? ` <a class="rp-btn" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(r.pdfId)}/view">📄 PDF</a>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+          <td><a class="rp-btn" target="_blank" rel="noopener" href="${link("./repair-entry.html", { type: r.type, edit: r.id, date: r.productionDate, shift: r.shift })}">✎ เปิด / Open</a></td></tr>`).join("")}</tbody></table></div>`;
     } catch (e) { box.innerHTML = `<p class="rp-hint">${deployMsg(e)}</p>`; }
   }
 

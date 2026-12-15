@@ -10,10 +10,6 @@
 // GET  ?action=repairRecords&machine=&from=&to=           repairs of one machine in a date range
 // GET  ?action=shiftReportIndex&machine=&from=&to=        which shifts have time records / repairs
 // POST {action:"saveRepairRecord", payload:{record}}      create, or update by id (adds photos)
-//
-// Every save also writes a one-page PDF report of the repair to the Drive folder
-// "JRTL-PS · ใบรายงานการซ่อม PDF / Repair report PDFs" (anyone with the link can view); the row keeps
-// its file id in "pdfId". Saving the same repair again replaces its PDF. A failed PDF never fails the save.
 
 const REPAIR_SHEET_NAME_ = "บันทึกการซ่อม / Repair records";
 const REPAIR_PHOTO_FOLDER_PROP_ = "REPAIR_PHOTO_FOLDER_ID";
@@ -22,10 +18,8 @@ const REPAIR_MAX_PHOTOS_ = 6;
 const REPAIR_HEADERS_ = [
   "id", "type", "productionDate", "shift", "machineName", "partNo", "productName", "step", "toolingNo",
   "reportedBy", "problem", "repairItems", "cause", "partsUsed", "startTime", "endTime", "minutes",
-  "status", "repairer", "signature", "checkedBy", "note", "photoIds", "createdAt", "updatedAt", "pdfId",
+  "status", "repairer", "signature", "checkedBy", "note", "photoIds", "createdAt", "updatedAt",
 ];
-const REPAIR_PDF_FOLDER_PROP_ = "REPAIR_PDF_FOLDER_ID";
-const REPAIR_PDF_FOLDER_NAME_ = "JRTL-PS · ใบรายงานการซ่อม PDF / Repair report PDFs";
 
 function repairSheet_() {
   const book = timeSheetBook_(true);
@@ -36,10 +30,6 @@ function repairSheet_() {
     sheet.getRange(2, 1, sheet.getMaxRows() - 1, REPAIR_HEADERS_.length).setNumberFormat("@");
     sheet.setFrozenRows(1);
   }
-  // Sheets made before a column was added get the column and its header.
-  if (sheet.getMaxColumns() < REPAIR_HEADERS_.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), REPAIR_HEADERS_.length - sheet.getMaxColumns());
-  const head = sheet.getRange(1, 1, 1, REPAIR_HEADERS_.length).getDisplayValues()[0];
-  REPAIR_HEADERS_.forEach(function (h, i) { if (!head[i]) sheet.getRange(1, i + 1).setValue(h).setFontWeight("bold"); });
   return sheet;
 }
 
@@ -161,7 +151,6 @@ function saveRepairRecord_(payload) {
       if (h === "createdAt") return old ? old.createdAt : now;
       if (h === "updatedAt") return now;
       if (h === "signature" && !record.signature && old) return old.signature;
-      if (h === "pdfId") return old ? old.pdfId : "";
       return record[h] == null ? "" : String(record[h]);
     });
     const target = at >= 0 ? at + 2 : last + 1;
@@ -169,16 +158,7 @@ function saveRepairRecord_(payload) {
     const range = sheet.getRange(target, 1, 1, REPAIR_HEADERS_.length);
     range.setNumberFormat("@");
     range.setValues([row]);
-    const saved = repairRowToRecord_(row);
-    try {
-      const pdfId = writeRepairPdf_(saved);
-      if (old && old.pdfId && old.pdfId !== pdfId) { try { DriveApp.getFileById(old.pdfId).setTrashed(true); } catch (ignore) {} }
-      saved.pdfId = pdfId;
-      sheet.getRange(target, REPAIR_HEADERS_.indexOf("pdfId") + 1).setValue(pdfId);
-    } catch (error) {
-      saved.pdfError = String(error && error.message || error);
-    }
-    return saved;
+    return repairRowToRecord_(row);
   } finally {
     lock.releaseLock();
   }
@@ -188,8 +168,7 @@ function readRepairRecords_(filter) {
   const book = timeSheetBook_(false);
   const sheet = book && book.getSheetByName(REPAIR_SHEET_NAME_);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  const width = Math.min(REPAIR_HEADERS_.length, sheet.getMaxColumns());
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getDisplayValues();
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, REPAIR_HEADERS_.length).getDisplayValues();
   const machine = String(filter.machine || "").trim().toLowerCase();
   return rows.map(repairRowToRecord_).filter(function (r) {
     if (!r.id) return false;
@@ -258,89 +237,4 @@ function getShiftReportIndex_(params) {
     s.users = Object.keys(s.users);
     return s;
   });
-}
-
-// ---------- PDF report ----------
-function repairPdfFolder_() {
-  const props = PropertiesService.getScriptProperties();
-  const id = props.getProperty(REPAIR_PDF_FOLDER_PROP_);
-  if (id) { try { return DriveApp.getFolderById(id); } catch (ignore) {} }
-  const folder = DriveApp.createFolder(REPAIR_PDF_FOLDER_NAME_);
-  props.setProperty(REPAIR_PDF_FOLDER_PROP_, folder.getId());
-  return folder;
-}
-
-function repairPdfEsc_(value) {
-  return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
-    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-  });
-}
-
-function repairPdfDuration_(minutes) {
-  if (minutes === null || minutes === "" || isNaN(Number(minutes))) return "—";
-  const m = Number(minutes);
-  return m < 60 ? m + " นาที / min" : Math.floor(m / 60) + " ชม. / h " + (m % 60) + " นาที / min";
-}
-
-// Photos as data URIs so the PDF does not depend on Drive sharing.
-function repairPdfPhoto_(id) {
-  try {
-    const blob = DriveApp.getFileById(id).getBlob();
-    return "data:" + blob.getContentType() + ";base64," + Utilities.base64Encode(blob.getBytes());
-  } catch (ignore) { return ""; }
-}
-
-function repairPdfHtml_(r) {
-  const e = repairPdfEsc_;
-  const mold = r.type === "mold";
-  const title = mold ? "ใบรายงานการซ่อมแม่พิมพ์ / Mold Repair Report" : "ใบรายงานการซ่อมเครื่องจักร / Machine Repair Report";
-  const shift = r.shift === "night" ? "กลางคืน / Night 20:00–08:00" : "กลางวัน / Day 08:00–20:00";
-  const status = r.status === "done" ? "ซ่อมเสร็จ / Done" : "ยังไม่เสร็จ / Not finished";
-  const row = function (label, value) { return "<tr><th>" + label + "</th><td>" + (value === "" || value == null ? "—" : value) + "</td></tr>"; };
-  const items = (r.repairItems || []).filter(String);
-  const photos = (r.photoIds || []).map(repairPdfPhoto_).filter(String);
-  const printed = Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd HH:mm");
-  return '<!doctype html><html><head><meta charset="utf-8"><style>' +
-    "@page{size:A4;margin:14mm}body{font-family:'Sarabun','Tahoma',sans-serif;font-size:11pt;color:#111}" +
-    "h1{font-size:16pt;margin:0 0 2px;color:#0f2a44}.sub{color:#555;font-size:9pt;margin:0 0 10px}" +
-    "h2{font-size:11.5pt;background:#e8eef5;color:#0f2a44;padding:4px 8px;margin:12px 0 4px}" +
-    "table{width:100%;border-collapse:collapse}th,td{border:1px solid #9aa8b8;padding:5px 7px;text-align:left;vertical-align:top}" +
-    "th{width:34%;background:#f4f7fa;font-weight:bold}ol{margin:0;padding-left:20px}.pre{white-space:pre-wrap}" +
-    ".photos img{width:31%;height:auto;margin:0 1% 6px 0;border:1px solid #9aa8b8}" +
-    ".sign td{height:70px;text-align:center;vertical-align:bottom;width:50%}.sign img{max-height:60px;max-width:220px}" +
-    ".foot{margin-top:10px;color:#666;font-size:8.5pt}</style></head><body>" +
-    "<h1>" + title + "</h1><p class='sub'>JRTL Production System (JRTL-PS) · เลขที่ / No. " + e(r.id.slice(0, 8).toUpperCase()) + "</p>" +
-    "<h2>1 · ข้อมูลงาน / Job</h2><table>" +
-    row("เครื่องจักร / Machine", e(r.machineName)) +
-    row("วันที่ผลิต / Production date", e(r.productionDate)) +
-    row("กะ / Shift", shift) +
-    row("ผู้แจ้งซ่อม / Reported by", e(r.reportedBy)) +
-    (mold || r.partNo ? row("Part No.", e(r.partNo)) + row("ชื่องาน / Part name", e(r.productName)) + row("Step", e(r.step)) + row("เลขแม่พิมพ์ / Mold No.", e(r.toolingNo)) : "") +
-    "</table><h2>2 · อาการและการซ่อม / Problem and repair</h2><table>" +
-    row("อาการเสีย / Problem", "<div class='pre'>" + e(r.problem) + "</div>") +
-    row("รายการซ่อม / Repair items", items.length ? "<ol>" + items.map(function (x) { return "<li>" + e(x) + "</li>"; }).join("") + "</ol>" : "") +
-    row("สาเหตุ / Cause", r.cause ? "<div class='pre'>" + e(r.cause) + "</div>" : "") +
-    row("อะไหล่ที่ใช้ / Parts used", r.partsUsed ? "<div class='pre'>" + e(r.partsUsed) + "</div>" : "") +
-    "</table><h2>3 · เวลาซ่อม / Repair time</h2><table>" +
-    row("เริ่มซ่อม / Start", e(r.startTime)) +
-    row("ซ่อมเสร็จ / Finish", e(r.endTime)) +
-    row("รวมเวลา / Duration", repairPdfDuration_(r.minutes)) +
-    row("สถานะ / Status", status) +
-    "</table>" +
-    (photos.length ? "<h2>4 · รูปถ่าย / Photos</h2><div class='photos'>" + photos.map(function (src) { return "<img src='" + src + "'>"; }).join("") + "</div>" : "") +
-    "<h2>" + (photos.length ? "5" : "4") + " · ลงชื่อ / Sign-off</h2><table class='sign'><tr>" +
-    "<td>" + (r.signature ? "<img src='" + r.signature + "'><br>" : "<br><br>") + "ผู้ซ่อม / Repaired by: <b>" + e(r.repairer) + "</b></td>" +
-    "<td><br><br>ผู้ตรวจรับ / Checked by: <b>" + (r.checkedBy ? e(r.checkedBy) : "........................") + "</b></td></tr></table>" +
-    (r.note ? "<h2>หมายเหตุ / Note</h2><div class='pre'>" + e(r.note) + "</div>" : "") +
-    "<p class='foot'>บันทึกเมื่อ / Saved " + e(r.updatedAt) + " · พิมพ์เมื่อ / Generated " + printed + "</p></body></html>";
-}
-
-// Creates the PDF for one saved repair and returns its Drive file id.
-function writeRepairPdf_(record) {
-  const name = ["ใบซ่อม", record.type === "mold" ? "แม่พิมพ์" : "เครื่องจักร", record.productionDate, record.machineName, record.id.slice(0, 8)]
-    .join("_").replace(/[\\/:*?"<>|#]+/g, "-") + ".pdf";
-  const pdf = Utilities.newBlob(repairPdfHtml_(record), "text/html", "repair.html").getAs("application/pdf").setName(name);
-  const file = repairPdfFolder_().createFile(pdf);
-  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (ignore) {}
-  return file.getId();
 }

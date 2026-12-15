@@ -29,7 +29,6 @@
   const durText = (m) => m == null ? "—" : m < 60 ? `${m} นาที / min` : `${Math.floor(m / 60)} ชม. / h ${m % 60} นาที / min`;
   const thumb = (id, size = 400) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${size}`;
   const viewUrl = (id) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
-  const pdfLink = (id) => `<a class="rp-btn" href="${viewUrl(id)}" target="_blank" rel="noopener">📄 ใบรายงาน PDF / PDF report</a>`;
 
   const params = new URLSearchParams(location.search);
   const type = params.get("type") === "mold" ? "mold" : "machine";
@@ -56,7 +55,7 @@
     $("r-sheet").href = linkWith("./machine-time-sheet.html");
     $("r-archive").href = linkWith("./shift-report-archive.html");
   };
-  const setMsg = (text, kind = "", pdfId = "") => { $("r-msg").textContent = text; $("r-msg").className = `rp-status-msg ${kind}`; $("r-pdf").innerHTML = pdfId ? pdfLink(pdfId) : ""; };
+  const setMsg = (text, kind = "") => { $("r-msg").textContent = text; $("r-msg").className = `rp-status-msg ${kind}`; };
 
   const defaultShift = () => {
     const now = bkk(), hour = +now.time.slice(0, 2);
@@ -210,7 +209,7 @@
         ${(r.repairItems || []).filter(Boolean).length ? `<ol>${r.repairItems.filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : ""}
         <p class="rp-hint">ผู้ซ่อม / Repaired by: <b>${esc(r.repairer)}</b>${r.checkedBy ? ` · ตรวจรับ / Checked: ${esc(r.checkedBy)}` : ""}</p>
         ${r.photoIds?.length ? `<div class="rp-thumbs">${r.photoIds.map((id) => `<a href="${viewUrl(id)}" target="_blank" rel="noopener"><img src="${thumb(id, 200)}" alt="รูปการซ่อม / Repair photo" loading="lazy"></a>`).join("")}</div>` : ""}
-        <div class="rp-rec-act">${act}${r.pdfId ? pdfLink(r.pdfId) : ""}</div></article>`;
+        <div class="rp-rec-act">${act}</div></article>`;
     }).join("");
   }
   function startEdit(r) {
@@ -245,8 +244,7 @@
       localStorage.setItem("jrtl-repairer-name", record.repairer);
       editing = { ...ans.record, hasSignature: !!(record.signature || editing?.hasSignature) };
       photos = []; clearSign(); renderPhotos(); setSaveLabel(); saveDraft();
-      const pdfNote = ans.record?.pdfId ? " · สร้างใบรายงาน PDF แล้ว / PDF report created" : ans.record?.pdfError ? " · สร้าง PDF ไม่สำเร็จ / PDF not created" : "";
-      setMsg((status === "done" ? "✅ บันทึกแล้ว รายการนี้จะแสดงในใบรายงานกะ / Saved — it will appear in the shift report" : "⏳ บันทึกแล้ว กลับมากด “ทำต่อ” เมื่อซ่อมเสร็จ / Saved — tap “Continue” when the repair is finished") + pdfNote, "success", ans.record?.pdfId || "");
+      setMsg(status === "done" ? "✅ บันทึกแล้ว รายการนี้จะแสดงในใบรายงานกะ / Saved — it will appear in the shift report" : "⏳ บันทึกแล้ว กลับมากด “ทำต่อ” เมื่อซ่อมเสร็จ / Saved — tap “Continue” when the repair is finished", "success");
       await loadList();
     } catch (err) {
       const deploy = /Unknown action|saveRepairRecord/i.test(err.message || "");
