@@ -44,6 +44,18 @@
       const dashboardDataEndAnchor=`(0,o.jsx)(xv,{logs:Vt})]}):null}),(0,o.jsx)(Cn,{active:e==="capacity"`;
       const dashboardDataEndPatch=`(0,o.jsx)(xv,{logs:Vt})]})):null}),(0,o.jsx)(Cn,{active:e==="capacity"`;
       if(code.includes(dashboardDataEndAnchor))code=code.replace(dashboardDataEndAnchor,dashboardDataEndPatch);else console.warn("Dashboard source export end anchor missing");
+      const toolingLoadAnchor='let q=!1,K=!1,_,ne=async()=>{if(K)return;K=!0,_=new AbortController;';
+      const toolingLoadPatch='let q=!1,K=!1,_,__tk="jrtl-tooling-list-cache-v1",__tc=(()=>{try{const c=JSON.parse(localStorage.getItem(__tk)||"null");return c&&c.data&&Array.isArray(c.data.records)&&Date.now()-c.at<12096e5?c:null}catch{return null}})(),__tx=__tc&&(n(__tc.data),e(__tc.data),m(new Date(__tc.at).toLocaleString("th-TH"))),__tl=Date.now(),ne=async()=>{if(K)return;K=!0,__tl=Date.now(),_=new AbortController;';
+      if(code.includes(toolingLoadAnchor))code=code.replace(toolingLoadAnchor,toolingLoadPatch);else console.warn("Tooling list cache anchor missing");
+      const toolingSaveAnchor='de=BS(F);q||(n(de)';
+      const toolingSavePatch='de=BS(F);try{localStorage.setItem(__tk,JSON.stringify({at:Date.now(),data:de}))}catch{}q||(n(de)';
+      if(code.includes(toolingSaveAnchor))code=code.replace(toolingSaveAnchor,toolingSavePatch);else console.warn("Tooling list cache save anchor missing");
+      const toolingPollAnchor='$=()=>{document.hidden||ne()},Te=setInterval($,6e4)';
+      const toolingPollPatch='$=()=>{document.hidden||Date.now()-__tl<12e4||ne()},Te=setInterval($,3e5)';
+      if(code.includes(toolingPollAnchor))code=code.replace(toolingPollAnchor,toolingPollPatch);else console.warn("Tooling list refresh anchor missing");
+      const toolingNoteAnchor='\\u0E17\\u0E38\\u0E01 1 \\u0E19\\u0E32\\u0E17\\u0E35\\u0E02\\u0E13\\u0E30\\u0E40\\u0E1B\\u0E34\\u0E14\\u0E2B\\u0E19\\u0E49\\u0E32 / Auto-refresh every minute while visible';
+      const toolingNotePatch='\\u0E17\\u0E38\\u0E01 5 \\u0E19\\u0E32\\u0E17\\u0E35\\u0E02\\u0E13\\u0E30\\u0E40\\u0E1B\\u0E34\\u0E14\\u0E2B\\u0E19\\u0E49\\u0E32 \\u0E41\\u0E2A\\u0E14\\u0E07\\u0E02\\u0E49\\u0E2D\\u0E21\\u0E39\\u0E25\\u0E25\\u0E48\\u0E32\\u0E2A\\u0E38\\u0E14\\u0E17\\u0E35\\u0E48\\u0E08\\u0E33\\u0E44\\u0E27\\u0E49\\u0E01\\u0E48\\u0E2D\\u0E19\\u0E23\\u0E30\\u0E2B\\u0E27\\u0E48\\u0E32\\u0E07\\u0E42\\u0E2B\\u0E25\\u0E14 / Auto-refresh every 5 minutes while visible; the last saved copy shows while loading';
+      if(code.includes(toolingNoteAnchor))code=code.replace(toolingNoteAnchor,toolingNotePatch);else console.warn("Tooling list refresh note anchor missing");
       const machineJobRowAnchor='f=String(h.productionOrderNo||"").trim(),N=JSON.stringify([x,C,I,f]),v=p.get(N)';
       const machineJobRowPatch='f=String(h.productionOrderNo||"").trim(),jobRow=String(h.productionOrderRowNumber||0),N=JSON.stringify([x,C,I,f,jobRow]),v=p.get(N)';
       if(code.includes(machineJobRowAnchor))code=code.replace(machineJobRowAnchor,machineJobRowPatch);else console.warn("Machine job row grouping anchor missing");
