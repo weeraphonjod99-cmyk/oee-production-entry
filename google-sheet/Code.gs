@@ -672,6 +672,9 @@ function doGet(e) {
     if (action === "toolingShots") {
       return jsonResponse({ ok: true, shots: getToolingShots_(e.parameter || {}) });
     }
+    if (action === "cleanupPartSpellings") {
+      return jsonResponse({ ok: true, result: cleanupPartSpellings_(e.parameter || {}) });
+    }
     if (action === "toolingRegistry") {
       return jsonResponse({ ok: true, tooling: getToolingRegistryList_() });
     }
@@ -1053,6 +1056,7 @@ function pruneRoleNotifications(sheet, now) {
 }
 
 function appendLog(payload) {
+  payload = canonicalizeSubmissionParts_(payload || {});
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
