@@ -104,8 +104,8 @@
     root.className = "pd-2h-monitor pd-analytics";
     root.innerHTML = `
       <header class="pd2h-head">
-        <div><h2>วิเคราะห์การผลิต / Production analytics</h2>
-          <p>% Yield แยกเครื่อง · ยอดผลิต FG/NG และชั่วโมงเครื่อง · % NG · Trend NG แยกเครื่อง · Export PowerPoint / % yield by machine · FG/NG output and machine hours · NG rate · NG trend by machine · PowerPoint export</p></div>
+        <div><h2>ประสิทธิภาพเครื่องและวิเคราะห์การผลิต / Machine efficiency &amp; production analytics</h2>
+          <p>ประสิทธิภาพการเดินเครื่องรายเครื่อง (OEE) ราย วัน · สัปดาห์ · เดือน · ไตรมาส · ปี · % Yield แยกเครื่อง · ยอดผลิต FG/NG และชั่วโมงเครื่อง · % NG · Trend NG แยกเครื่อง · Export PowerPoint / Machine efficiency (OEE) by machine per day · week · month · quarter · year · % yield by machine · FG/NG output and machine hours · NG rate · NG trend by machine · PowerPoint export</p></div>
         <a class="pd2h-full" target="_blank" rel="noopener" href="./production-analytics.html">⛶ เปิดเต็มจอ / Full screen</a>
       </header>
       <div class="pd2h-frame-wrap"><p class="pd2h-wait">กำลังโหลดกราฟวิเคราะห์… / Loading analytics…</p></div>`;
@@ -114,7 +114,7 @@
       if (wrap.querySelector("iframe")) return;
       const frame = document.createElement("iframe");
       frame.title = "วิเคราะห์การผลิต / Production analytics";
-      frame.src = new URL("./production-analytics.html?embed=1", location.href).href;
+      frame.src = new URL("./production-analytics.html?embed=1&v=pa-eff-20261215", location.href).href;
       frame.setAttribute("scrolling", "no");
       frame.style.height = "1600px";
       frame.addEventListener("load", () => wrap.querySelector(".pd2h-wait")?.remove(), { once: true });
@@ -137,7 +137,7 @@
     if (!nav || nav.querySelector(`a[href="#${PA_ID}"]`)) return;
     const a = document.createElement("a");
     a.href = `#${PA_ID}`;
-    a.textContent = "วิเคราะห์การผลิต / Analytics";
+    a.textContent = "ประสิทธิภาพเครื่อง / Machine efficiency";
     const after = nav.querySelector(`a[href="#${ID}"]`) || nav.querySelector('a[href="#pd-overview"]');
     if (after) after.after(a); else nav.append(a);
   };

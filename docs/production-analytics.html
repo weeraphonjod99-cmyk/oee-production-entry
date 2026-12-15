@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>วิเคราะห์การผลิต / Production analytics · JRTL-PS</title><link rel="stylesheet" href="./production-analytics.css?v=pa-embed-20261214"></head>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>วิเคราะห์การผลิต / Production analytics · JRTL-PS</title><link rel="stylesheet" href="./production-analytics.css?v=pa-eff-20261215"></head>
 <body><main class="pa">
   <header class="pa-top">
     <div>
       <p class="pa-eyebrow">JRTL PRODUCTION SYSTEM</p>
       <h1>วิเคราะห์การผลิต / Production analytics</h1>
-      <p class="pa-sub">ยอดดี (FG), NG, % Yield และชั่วโมงเครื่อง จากบันทึกการผลิตทุกเครื่อง / Good output (FG), NG, % yield and machine hours from every production record</p>
+      <p class="pa-sub">ประสิทธิภาพเครื่อง (OEE) ยอดดี (FG), NG, % Yield และชั่วโมงเครื่อง จากบันทึกการผลิตทุกเครื่อง / Machine efficiency (OEE), good output (FG), NG, % yield and machine hours from every production record</p>
     </div>
     <div class="pa-top-side">
       <div class="pa-top-btns">
@@ -45,6 +45,27 @@
   <section class="pa-kpis" id="a-kpis" aria-live="polite"></section>
 
   <section class="pa-grid">
+    <article class="pa-card pa-wide" data-chart="eff">
+      <header><h2>ประสิทธิภาพการเดินเครื่องรายเครื่อง / Machine efficiency by machine</h2><div class="pa-card-tools"></div></header>
+      <div class="pa-eff-bar">
+        <div class="pa-seg" id="a-eff" role="group" aria-label="ตัวชี้วัด / Measure">
+          <button type="button" data-m="oee">OEE<small>รวม / Overall</small></button>
+          <button type="button" data-m="a">เดินเครื่อง<small>Availability</small></button>
+          <button type="button" data-m="p">ความเร็ว<small>Performance</small></button>
+          <button type="button" data-m="q">คุณภาพ<small>Quality</small></button>
+        </div>
+        <span class="pa-eff-hint">แบ่งช่วงตาม "แบ่งตาม / Group by" ด้านบน: วัน · สัปดาห์ · เดือน · ไตรมาส · ปี / Periods follow Group by above: day · week · month · quarter · year</span>
+      </div>
+      <div class="pa-eff-kpis" id="a-eff-kpis"></div>
+      <div class="pa-eff-charts">
+        <div><h3 class="pa-sub-h" id="h-eff-machine"></h3><div class="pa-chart" id="c-eff-machine"></div></div>
+        <div><h3 class="pa-sub-h" id="h-eff-trend"></h3><div class="pa-chart" id="c-eff-trend"></div></div>
+      </div>
+      <h3 class="pa-sub-h" id="h-eff-heat"></h3>
+      <div class="pa-heat" id="c-eff-heat"></div>
+      <p class="pa-note">เดินเครื่อง / Availability = เวลาเดินเครื่องปกติ ÷ เวลาทำงาน · ความเร็ว / Performance = ยอดผลิตจริง ÷ ยอดที่ควรได้ตามความเร็วมาตรฐานในเวลาเดินเครื่อง · คุณภาพ / Quality = FG ÷ (FG + NG) · OEE = เดินเครื่อง × ความเร็ว × คุณภาพ · ค่าเกิน 100% (สีส้ม) แปลว่าผลิตได้เร็วกว่าความเร็วมาตรฐานที่ตั้งไว้ ควรตรวจความเร็วมาตรฐานของรุ่นนั้น / Availability = normal running time ÷ working time · Performance = actual output ÷ output expected at standard speed in the running time · Quality = FG ÷ (FG + NG) · OEE = A × P × Q · Values over 100% (orange) mean output was faster than the standard speed on record; check that part's standard speed.</p>
+      <details class="pa-table"><summary>ตารางข้อมูลแยกเครื่อง / Data table by machine</summary><div id="t-eff"></div></details>
+    </article>
     <article class="pa-card" data-chart="yield">
       <header><h2>% Yield แยกเครื่อง / % Yield by machine</h2><div class="pa-card-tools"></div></header>
       <div class="pa-chart" id="c-yield"></div>
@@ -72,4 +93,4 @@
 </main>
 <script src="./vendor/pptxgen.bundle.js?v=3.12.0" defer></script>
 <script src="./chart-draw-tool.js?v=pa-20261214" defer></script>
-<script src="./production-analytics.js?v=pa-embed-20261214" defer></script></body></html>
+<script src="./production-analytics.js?v=pa-eff-20261215" defer></script></body></html>

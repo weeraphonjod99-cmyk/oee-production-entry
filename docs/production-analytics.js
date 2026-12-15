@@ -17,7 +17,7 @@
   const SERIES = ["--s1", "--s2", "--s3", "--s4", "--s5"];
 
   let data = null;
-  const state = Object.assign({ range: "30", from: "", to: "", period: "day", machine: "", part: "", shift: "" },
+  const state = Object.assign({ range: "30", from: "", to: "", period: "day", machine: "", part: "", shift: "", eff: "oee" },
     (() => { try { return JSON.parse(localStorage.getItem(PREF) || "{}"); } catch { return {}; } })());
   const save = () => { try { localStorage.setItem(PREF, JSON.stringify(state)); } catch {} };
 
@@ -154,6 +154,84 @@
     hit.addEventListener("pointerleave", () => { hl.setAttribute("opacity", 0); hideTip(); });
   }
 
+  // ---------- machine efficiency (OEE) ----------
+  // Row: [date, shift, machine, part, good, ng, test, workMin, normalMin, targetQty]; targetQty = standard speed × working minutes.
+  const EFF = {
+    oee: { th: "OEE รวม", en: "Overall OEE", f: (s) => (s.tgt > 0 && s.good + s.ng > 0 ? (s.actT / s.tgt) * (s.good / (s.good + s.ng)) * 100 : null) },
+    a: { th: "เดินเครื่อง", en: "Availability", f: (s) => (s.work > 0 ? (s.run / s.work) * 100 : null) },
+    p: { th: "ความเร็ว", en: "Performance", f: (s) => (s.tgt > 0 && s.runT > 0 ? ((s.actT * s.workT) / (s.tgt * s.runT)) * 100 : null) },
+    q: { th: "คุณภาพ", en: "Quality", f: (s) => (s.good + s.ng > 0 ? (s.good / (s.good + s.ng)) * 100 : null) },
+  };
+  const effAcc = () => ({ work: 0, run: 0, good: 0, ng: 0, act: 0, tgt: 0, actT: 0, workT: 0, runT: 0 });
+  function effAdd(s, r) {
+    s.work += r[7]; s.run += r[8]; s.good += r[4]; s.ng += r[5]; s.act += r[4] + r[5] + r[6];
+    if (r[9] > 0) { s.tgt += r[9]; s.actT += r[4] + r[5] + r[6]; s.workT += r[7]; s.runT += r[8]; }
+  }
+  const pctTxt = (v, d = 1) => (v == null ? "—" : `${fmt(v, d)}%`);
+  const heatColor = (v) => {
+    const t = Math.max(0, Math.min(1, v / 100)), a = [238, 244, 251], b = [29, 79, 145];
+    return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(",")})`;
+  };
+  function effTip(name, period, s) {
+    return `<b>${esc(name)}${period ? ` · ${esc(period)}` : ""}</b>OEE <b style="display:inline">${pctTxt(EFF.oee.f(s))}</b><br>เดินเครื่อง / Availability ${pctTxt(EFF.a.f(s))}<br>ความเร็ว / Performance ${pctTxt(EFF.p.f(s))}<br>คุณภาพ / Quality ${pctTxt(EFF.q.f(s), 2)}<div class="f">เวลาทำงาน / Working ${fmt(s.work / 60, 1)} ชม. / h · เดินเครื่อง / Running ${fmt(s.run / 60, 1)} ชม. / h<br>ผลิตจริง / Actual ${fmt(s.act)} · เป้า / Target ${fmt(s.tgt)} ชิ้น / pcs<br>FG ${fmt(s.good)} · NG ${fmt(s.ng)}</div>`;
+  }
+  function renderEff(rows, keys, P, cats) {
+    const m = EFF[state.eff] || EFF.oee;
+    const idx = new Map(keys.map((k, i) => [k, i]));
+    const all = effAcc(), per = keys.map(effAcc), byM = new Map();
+    rows.forEach((r) => {
+      const i = idx.get(P.key(r[0]));
+      if (i == null) return;
+      const name = data.machines[r[2]];
+      if (!byM.has(name)) byM.set(name, { s: effAcc(), per: keys.map(effAcc) });
+      const mm = byM.get(name);
+      [all, per[i], mm.s, mm.per[i]].forEach((s) => effAdd(s, r));
+    });
+    document.querySelectorAll("#a-eff button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === state.eff)));
+    $("a-eff-kpis").innerHTML = Object.entries(EFF).map(([k, e]) => `<button type="button" data-m="${k}" aria-pressed="${k === state.eff}"><span>${e.th} / ${e.en}</span><strong>${pctTxt(e.f(all))}</strong></button>`).join("");
+    const label = `${m.th} / ${m.en}`;
+    const list = [...byM.entries()].map(([k, v]) => [k, v, m.f(v.s)]).filter((x) => x[2] != null).sort((a, b) => b[2] - a[2]);
+    const avg = m.f(all);
+    $("h-eff-machine").textContent = `${label} แยกเครื่อง เรียงจากมากไปน้อย / by machine, highest first`;
+    const top = Math.max(100, ...list.map((x) => x[2]));
+    chart($("c-eff-machine"), {
+      title: `${label} by machine`, cats: list.map((x) => x[0]), yMax: top > 100 ? niceMax(top / 4) * 4 : 100,
+      stacks: [{ name: label, color: css("--fg"), values: list.map((x) => Math.min(100, x[2])) }, { name: "over", color: "#f08a24", values: list.map((x) => Math.max(0, x[2] - 100)) }],
+      lines: avg != null ? [{ name: "avg", color: css("--avg"), values: list.map(() => avg), dash: true }] : [],
+      legend: [{ name: label, color: css("--fg") }, { name: "เกิน 100% / Over 100%", color: "#f08a24" }, { name: `เฉลี่ย / Average ${pctTxt(avg)}`, color: css("--avg"), kind: "dash" }],
+      yFmt: (v, d) => `${fmt(v, d)}%`,
+      valueLabel: (i) => (list.length <= 24 ? fmt(list[i][2], 0) : null),
+      tip: (i) => effTip(list[i][0], "", list[i][1].s),
+    });
+    const trend = per.map((s) => m.f(s));
+    $("h-eff-trend").textContent = `${label} ตามช่วง (รวมเครื่องที่เลือก) / by period (selected machines)`;
+    chart($("c-eff-trend"), {
+      title: `${label} trend`, cats,
+      yMax: Math.max(100, ...trend.filter((v) => v != null)) > 100 ? niceMax(Math.max(...trend.filter((v) => v != null)) / 4) * 4 : 100,
+      lines: [{ name: label, color: css("--s1"), values: trend, dots: true }, ...(avg != null ? [{ name: "avg", color: css("--avg"), values: per.map(() => avg), dash: true }] : [])],
+      legend: [{ name: label, color: css("--s1"), kind: "line" }, { name: `เฉลี่ย / Average ${pctTxt(avg)}`, color: css("--avg"), kind: "dash" }],
+      yFmt: (v, d) => `${fmt(v, d)}%`,
+      tip: (i) => effTip(state.machine || "ทุกเครื่อง / All machines", cats[i], per[i]),
+    });
+    if (!trend.some((v) => v != null)) $("c-eff-trend").innerHTML = `<div class="pa-empty">ไม่มีข้อมูลในช่วงที่เลือก / No data in this range</div>`;
+
+    // Heatmap: machine × period.
+    const machines = [...byM.keys()].sort(natural);
+    const unit = { day: "วัน / Day", week: "สัปดาห์ / Week", month: "เดือน / Month", quarter: "ไตรมาส / Quarter", year: "ปี / Year" }[state.period];
+    $("h-eff-heat").textContent = `${label} รายเครื่อง × ราย${unit.split(" / ")[0]} / by machine × ${unit.split(" / ")[1].toLowerCase()}`;
+    const heat = $("c-eff-heat");
+    heat._eff = { machines, byM, cats };
+    heat.innerHTML = machines.length ? `<table><thead><tr><th>เครื่อง / Machine</th>${cats.map((c) => `<th>${esc(c)}</th>`).join("")}<th>รวม / All</th></tr></thead><tbody>${machines.map((name, r) => {
+      const v = byM.get(name);
+      const cell = (s, c) => { const x = m.f(s); return x == null ? `<td class="c none" data-r="${r}" data-c="${c}">—</td>` : `<td class="c${x > 100 ? " over" : ""}" data-r="${r}" data-c="${c}" style="background:${heatColor(x)};color:${x > 58 ? "#fff" : "#16324f"}">${fmt(x, 0)}</td>`; };
+      return `<tr><td>${esc(name)}</td>${v.per.map((s, c) => cell(s, c)).join("")}${cell(v.s, -1)}</tr>`;
+    }).join("")}</tbody></table>` : `<div class="pa-empty" style="height:80px">ไม่มีข้อมูลในช่วงที่เลือก / No data in this range</div>`;
+    if (machines.length) heat.insertAdjacentHTML("beforeend", `<div class="pa-heat-legend" style="padding:0 8px 8px"><span>0%</span><span class="ramp"></span><span>100%</span><span class="ov"></span><span>เกิน 100% / Over 100%</span><span>— ไม่มีการผลิต / No production</span></div>`);
+
+    $("t-eff").innerHTML = `<table><thead><tr><th>เครื่อง / Machine</th><th>ชม. ทำงาน / Working h</th><th>ชม. เดินเครื่อง / Running h</th><th>เดินเครื่อง / A %</th><th>ความเร็ว / P %</th><th>คุณภาพ / Q %</th><th>OEE %</th><th>ผลิตจริง / Actual</th><th>เป้า / Target</th></tr></thead><tbody>${machines.map((name) => { const s = byM.get(name).s; return `<tr><td>${esc(name)}</td><td>${fmt(s.work / 60, 1)}</td><td>${fmt(s.run / 60, 1)}</td><td>${fmt(EFF.a.f(s), 1)}</td><td>${fmt(EFF.p.f(s), 1)}</td><td>${fmt(EFF.q.f(s), 2)}</td><td>${fmt(EFF.oee.f(s), 1)}</td><td>${fmt(s.act)}</td><td>${fmt(s.tgt)}</td></tr>`; }).join("")}</tbody></table>`;
+    return { all, list, machines, byM, label };
+  }
+
   // ---------- render ----------
   let last = null;
   function render() {
@@ -184,6 +262,7 @@
     const unit = { day: "วัน / day", week: "สัปดาห์ / week", month: "เดือน / month", quarter: "ไตรมาส / quarter", year: "ปี / year" }[state.period];
     const filterText = [state.machine || "ทุกเครื่อง / All machines", state.part || "ทุกรุ่น / All parts", state.shift === "d" ? "กลางวัน / Day" : state.shift === "n" ? "กลางคืน / Night" : "ทุกกะ / All shifts"].join(" · ");
     last = { yieldMin: 0, from, to, cats, per, byMachine, fg, ng, work, avgOut, ngAvg, unit, filterText };
+    last.eff = renderEff(rows, keys, P, cats);
 
     $("a-kpis").innerHTML = [
       ["ยอดดี FG / Good", fmt(fg), "ชิ้น / pcs", css("--fg")],
@@ -303,6 +382,18 @@
         s.addChart(pres.ChartType.line, top.map(([k, v]) => ({ name: k, labels: L.cats, values: v.per.map((p, i) => +(pct(p.ng, L.per[i].fg + L.per[i].ng) || 0).toFixed(3)) })),
           { ...base, chartColors: SERIES.slice(0, top.length).map((v) => hex(css(v))), lineSize: 2, lineDataSymbolSize: 6, showLegend: true, legendPos: "t", legendFontSize: 11, valAxisLabelFormatCode: "0.0" });
       }
+      const E = L.eff;
+      if (E?.list.length) {
+        s = pres.addSlide(); slideTitle(s, `${E.label.split(" / ")[0]} แยกเครื่อง`, `${E.label.split(" / ")[1]} by machine`);
+        s.addChart(pres.ChartType.bar, [{ name: E.label, labels: E.list.map((x) => x[0]), values: E.list.map((x) => +x[2].toFixed(1)) }],
+          { ...base, barDir: "col", chartColors: [hex(css("--fg"))], showValue: E.list.length <= 20, dataLabelPosition: "outEnd", dataLabelFormatCode: "0", dataLabelFontSize: 10, valAxisMinVal: 0, showLegend: false, valAxisLabelFormatCode: "0" });
+        const eh = ["เครื่อง / Machine", "เดินเครื่อง / A %", "ความเร็ว / P %", "คุณภาพ / Q %", "OEE %", "ชม. ทำงาน / Working h"].map((t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: NAVY } } }));
+        const eb = E.machines.map((k, i) => { const v = E.byM.get(k).s; return [k, fmt(EFF.a.f(v), 1), fmt(EFF.p.f(v), 1), fmt(EFF.q.f(v), 2), fmt(EFF.oee.f(v), 1), fmt(v.work / 60, 1)].map((t, j) => ({ text: t, options: { align: j ? "right" : "left", fill: { color: i % 2 ? "F5F9FD" : "FFFFFF" } } })); });
+        for (let i = 0; i < eb.length; i += 14) {
+          s = pres.addSlide(); slideTitle(s, "ประสิทธิภาพเครื่องแยกเครื่อง", "Machine efficiency by machine");
+          s.addTable([eh, ...eb.slice(i, i + 14)], { x: 0.5, y: 1.45, w: 12.3, fontFace: F, fontSize: 12, color: INK, border: { type: "solid", color: "D6E3F0", pt: 0.75 }, rowH: 0.36 });
+        }
+      }
       if (ms.length) {
         const head = ["เครื่อง / Machine", "FG", "NG", "% Yield", "% NG", "ชม. เครื่อง / Machine h"].map((t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: NAVY } } }));
         const body = ms.map(([k, v], i) => [k, fmt(v.fg), fmt(v.ng), fmt(pct(v.fg, v.fg + v.ng), 2), fmt(pct(v.ng, v.fg + v.ng), 2), fmt(v.work / 60, 1)].map((t, j) => ({ text: t, options: { align: j ? "right" : "left", fill: { color: i % 2 ? "F5F9FD" : "FFFFFF" } } })));
@@ -362,6 +453,17 @@
     let timer = 0;
     $("a-part").addEventListener("input", (e) => { clearTimeout(timer); timer = setTimeout(() => { state.part = e.target.value; save(); render(); }, 250); });
     $("a-refresh").addEventListener("click", () => load(true));
+    const pickEff = (e) => { const b = e.target.closest("button[data-m]"); if (!b) return; state.eff = b.dataset.m; save(); render(); };
+    $("a-eff").addEventListener("click", pickEff);
+    $("a-eff-kpis").addEventListener("click", pickEff);
+    const heat = $("c-eff-heat");
+    heat.addEventListener("pointermove", (e) => {
+      const td = e.target.closest("td.c"), h = heat._eff;
+      if (!td || !h) { hideTip(); return; }
+      const v = h.byM.get(h.machines[+td.dataset.r]), c = +td.dataset.c;
+      showTip(e, effTip(h.machines[+td.dataset.r], c < 0 ? "รวมทั้งช่วง / Whole range" : h.cats[c], c < 0 ? v.s : v.per[c]));
+    });
+    heat.addEventListener("pointerleave", hideTip);
     $("a-pptx").addEventListener("click", exportPptx);
     document.querySelectorAll(".pa-card").forEach((card) => window.ChartDrawTool?.attach(card, card.querySelector(".pa-card-tools")));
     // Redraw on width changes only: inside the dashboard the frame's height follows the page.
