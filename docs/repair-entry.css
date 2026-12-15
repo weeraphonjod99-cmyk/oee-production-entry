@@ -77,3 +77,11 @@ body:not(.type-mold) .mold-only { display: none; }
   .rp-field.wide { grid-column: auto; }
   .rp-top-links .rp-btn { flex: 1 1 100%; }
 }
+
+/* Mold repairs happen in the repair shop: shop-only fields show for type=mold, shift/time-sheet parts hide. */
+.shop-only{display:none}
+body.type-mold .shop-only{display:revert}
+body.type-mold label.shop-only,body.type-mold .rp-field.shop-only{display:flex}
+body.type-mold a.shop-only{display:inline-flex}
+body.type-mold b.shop-only{display:inline}
+body.type-mold .machine-shift-only{display:none}

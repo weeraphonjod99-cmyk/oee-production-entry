@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ใบบันทึกการซ่อม / Repair record · JRTL-PS</title><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214"></head>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ใบบันทึกการซ่อม / Repair record · JRTL-PS</title><link rel="stylesheet" href="./repair-entry.css?v=mold-shop-20261215"></head>
 <body><main class="rp">
   <header class="rp-top" id="rp-top">
     <div>
@@ -9,8 +9,9 @@
     </div>
     <nav class="rp-top-links">
       <a class="rp-btn rp-btn-light" id="r-other" href="#">⇄</a>
-      <a class="rp-btn rp-btn-light" id="r-sheet" href="./machine-time-sheet.html">🕑 ใบลงเวลา / Time sheet</a>
-      <a class="rp-btn rp-btn-light" id="r-archive" href="./shift-report-archive.html">🗂 รายงานย้อนหลัง / Past reports</a>
+      <a class="rp-btn rp-btn-light shop-only" id="r-report" href="./mold-repair-report.html">📋 ใบรายงานซ่อมแม่พิมพ์ / Mold repair reports</a>
+      <a class="rp-btn rp-btn-light machine-shift-only" id="r-sheet" href="./machine-time-sheet.html">🕑 ใบลงเวลา / Time sheet</a>
+      <a class="rp-btn rp-btn-light machine-shift-only" id="r-archive" href="./shift-report-archive.html">🗂 รายงานย้อนหลัง / Past reports</a>
     </nav>
   </header>
 
@@ -18,13 +19,14 @@
     <section class="rp-panel">
       <h2>1 · ข้อมูลงาน / Job</h2>
       <div class="rp-grid">
-        <label class="rp-field"><span>วันที่ผลิต / Production date <b>*</b></span><input id="r-date" type="date" required></label>
-        <label class="rp-field"><span>กะ / Shift <b>*</b></span><select id="r-shift"><option value="day">กลางวัน / Day 08:00–20:00</option><option value="night">กลางคืน / Night 20:00–08:00</option></select></label>
+        <label class="rp-field"><span id="r-date-label">วันที่ผลิต / Production date <b>*</b></span><input id="r-date" type="date" required></label>
+        <label class="rp-field machine-shift-only"><span>กะ / Shift <b>*</b></span><select id="r-shift"><option value="day">กลางวัน / Day 08:00–20:00</option><option value="night">กลางคืน / Night 20:00–08:00</option></select></label>
         <label class="rp-field"><span>ผู้แจ้งซ่อม / Reported by</span><input id="r-reporter" maxlength="120" autocomplete="name" placeholder="ชื่อพนักงานผลิต / Operator name"></label>
         <label class="rp-field mold-only"><span>Part No. <b>*</b></span><input id="r-part" list="r-part-list" maxlength="120" placeholder="รหัสชิ้นงาน / Part number"><datalist id="r-part-list"></datalist></label>
         <label class="rp-field mold-only wide"><span>ชื่องาน / Part name</span><input id="r-product" maxlength="200"></label>
         <label class="rp-field mold-only"><span>Step</span><input id="r-step" maxlength="40" placeholder="เช่น / e.g. 2/5"></label>
-        <label class="rp-field mold-only"><span>เลขแม่พิมพ์ / Mold No.</span><input id="r-tooling" maxlength="120" placeholder="ถ้ามี / If any"></label>
+        <label class="rp-field mold-only"><span>เลขแม่พิมพ์ / Mold No. <b class="shop-only">*</b></span><input id="r-tooling" list="r-tooling-list" maxlength="120" placeholder="เช่น / e.g. D25.TL.072"><datalist id="r-tooling-list"></datalist></label>
+        <label class="rp-field shop-only"><span>ถอดมาจากเครื่อง / Removed from machine</span><select id="r-from-machine"><option value="">ไม่ระบุ / Not specified</option></select></label>
       </div>
     </section>
 
@@ -45,6 +47,7 @@
       <h2>3 · เวลาซ่อม / Repair time</h2>
       <div class="rp-grid">
         <div class="rp-field"><span>เริ่มซ่อม / Start <b>*</b></span><div class="rp-time"><input id="r-start" type="time" required><button type="button" class="rp-btn" data-now="r-start">ตอนนี้ / Now</button></div></div>
+        <label class="rp-field shop-only"><span>วันที่ซ่อมเสร็จ / Date finished</span><input id="r-end-date" type="date"></label>
         <div class="rp-field"><span>ซ่อมเสร็จ / Finish</span><div class="rp-time"><input id="r-end" type="time"><button type="button" class="rp-btn" data-now="r-end">ตอนนี้ / Now</button></div></div>
         <div class="rp-field"><span>รวมเวลา / Duration</span><output id="r-minutes" class="rp-minutes">—</output></div>
         <fieldset class="rp-field rp-status"><span>สถานะ / Status <b>*</b></span>
@@ -83,8 +86,8 @@
   </form>
 
   <section class="rp-panel">
-    <div class="rp-list-head"><h2>การซ่อมของกะนี้ / Repairs this shift</h2><button type="button" class="rp-btn" id="r-reload">รีเฟรช / Refresh</button></div>
+    <div class="rp-list-head"><h2 id="r-list-title">การซ่อมของกะนี้ / Repairs this shift</h2><button type="button" class="rp-btn" id="r-reload">รีเฟรช / Refresh</button></div>
     <div id="r-list"><p class="rp-hint">กำลังโหลด… / Loading…</p></div>
   </section>
 </main>
-<script src="./repair-entry.js?v=repair-20261214b" defer></script></body></html>
+<script src="./repair-entry.js?v=mold-shop-20261215" defer></script></body></html>

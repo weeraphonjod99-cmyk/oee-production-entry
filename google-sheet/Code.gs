@@ -672,6 +672,9 @@ function doGet(e) {
     if (action === "toolingShots") {
       return jsonResponse({ ok: true, shots: getToolingShots_(e.parameter || {}) });
     }
+    if (action === "toolingRegistry") {
+      return jsonResponse({ ok: true, tooling: getToolingRegistryList_() });
+    }
     if (action === "partSpecs") {
       return jsonResponse({ ok: true, parts: getMachinePartSpecs_(e.parameter || {}) });
     }
@@ -7051,14 +7054,33 @@ function toolingPartKey_(value) {
 }
 
 // Molds registered per part in the tooling maintenance list (Spec. = Part No.).
-function getToolingRegistryByPart_() {
-  const registry = {};
+// Tooling register rows (Tooling No., Part Name, Part No.) from "tooling_maintenance_periods", or the built-in copy.
+function toolingRegistryRows_() {
   let rows = [];
   try {
     const sheet = getWorkbook().getSheetByName("tooling_maintenance_periods");
-    if (sheet && sheet.getLastRow() > 1) rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getDisplayValues().map(function(r) { return { toolingNo: r[0], partNo: r[2] }; });
+    if (sheet && sheet.getLastRow() > 1) rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getDisplayValues().map(function(r) { return { toolingNo: r[0], partName: r[1], partNo: r[2] }; });
   } catch (error) { rows = []; }
   if (!rows.length) rows = toolingMaintenanceRows20261016_();
+  return rows;
+}
+
+// GET ?action=toolingRegistry: one entry per Tooling No., for the mold repair form's list.
+function getToolingRegistryList_() {
+  const seen = {};
+  return toolingRegistryRows_().map(function(r) {
+    return { toolingNo: String(r.toolingNo || "").trim(), partNo: String(r.partNo || "").trim(), partName: String(r.partName || "").trim() };
+  }).filter(function(r) {
+    const key = r.toolingNo.toLowerCase();
+    if (!key || seen[key]) return false;
+    seen[key] = true;
+    return true;
+  });
+}
+
+function getToolingRegistryByPart_() {
+  const registry = {};
+  const rows = toolingRegistryRows_();
   rows.forEach(function(r) {
     const toolingNo = String(r.toolingNo || "").trim();
     const key = toolingPartKey_(r.partNo);
