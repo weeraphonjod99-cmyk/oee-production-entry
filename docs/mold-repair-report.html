@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2a1846"><title>ใบรายงานซ่อมแม่พิมพ์ / Mold repair reports · JRTL-PS</title>
+<link rel="stylesheet" href="./repair-entry.css?v=mold-shop-20261215"><link rel="stylesheet" href="./mold-repair-report.css?v=mold-shop-20261215"></head>
+<body class="type-mold"><main class="rp mr">
+  <header class="rp-top">
+    <div>
+      <p class="rp-eyebrow">JRTL PRODUCTION · ช็อปซ่อมแม่พิมพ์ / MOLD REPAIR SHOP</p>
+      <h1>📋 ใบรายงานซ่อมแม่พิมพ์ / Mold repair reports</h1>
+      <p class="rp-machine">งานซ่อมแม่พิมพ์ที่ช็อปซ่อม แยกจากใบรายงานกะของเครื่องจักร / Repairs made in the mold repair shop, kept apart from the machine shift reports</p>
+    </div>
+    <nav class="rp-top-links">
+      <a class="rp-btn rp-btn-light" href="./repair-entry.html?type=mold&amp;place=shop">🧰 บันทึกซ่อมแม่พิมพ์ / New mold repair</a>
+      <a class="rp-btn rp-btn-light" href="./repair-qr-print.html" target="_blank" rel="noopener">▦ QR ช็อปซ่อม / Shop QR</a>
+      <a class="rp-btn rp-btn-light" href="./JRTL_Die_Maintenance.html">🛠 บำรุงรักษาแม่พิมพ์ / Die maintenance</a>
+    </nav>
+  </header>
+
+  <section class="rp-panel mr-filters" aria-label="ตัวกรอง / Filters">
+    <label class="rp-field"><span>รับซ่อมตั้งแต่ / Received from</span><input type="date" id="m-from"></label>
+    <label class="rp-field"><span>ถึง / To</span><input type="date" id="m-to"></label>
+    <label class="rp-field"><span>สถานะ / Status</span><select id="m-status"><option value="">ทั้งหมด / All</option><option value="open">⏳ ยังไม่เสร็จ / Not finished</option><option value="done">✅ เสร็จ / Done</option></select></label>
+    <label class="rp-field mr-grow"><span>ค้นหา / Search</span><input type="search" id="m-q" placeholder="เลขแม่พิมพ์ Part No. อาการ ผู้ซ่อม เครื่อง / Mold No., part, problem, repairer, machine"></label>
+    <button type="button" class="rp-btn" id="m-reload">รีเฟรช / Refresh</button>
+    <button type="button" class="rp-btn" id="m-print-list">🖨 พิมพ์รายการ / Print list</button>
+  </section>
+
+  <section class="mr-kpis" id="m-kpis" aria-live="polite"></section>
+
+  <section class="rp-panel">
+    <div class="rp-list-head"><h2>รายการซ่อมแม่พิมพ์ / Mold repairs</h2><span class="rp-hint" id="m-status-msg">กำลังโหลด… / Loading…</span></div>
+    <div class="mr-table-wrap"><table class="mr-table">
+      <thead><tr><th>รับซ่อม / Received</th><th>เลขแม่พิมพ์ / Mold No.</th><th>Part No.</th><th>จากเครื่อง / From machine</th><th>อาการ / Problem</th><th>รายการซ่อม / Repair items</th><th>เสร็จ / Finished</th><th>เวลาซ่อม / Duration</th><th>ผู้ซ่อม / Repaired by</th><th>สถานะ / Status</th><th class="mr-noprint"></th></tr></thead>
+      <tbody id="m-rows"></tbody>
+    </table></div>
+  </section>
+
+  <section class="mr-sheet" id="m-sheet" hidden></section>
+</main>
+<script src="./mold-repair-report.js?v=mold-shop-20261215" defer></script></body></html>

@@ -1,4 +1,7 @@
 // Machine / mold repair record (repair-entry.html?name=<machine>&type=machine|mold).
+// Mold repairs are done in the mold repair shop, not at the machine: type=mold is a shop record (place
+// "shop") with the Mold No., the date received and finished (it may take days) and, optionally, the machine
+// the mold came from. Shop records are listed on mold-repair-report.html, not in machine shift reports.
 // Opened from the repair QR codes on each machine. Saves to the "บันทึกการซ่อม / Repair records" tab of the
 // time-record Google Sheet through Apps Script (saveRepairRecord); photos go to a Drive folder.
 // The shift report (machine-time-sheet.html) reads the same records and prints them with the shift.
@@ -8,7 +11,7 @@
   const MAX_PHOTOS = 6;
   const TYPES = {
     machine: { title: "ใบบันทึกการซ่อมเครื่องจักร / Machine repair record", icon: "🔧", other: "mold", otherLabel: "🧰 ไปใบซ่อมแม่พิมพ์ / Mold repair", eyebrow: "JRTL PRODUCTION · ซ่อมเครื่องจักร / MACHINE REPAIR" },
-    mold: { title: "ใบบันทึกการซ่อมแม่พิมพ์ / Mold repair record", icon: "🧰", other: "machine", otherLabel: "🔧 ไปใบซ่อมเครื่อง / Machine repair", eyebrow: "JRTL PRODUCTION · ซ่อมแม่พิมพ์ / MOLD REPAIR" },
+    mold: { title: "ใบบันทึกการซ่อมแม่พิมพ์ (ช็อปซ่อม) / Mold repair record (repair shop)", icon: "🧰", other: "machine", otherLabel: "🔧 ไปใบซ่อมเครื่อง / Machine repair", eyebrow: "JRTL PRODUCTION · ช็อปซ่อมแม่พิมพ์ / MOLD REPAIR SHOP" },
   };
   const $ = (id) => document.getElementById(id);
   const clean = (v) => String(v == null ? "" : v).trim();
@@ -26,13 +29,14 @@
     if (d < 0) d += 1440;
     return d;
   };
-  const durText = (m) => m == null ? "—" : m < 60 ? `${m} นาที / min` : `${Math.floor(m / 60)} ชม. / h ${m % 60} นาที / min`;
+  const durText = (m) => m == null ? "—" : m < 60 ? `${m} นาที / min` : m >= 1440 ? `${Math.floor(m / 1440)} วัน / d ${Math.floor((m % 1440) / 60)} ชม. / h ${m % 60} นาที / min` : `${Math.floor(m / 60)} ชม. / h ${m % 60} นาที / min`;
   const thumb = (id, size = 400) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${size}`;
   const viewUrl = (id) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
 
   const params = new URLSearchParams(location.search);
   const type = params.get("type") === "mold" ? "mold" : "machine";
   const T = TYPES[type];
+  const shop = type === "mold";
   let machineName = clean(params.get("name"));
   let machineId = clean(params.get("id"));
   let editing = null;        // record being continued (from the server)
@@ -48,13 +52,15 @@
   $("r-eyebrow").textContent = T.eyebrow;
   const linkWith = (page, extra = {}) => { const u = new URL(page, location.href); if (machineName) u.searchParams.set("name", machineName); if (machineId) u.searchParams.set("id", machineId); Object.entries(extra).forEach(([k, v]) => u.searchParams.set(k, v)); return u.href; };
   const setLinks = () => {
-    $("r-machine").textContent = machineName || "ไม่พบเครื่องจักร — เปิดจาก QR ของเครื่อง / No machine — open from the machine's QR";
-    document.title = `${machineName ? machineName + " · " : ""}${T.title} · JRTL-PS`;
+    $("r-machine").textContent = shop ? `ช็อปซ่อมแม่พิมพ์ / Mold repair shop${fromMachine() ? ` · ถอดมาจาก / from ${fromMachine()}` : ""}` : machineName || "ไม่พบเครื่องจักร — เปิดจาก QR ของเครื่อง / No machine — open from the machine's QR";
+    document.title = `${!shop && machineName ? machineName + " · " : ""}${T.title} · JRTL-PS`;
+    $("r-other").hidden = shop && !machineName;
     $("r-other").textContent = T.otherLabel;
     $("r-other").href = linkWith("./repair-entry.html", { type: T.other });
     $("r-sheet").href = linkWith("./machine-time-sheet.html");
     $("r-archive").href = linkWith("./shift-report-archive.html");
   };
+  const fromMachine = () => clean($("r-from-machine").value);
   const setMsg = (text, kind = "") => { $("r-msg").textContent = text; $("r-msg").className = `rp-status-msg ${kind}`; };
 
   const defaultShift = () => {
@@ -74,7 +80,13 @@
   const items = () => [...$("r-items").querySelectorAll("input")].map((i) => clean(i.value)).filter(Boolean);
 
   // ---------- time ----------
-  const updateMinutes = () => { const m = minutesBetween($("r-start").value, $("r-end").value); $("r-minutes").textContent = durText(m); };
+  const shopMinutes = () => {
+    const a = $("r-start").value, b = $("r-end").value, d1 = $("r-date").value, d2 = $("r-end-date").value || d1;
+    if (!/^\d{2}:\d{2}$/.test(a) || !/^\d{2}:\d{2}$/.test(b) || !d1) return null;
+    const m = (Date.parse(`${d2}T${b}:00Z`) - Date.parse(`${d1}T${a}:00Z`)) / 60000;
+    return Number.isFinite(m) && m >= 0 ? m : null;
+  };
+  const updateMinutes = () => { const m = shop ? shopMinutes() : minutesBetween($("r-start").value, $("r-end").value); $("r-minutes").textContent = durText(m); };
 
   // ---------- photos ----------
   async function compress(file) {
@@ -137,8 +149,8 @@
   };
 
   // ---------- draft (text only) ----------
-  const FIELDS = ["r-reporter", "r-part", "r-product", "r-step", "r-tooling", "r-problem", "r-cause", "r-parts", "r-start", "r-end", "r-repairer", "r-checker", "r-note"];
-  const draftKey = () => `jrtl-repair-draft-v1:${type}:${machineName.toLowerCase()}`;
+  const FIELDS = ["r-end-date", "r-from-machine", "r-reporter", "r-part", "r-product", "r-step", "r-tooling", "r-problem", "r-cause", "r-parts", "r-start", "r-end", "r-repairer", "r-checker", "r-note"];
+  const draftKey = () => shop ? "jrtl-repair-draft-v1:mold:shop" : `jrtl-repair-draft-v1:${type}:${machineName.toLowerCase()}`;
   const saveDraft = () => {
     const d = Object.fromEntries(FIELDS.map((id) => [id, $(id).value]));
     d.items = items(); d.status = document.querySelector('input[name="r-status"]:checked')?.value; d.editingId = editing?.id || ""; d.date = $("r-date").value; d.shift = $("r-shift").value;
@@ -153,6 +165,8 @@
   function fillForm(r) {
     for (const [id, k] of [["r-reporter", "reportedBy"], ["r-part", "partNo"], ["r-product", "productName"], ["r-step", "step"], ["r-tooling", "toolingNo"], ["r-problem", "problem"], ["r-cause", "cause"], ["r-parts", "partsUsed"], ["r-start", "startTime"], ["r-end", "endTime"], ["r-repairer", "repairer"], ["r-checker", "checkedBy"], ["r-note", "note"]]) $(id).value = r[k] || "";
     if (r.productionDate) $("r-date").value = r.productionDate;
+    $("r-end-date").value = r.endDate || "";
+    if (shop) setFromMachine(r.machineName || "");
     if (r.shift) $("r-shift").value = r.shift;
     $("r-items").innerHTML = ""; (r.repairItems || []).filter(Boolean).forEach((t) => addItem(t)); if (!$("r-items").children.length) addItem();
     const st = document.querySelector(`input[name="r-status"][value="${r.status === "open" ? "open" : "done"}"]`); if (st) st.checked = true;
@@ -162,7 +176,7 @@
     editing = null; photos = [];
     const keep = { repairer: $("r-repairer").value, reportedBy: $("r-reporter").value };
     fillForm({ repairItems: [], status: "done", repairer: keep.repairer || localStorage.getItem("jrtl-repairer-name") || "", reportedBy: keep.reportedBy });
-    const ds = defaultShift(); $("r-date").value = ds.date; $("r-shift").value = ds.shift;
+    const ds = defaultShift(); $("r-date").value = shop ? bkk().date : ds.date; $("r-shift").value = ds.shift;
     $("r-start").value = bkk().time; updateMinutes();
     clearSign(); renderPhotos(); setSaveLabel(); saveDraft();
   }
@@ -178,15 +192,18 @@
       return ans;
     } finally { clearTimeout(t); }
   }
+  const daysAgo = (n) => bkk(new Date(Date.now() - n * 864e5)).date;
   async function loadList() {
-    if (!machineName) { $("r-list").innerHTML = ""; return; }
+    if (!machineName && !shop) { $("r-list").innerHTML = ""; return; }
     $("r-list").innerHTML = `<p class="rp-hint">กำลังโหลด… / Loading…</p>`;
     try {
       const url = new URL(API);
-      Object.entries({ action: "repairRecords", machine: machineName, date: $("r-date").value, shift: $("r-shift").value }).forEach(([k, v]) => url.searchParams.set(k, v));
+      const q = shop ? { action: "repairRecords", place: "shop", from: params.get("edit") && !editing ? "2000-01-01" : daysAgo(30), to: bkk().date, open: "1" } : { action: "repairRecords", machine: machineName, date: $("r-date").value, shift: $("r-shift").value };
+      Object.entries(q).forEach(([k, v]) => url.searchParams.set(k, v));
       const ans = await (await fetch(url, { cache: "no-store" })).json();
       if (!ans || ans.ok === false || !Array.isArray(ans.records)) throw new Error(ans?.error || "");
-      records = ans.records;
+      // Shop: unfinished repairs first, then the newest.
+      records = shop ? ans.records.slice().sort((a, b) => (b.status === "open") - (a.status === "open") || `${b.productionDate} ${b.startTime}`.localeCompare(`${a.productionDate} ${a.startTime}`)) : ans.records;
       renderList();
       const want = params.get("edit");
       if (want && !editing) { const r = records.find((x) => x.id === want); if (r && r.type === type) startEdit(r); }
@@ -196,14 +213,14 @@
     }
   }
   function renderList() {
-    if (!records.length) { $("r-list").innerHTML = `<p class="rp-hint">ยังไม่มีการซ่อมในกะนี้ / No repairs in this shift yet</p>`; return; }
+    if (!records.length) { $("r-list").innerHTML = `<p class="rp-hint">${shop ? "ยังไม่มีงานซ่อมแม่พิมพ์ใน 30 วันล่าสุด / No mold repairs in the last 30 days" : "ยังไม่มีการซ่อมในกะนี้ / No repairs in this shift yet"}</p>`; return; }
     $("r-list").innerHTML = records.map((r) => {
       const t = TYPES[r.type] || TYPES.machine;
       const mine = r.type === type;
       const act = mine ? `<button type="button" class="rp-btn" data-edit="${esc(r.id)}">${r.status === "open" ? "▶ ทำต่อ / Continue" : "✎ แก้ไข / Edit"}</button>`
         : `<a class="rp-btn" href="${linkWith("./repair-entry.html", { type: r.type, edit: r.id, date: r.productionDate, shift: r.shift })}">✎ เปิด / Open</a>`;
       return `<article class="rp-rec ${r.status === "open" ? "open" : "done"}">
-        <header><span class="rp-chip">${t.icon} ${r.type === "mold" ? "แม่พิมพ์ / Mold" : "เครื่อง / Machine"}</span><b>${esc(r.startTime)}–${esc(r.endTime || "…")}</b><span>${durText(r.minutes)}</span><span class="rp-chip ${r.status === "open" ? "warn" : "good"}">${r.status === "open" ? "⏳ ยังไม่เสร็จ / Not finished" : "✅ เสร็จ / Done"}</span></header>
+        <header><span class="rp-chip">${t.icon} ${r.type === "mold" ? "แม่พิมพ์ / Mold" : "เครื่อง / Machine"}</span><b>${r.place === "shop" ? `${esc(shortDate(r.productionDate))} ${esc(r.startTime)} – ${r.endTime ? `${esc(shortDate(r.endDate || r.productionDate))} ${esc(r.endTime)}` : "…"}` : `${esc(r.startTime)}–${esc(r.endTime || "…")}`}</b><span>${durText(r.minutes)}</span>${r.place === "shop" && r.machineName ? `<span class="rp-chip">จาก / from ${esc(r.machineName)}</span>` : ""}<span class="rp-chip ${r.status === "open" ? "warn" : "good"}">${r.status === "open" ? "⏳ ยังไม่เสร็จ / Not finished" : "✅ เสร็จ / Done"}</span></header>
         <p><b>อาการ / Problem:</b> ${esc(r.problem)}</p>
         ${r.partNo ? `<p><b>Part No.:</b> ${esc(r.partNo)} ${esc(r.productName || "")}${r.toolingNo ? ` · แม่พิมพ์ / Mold ${esc(r.toolingNo)}` : ""}</p>` : ""}
         ${(r.repairItems || []).filter(Boolean).length ? `<ol>${r.repairItems.filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : ""}
@@ -212,10 +229,11 @@
         <div class="rp-rec-act">${act}</div></article>`;
     }).join("");
   }
+  const shortDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || "") ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : d || "");
   function startEdit(r) {
     editing = { ...r, hasSignature: true };
     photos = []; fillForm(r); clearSign(); renderPhotos(); setSaveLabel(); saveDraft();
-    setMsg(`กำลังแก้ไขรายการเวลา ${r.startTime} / Editing the ${r.startTime} record`, "");
+    setMsg(shop ? `กำลังแก้ไขงานซ่อม ${r.toolingNo || r.partNo} / Editing the ${r.toolingNo || r.partNo} repair` : `กำลังแก้ไขรายการเวลา ${r.startTime} / Editing the ${r.startTime} record`, "");
     $("r-form").scrollIntoView({ behavior: "smooth" });
   }
   $("r-list").addEventListener("click", (e) => { const b = e.target.closest("[data-edit]"); if (!b) return; const r = records.find((x) => x.id === b.dataset.edit); if (r) startEdit(r); });
@@ -224,14 +242,17 @@
     e.preventDefault();
     if (busy) return;
     const status = document.querySelector('input[name="r-status"]:checked')?.value || "done";
-    const need = [[machineName, "เครื่องจักร / Machine"], [$("r-date").value, "วันที่ / Date"], [clean($("r-problem").value), "อาการเสีย / Problem"], [$("r-start").value, "เวลาเริ่ม / Start time"], [clean($("r-repairer").value), "ผู้ซ่อม / Repaired by"]];
+    const need = [[shop || machineName, "เครื่องจักร / Machine"], [$("r-date").value, "วันที่ / Date"], [clean($("r-problem").value), "อาการเสีย / Problem"], [$("r-start").value, "เวลาเริ่ม / Start time"], [clean($("r-repairer").value), "ผู้ซ่อม / Repaired by"]];
     if (type === "mold") need.push([clean($("r-part").value), "Part No."]);
+    if (shop) need.push([clean($("r-tooling").value), "เลขแม่พิมพ์ / Mold No."]);
+    if (shop && status === "done" && $("r-end").value && shopMinutes() == null) { setMsg("วันและเวลาซ่อมเสร็จต้องหลังเวลาเริ่ม / The finish must be after the start", "error"); return; }
     if (status === "done") need.push([$("r-end").value, "เวลาเสร็จ / Finish time"]);
     const missing = need.filter(([v]) => !v).map(([, l]) => l);
     if (missing.length) { setMsg(`กรุณากรอก / Please fill in: ${missing.join(", ")}`, "error"); return; }
     if (!editing?.hasSignature && !signed && !confirm("ยังไม่ได้เซ็นชื่อ บันทึกต่อหรือไม่? / Not signed yet — save anyway?")) return;
     const record = {
-      id: editing?.id || uid(), type, productionDate: $("r-date").value, shift: $("r-shift").value, machineName,
+      id: editing?.id || uid(), type, productionDate: $("r-date").value, shift: shop ? "" : $("r-shift").value, machineName: shop ? fromMachine() : machineName,
+      place: shop ? "shop" : "", endDate: shop && $("r-end").value ? ($("r-end-date").value || $("r-date").value) : "",
       partNo: clean($("r-part").value), productName: clean($("r-product").value), step: clean($("r-step").value), toolingNo: clean($("r-tooling").value),
       reportedBy: clean($("r-reporter").value), problem: clean($("r-problem").value), repairItems: items(), cause: clean($("r-cause").value), partsUsed: clean($("r-parts").value),
       startTime: $("r-start").value, endTime: $("r-end").value, status, repairer: clean($("r-repairer").value), signature: signatureData(),
@@ -251,7 +272,7 @@
         return;
       }
       photos = []; clearSign(); renderPhotos(); setSaveLabel(); saveDraft();
-      setMsg(status === "done" ? "✅ บันทึกแล้ว รายการนี้จะแสดงในใบรายงานกะ / Saved — it will appear in the shift report" : "⏳ บันทึกแล้ว กลับมากด “ทำต่อ” เมื่อซ่อมเสร็จ / Saved — tap “Continue” when the repair is finished", "success");
+      setMsg(shop ? (status === "done" ? "✅ บันทึกแล้ว รายการนี้จะแสดงในใบรายงานซ่อมแม่พิมพ์ / Saved — it will appear in the mold repair reports" : "⏳ บันทึกแล้ว กลับมากด “ทำต่อ” เมื่อซ่อมเสร็จ / Saved — tap “Continue” when the repair is finished") : status === "done" ? "✅ บันทึกแล้ว รายการนี้จะแสดงในใบรายงานกะ / Saved — it will appear in the shift report" : "⏳ บันทึกแล้ว กลับมากด “ทำต่อ” เมื่อซ่อมเสร็จ / Saved — tap “Continue” when the repair is finished", "success");
       await loadList();
     } catch (err) {
       const deploy = /Unknown action|saveRepairRecord/i.test(err.message || "");
@@ -275,11 +296,18 @@
       const machines = parseCsv(await (await fetch("./assets/machine-time-sheet-machines.csv", { cache: "no-store" })).text());
       const m = machines.find((x) => x.id === machineId) || machines.find((x) => clean(x.name).toLowerCase() === machineName.toLowerCase());
       if (m) { machineId = m.id; machineName = m.name; }
+      if (shop) {
+        const keep = fromMachine() || machineName;
+        $("r-from-machine").innerHTML = `<option value="">ไม่ระบุ / Not specified</option>` + machines.map((x) => `<option>${esc(x.name)}</option>`).join("");
+        setFromMachine(keep);
+      }
     } catch {}
     setLinks();
     try {
-      products = parseCsv(await (await fetch("./assets/machine-time-sheet-products.csv", { cache: "no-store" })).text())
-        .filter((p) => p.machineId === machineId || clean(p.machineName).toLowerCase() === machineName.toLowerCase());
+      const all = parseCsv(await (await fetch("./assets/machine-time-sheet-products.csv", { cache: "no-store" })).text());
+      // In the shop any mold can come in: offer every part, one entry per Part No.
+      products = shop ? [...new Map(all.filter((p) => clean(p.partNo)).map((p) => [clean(p.partNo).toLowerCase(), p])).values()]
+        : all.filter((p) => p.machineId === machineId || clean(p.machineName).toLowerCase() === machineName.toLowerCase());
       $("r-part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
     } catch {}
   }
@@ -288,11 +316,40 @@
     if (p) { if (!$("r-product").value) $("r-product").value = p.productName || ""; if (!$("r-step").value && p.step && p.step !== "-") $("r-step").value = p.step; }
   });
 
+  function setFromMachine(name) {
+    const sel = $("r-from-machine");
+    if (name && ![...sel.options].some((o) => o.value === name)) sel.add(new Option(name, name));
+    sel.value = name || "";
+  }
+  let tooling = [];
+  async function loadToolingList() {
+    if (!shop) return;
+    try {
+      const url = new URL(API); url.searchParams.set("action", "toolingRegistry");
+      const ans = await (await fetch(url, { cache: "no-store" })).json();
+      tooling = Array.isArray(ans?.tooling) ? ans.tooling : [];
+      $("r-tooling-list").innerHTML = tooling.map((x) => `<option value="${esc(x.toolingNo)}">${esc([x.partNo, x.partName].filter(Boolean).join(" · "))}</option>`).join("");
+    } catch {}
+  }
+  // Picking a registered Mold No. fills Part No. and the part name when they are empty.
+  $("r-tooling").addEventListener("change", () => {
+    const t = tooling.find((x) => clean(x.toolingNo).toLowerCase() === clean($("r-tooling").value).toLowerCase());
+    if (!t) return;
+    if (!clean($("r-part").value) && t.partNo) $("r-part").value = t.partNo;
+    if (!clean($("r-product").value) && t.partName) $("r-product").value = t.partName;
+    saveDraft();
+  });
+
   // ---------- wire up ----------
   function init() {
     setLinks();
     const ds = defaultShift();
-    $("r-date").value = params.get("date") || ds.date; $("r-shift").value = params.get("shift") === "night" ? "night" : params.get("shift") === "day" ? "day" : ds.shift;
+    $("r-date").value = params.get("date") || (shop ? bkk().date : ds.date);
+    if (shop) {
+      $("r-date-label").innerHTML = "วันที่รับซ่อม / Date received <b>*</b>";
+      $("r-list-title").textContent = "งานซ่อมแม่พิมพ์: ยังไม่เสร็จ และ 30 วันล่าสุด / Mold repairs: unfinished and last 30 days";
+      setFromMachine(machineName);
+    } $("r-shift").value = params.get("shift") === "night" ? "night" : params.get("shift") === "day" ? "day" : ds.shift;
     clearSign();
     const d = params.get("edit") ? null : loadDraft();
     if (d && !d.editingId && (d["r-problem"] || (d.items || []).length)) {
@@ -311,8 +368,14 @@
     if (!$("r-items").children.length) addItem();
     updateMinutes(); renderPhotos(); setSaveLabel();
     $("r-add-item").addEventListener("click", () => { addItem("", true); });
-    document.querySelectorAll("[data-now]").forEach((b) => b.addEventListener("click", () => { $(b.dataset.now).value = bkk().time; updateMinutes(); saveDraft(); }));
-    for (const id of ["r-start", "r-end"]) $(id).addEventListener("input", updateMinutes);
+    document.querySelectorAll("[data-now]").forEach((b) => b.addEventListener("click", () => {
+      $(b.dataset.now).value = bkk().time;
+      if (shop) $(b.dataset.now === "r-end" ? "r-end-date" : "r-date").value = bkk().date;
+      updateMinutes(); saveDraft();
+    }));
+    for (const id of ["r-start", "r-end", "r-date", "r-end-date"]) $(id).addEventListener("input", updateMinutes);
+    $("r-from-machine").addEventListener("change", setLinks);
+    $("r-end").addEventListener("change", () => { if (shop && $("r-end").value && !$("r-end-date").value) $("r-end-date").value = bkk().date; updateMinutes(); });
     $("r-form").addEventListener("input", saveDraft);
     $("r-form").addEventListener("change", saveDraft);
     $("r-end").addEventListener("change", () => { if ($("r-end").value) { const d2 = document.querySelector('input[name="r-status"][value="done"]'); if (d2) d2.checked = true; } });
@@ -320,8 +383,9 @@
     $("r-form").addEventListener("submit", save);
     $("r-new").addEventListener("click", () => { if (confirm("เริ่มใบใหม่? ข้อมูลที่ยังไม่บันทึกจะหายไป / Start a new record? Unsaved input is cleared")) { resetForm(); setMsg(""); } });
     $("r-reload").addEventListener("click", loadList);
-    for (const id of ["r-date", "r-shift"]) $(id).addEventListener("change", loadList);
+    if (!shop) for (const id of ["r-date", "r-shift"]) $(id).addEventListener("change", loadList);
     void loadMachine().then(loadList);
+    void loadToolingList();
   }
   init();
 })();

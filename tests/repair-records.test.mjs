@@ -135,3 +135,26 @@ test("report index lists shifts from production logs even without time sheet row
   assert.equal(shifts[0].runMinutes, 645);
   assert.equal([...shifts[0].parts].join(), "BRU53717,P2");
 });
+
+test("mold repairs in the repair shop are kept apart from the machine shift reports", () => {
+  const app = backend();
+  const shop = { ...base, id: "abcd1234-0100", place: "shop", shift: "", machineName: "", toolingNo: "D25.TL.072",
+    productionDate: "2026-12-14", startTime: "15:00", endDate: "2026-12-15", endTime: "09:30", photos: [] };
+  assert.throws(() => app.validateRepairRecord_({ ...shop, toolingNo: "" }), /Mold No/);
+  assert.throws(() => app.validateRepairRecord_({ ...shop, endDate: "2026-12-13" }), /finish date/);
+  const saved = app.saveRepairRecord_({ record: shop });
+  assert.equal(saved.place, "shop");
+  assert.equal(saved.minutes, 18 * 60 + 30, "minutes run over two days");
+  // a machine-shift repair on the same day is still a normal record
+  app.saveRepairRecord_({ record: { ...base, photos: [] } });
+  const shopList = app.getRepairRecords_({ place: "shop", from: "2026-12-01", to: "2026-12-31" });
+  assert.deepEqual([...shopList].map((r) => r.id), ["abcd1234-0100"]);
+  const machineList = app.getRepairRecords_({ machine: "13# 110T", from: "2026-12-01", to: "2026-12-31" });
+  assert.deepEqual([...machineList].map((r) => r.id), ["abcd1234-0000"]);
+  const shifts = app.getShiftReportIndex_({ machine: "13# 110T", from: "2026-12-01", to: "2026-12-31" });
+  assert.equal(shifts[0].repairs, 1);
+  // an unfinished shop repair received before the range still shows with open=1
+  app.saveRepairRecord_({ record: { ...shop, id: "abcd1234-0101", productionDate: "2026-11-20", status: "open", endDate: "", endTime: "" } });
+  assert.equal(app.getRepairRecords_({ place: "shop", from: "2026-12-01", to: "2026-12-31" }).length, 1);
+  assert.equal(app.getRepairRecords_({ place: "shop", from: "2026-12-01", to: "2026-12-31", open: "1" }).length, 2);
+});

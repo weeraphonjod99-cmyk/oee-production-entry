@@ -1,0 +1,44 @@
+/* Mold repair report page (mold-repair-report.html) */
+.mr-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.mr-filters .rp-field { margin: 0; }
+.mr-filters input, .mr-filters select { padding: 8px 10px; border: 1px solid #c9b8e6; border-radius: 8px; font: inherit; font-size: 15px; color: var(--ink); background: #fff; }
+.mr-grow { flex: 1 1 240px; }
+.mr-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.mr-kpis div { padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.mr-kpis span { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+.mr-kpis strong { display: block; font-size: 26px; line-height: 1.2; color: #2a1846; font-variant-numeric: tabular-nums; }
+.mr-kpis .warn strong { color: var(--warn); }
+.mr-table-wrap { overflow-x: auto; }
+.mr-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.mr-table th, .mr-table td { padding: 7px 8px; border-bottom: 1px solid #eee8f6; text-align: left; vertical-align: top; }
+.mr-table th { position: sticky; top: 0; background: #f6f2fc; color: #4b3a6b; font-size: 12px; white-space: nowrap; }
+.mr-table td small { color: var(--muted); }
+.mr-table tr.open td { background: #fffaf0; }
+.mr-table .mr-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.mr-table .rp-btn { padding: 5px 9px; font-size: 13px; }
+.mr-table ol { margin: 0; padding-left: 18px; }
+.mr-empty { padding: 24px; text-align: center; color: var(--muted); }
+/* One repair, printable */
+.mr-sheet { margin-top: 12px; padding: 22px 26px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: #111; }
+.mr-sheet h2 { margin: 0 0 4px; font-size: 22px; }
+.mr-sheet .sub { margin: 0 0 14px; color: #555; }
+.mr-sheet dl { display: grid; grid-template-columns: 190px 1fr; gap: 6px 14px; margin: 0 0 12px; }
+.mr-sheet dt { font-weight: 700; color: #444; }
+.mr-sheet dd { margin: 0; white-space: pre-wrap; }
+.mr-sheet .pics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.mr-sheet .pics img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid #ccc; border-radius: 6px; }
+.mr-sheet .signs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 22px; }
+.mr-sheet .signs div { border-top: 1px solid #333; padding-top: 6px; text-align: center; min-height: 40px; }
+.mr-sheet .signs img { display: block; max-height: 70px; margin: 0 auto 4px; }
+.mr-sheet .tools { display: flex; gap: 8px; margin-top: 14px; }
+@media (max-width: 760px) { .mr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mr-sheet dl { grid-template-columns: 1fr; } }
+@media print {
+  body { background: #fff; }
+  .rp-top-links, .mr-filters, .mr-noprint, .mr-sheet .tools { display: none !important; }
+  .rp-top { background: none !important; color: #000; padding: 0; }
+  .rp-top .rp-eyebrow, .rp-top .rp-machine { color: #333; }
+  body.mr-one main > :not(.mr-sheet) { display: none !important; }
+  body.mr-one .mr-sheet { border: 0; padding: 0; margin: 0; }
+  body:not(.mr-one) .mr-sheet { display: none !important; }
+  .mr-table th { position: static; }
+}

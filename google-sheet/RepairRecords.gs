@@ -8,6 +8,12 @@
 //
 // GET  ?action=repairRecords&machine=&date=&shift=        repairs of one machine and shift
 // GET  ?action=repairRecords&machine=&from=&to=           repairs of one machine in a date range
+// GET  ?action=repairRecords&place=shop&from=&to=[&open=1] mold repairs done in the mold repair shop
+//      (not part of any machine's shift report; open=1 also returns unfinished ones from before the range)
+//
+// Mold repairs made in the repair shop (place "shop") are kept apart from the machines: the machine and
+// shift are optional, the repair can run over several days (productionDate = date received, endDate =
+// date finished), and they are left out of the machine shift reports and the report archive.
 // GET  ?action=shiftReportIndex&machine=&from=&to=        which shifts have time records / repairs
 // POST {action:"saveRepairRecord", payload:{record}}      create, or update by id (adds photos)
 
@@ -19,6 +25,7 @@ const REPAIR_HEADERS_ = [
   "id", "type", "productionDate", "shift", "machineName", "partNo", "productName", "step", "toolingNo",
   "reportedBy", "problem", "repairItems", "cause", "partsUsed", "startTime", "endTime", "minutes",
   "status", "repairer", "signature", "checkedBy", "note", "photoIds", "createdAt", "updatedAt",
+  "place", "endDate",
 ];
 
 function repairSheet_() {
@@ -29,6 +36,13 @@ function repairSheet_() {
     sheet.getRange(1, 1, 1, REPAIR_HEADERS_.length).setValues([REPAIR_HEADERS_]).setFontWeight("bold");
     sheet.getRange(2, 1, sheet.getMaxRows() - 1, REPAIR_HEADERS_.length).setNumberFormat("@");
     sheet.setFrozenRows(1);
+  }
+  // Older sheets were made before the "place" and "endDate" columns: add the missing headers.
+  const width = REPAIR_HEADERS_.length;
+  const head = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
+  if (head[width - 1] !== REPAIR_HEADERS_[width - 1]) {
+    ensureSheetSize(sheet, 1, width);
+    sheet.getRange(1, 1, 1, width).setValues([REPAIR_HEADERS_]).setFontWeight("bold");
   }
   return sheet;
 }
@@ -56,6 +70,15 @@ function repairMinutes_(start, end) {
   return String(b - a);
 }
 
+// Shop repairs can take several days: count from date + time received to date + time finished.
+function repairShopMinutes_(fromDate, start, toDate, end) {
+  const day = function (d) { return Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))) / 60000; };
+  const a = day(fromDate) + Number(start.slice(0, 2)) * 60 + Number(start.slice(3));
+  const b = day(toDate) + Number(end.slice(0, 2)) * 60 + Number(end.slice(3));
+  if (b < a) throw new Error("เวลาซ่อมเสร็จต้องหลังเวลาเริ่ม / The finish must be after the start");
+  return String(b - a);
+}
+
 function validateRepairRecord_(raw) {
   const r = raw || {};
   const out = {};
@@ -65,13 +88,15 @@ function validateRepairRecord_(raw) {
   if (!out.type) throw new Error("ประเภทการซ่อมไม่ถูกต้อง / Invalid repair type");
   out.productionDate = String(r.productionDate || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(out.productionDate)) throw new Error("วันที่ไม่ถูกต้อง / Invalid date");
+  out.place = out.type === "mold" && r.place === "shop" ? "shop" : "";
+  const shop = out.place === "shop";
   out.shift = r.shift === "night" ? "night" : r.shift === "day" ? "day" : "";
-  if (!out.shift) throw new Error("กะไม่ถูกต้อง / Invalid shift");
-  out.machineName = repairText_(r.machineName, 120, "เครื่องจักร / Machine", true);
+  if (!out.shift && !shop) throw new Error("กะไม่ถูกต้อง / Invalid shift");
+  out.machineName = repairText_(r.machineName, 120, "เครื่องจักร / Machine", !shop);
   out.partNo = repairText_(r.partNo, 120, "Part No.", out.type === "mold");
   out.productName = repairText_(r.productName, 200, "ชื่องาน / Part name", false);
   out.step = repairText_(r.step, 40, "Step", false);
-  out.toolingNo = repairText_(r.toolingNo, 120, "เลขแม่พิมพ์ / Mold No.", false);
+  out.toolingNo = repairText_(r.toolingNo, 120, "เลขแม่พิมพ์ / Mold No.", shop);
   out.reportedBy = repairText_(r.reportedBy, 120, "ผู้แจ้ง / Reported by", false);
   out.problem = repairText_(r.problem, 2000, "อาการเสีย / Problem", true);
   const items = Array.isArray(r.repairItems) ? r.repairItems : String(r.repairItems || "").split("\n");
@@ -82,7 +107,14 @@ function validateRepairRecord_(raw) {
   out.startTime = repairClock_(r.startTime, "เริ่ม / start", true);
   out.status = r.status === "done" ? "done" : "open";
   out.endTime = repairClock_(r.endTime, "เสร็จ / end", out.status === "done");
-  out.minutes = repairMinutes_(out.startTime, out.endTime);
+  out.endDate = "";
+  if (shop) {
+    out.endDate = String(r.endDate || "");
+    if (out.endDate && !/^\d{4}-\d{2}-\d{2}$/.test(out.endDate)) throw new Error("วันที่ซ่อมเสร็จไม่ถูกต้อง / Invalid finish date");
+    if (!out.endDate && out.endTime) out.endDate = out.productionDate;
+    if (out.endDate && out.endDate < out.productionDate) throw new Error("วันที่ซ่อมเสร็จต้องไม่ก่อนวันที่รับซ่อม / The finish date cannot be before the date received");
+  }
+  out.minutes = shop && out.endDate && out.endTime ? repairShopMinutes_(out.productionDate, out.startTime, out.endDate, out.endTime) : repairMinutes_(out.startTime, out.endTime);
   out.repairer = repairText_(r.repairer, 120, "ผู้ซ่อม / Repairer", true);
   out.signature = String(r.signature || "");
   if (out.signature && (out.signature.length > 45000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(out.signature))) {
@@ -205,9 +237,11 @@ function readRepairRecords_(filter) {
     if (machine && r.machineName.trim().toLowerCase() !== machine) return false;
     if (filter.date && r.productionDate !== filter.date) return false;
     if (filter.shift && r.shift !== filter.shift) return false;
-    if (filter.from && r.productionDate < filter.from) return false;
+    if (filter.from && r.productionDate < filter.from && !(filter.open && r.status !== "done")) return false;
     if (filter.to && r.productionDate > filter.to) return false;
     if (filter.type && r.type !== filter.type) return false;
+    if (filter.place === "shop" && r.place !== "shop") return false;
+    if (filter.place !== "shop" && r.place === "shop") return false;
     return true;
   });
 }
@@ -219,7 +253,8 @@ function getRepairRecords_(params) {
   const to = /^\d{4}-\d{2}-\d{2}$/.test(p.to || "") ? p.to : "";
   if (!date && !(from && to)) throw new Error("ต้องระบุวันที่ / A date or a date range is required");
   const shift = p.shift === "day" || p.shift === "night" ? p.shift : "";
-  const records = readRepairRecords_({ machine: p.machine, date: date, shift: shift, from: from, to: to, type: p.type })
+  const place = p.place === "shop" ? "shop" : "";
+  const records = readRepairRecords_({ machine: p.machine, date: date, shift: shift, from: from, to: to, type: p.type, place: place, open: place === "shop" && p.open === "1" })
     .map(function (r) { if (p.signatures !== "1") delete r.signature; return r; });
   records.sort(function (a, b) { return (a.productionDate + a.startTime).localeCompare(b.productionDate + b.startTime); });
   return records.slice(-1000);
