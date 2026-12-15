@@ -46,6 +46,7 @@ test("another submission adds quantities and minutes, retaining each time sheet 
   app.appendTimeIntervals = (id, log, rows) => calls.intervals.push({ id, log, rows });
   calls.shots = [];
   app.recordToolingShots_ = (id, log) => calls.shots.push({ id, good: log.goodQty, ng: log.ngQty, test: log.testQty });
+  app.canonicalizeSubmissionParts_ = (payload) => { calls.canonical = (calls.canonical || 0) + 1; return payload; };
   const payload = {
     id: "new-submission", date: "2026-12-12", shift: "day", machineName: "CNC-C1", partNo: "P1", step: "-",
     goodQty: 5, ngQty: 2, testQty: 1, workMinutes: 20, normalMinutes: 10, equipmentRepairMinutes: 10,
@@ -55,6 +56,7 @@ test("another submission adds quantities and minutes, retaining each time sheet 
   const result = app.appendLog(payload);
   // Die shots count only what this submission produced, not the accumulated shift total.
   assert.deepEqual(calls.shots, [{ id: "new-submission", good: 5, ng: 2, test: 1 }]);
+  assert.equal(calls.canonical, 1, "submissions use the machine's usual Part No. spelling");
   assert.equal(result.goodQty, 15);
   assert.equal(result.ngQty, 3);
   assert.equal(result.workMinutes, 110);
