@@ -5,8 +5,9 @@
   "use strict";
   const API = "https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec";
   const BLOCK_MIN = 120;
-  // Target per block = speed × cavity × available minutes × 85% (the same factor as Dashboard targets).
-  // Available minutes = 120 minus planned stops (X) and meeting / 5S / shift change (H).
+  // Target per block = the part's KPI 85% rate from Production Capacity (pieces per minute, the same source as the
+  // Dashboard targets) × available minutes. A part not in Production Capacity falls back to
+  // speed × cavity × available minutes × 85%. Available minutes = 120 minus planned stops (X) and meeting / 5S / shift change (H).
   const TARGET_FACTOR = 0.85;
   const PLANNED_CODES = ["X", "H"];
   const REFRESH_MS = 60000;
@@ -63,6 +64,37 @@
   const productsFor = (id, name) => allProducts.filter((p) => (id && p.machineId === id) || clean(p.machineName).toLowerCase() === clean(name).toLowerCase());
   let rows = [], activity = [], source = "", loadedAt = null, loading = false, request = 0, needsDeploy = false;
 
+  // Production Capacity: KPI 85% pieces per minute by machine + Part No. (+ Step). Kept in the browser for 12 hours.
+  const CAP_KEY = "jrtl-2h-monitor-capacity-v1", CAP_MAX_AGE = 12 * 36e5;
+  const capKey = (v) => String(v ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+  let capacity = null; // Map partKey -> [{ m: machineKey, s: step, r: rate }]
+  const setCapacity = (list) => { capacity = new Map(); list.forEach((x) => { if (!capacity.has(x.p)) capacity.set(x.p, []); capacity.get(x.p).push(x); }); };
+  try { const c = JSON.parse(localStorage.getItem(CAP_KEY) || "null"); if (c && Date.now() - c.at < CAP_MAX_AGE && Array.isArray(c.list)) setCapacity(c.list); } catch {}
+  async function loadCapacity(force) {
+    if (capacity && !force) return;
+    try {
+      const url = new URL(API); url.searchParams.set("action", "productionCapacity");
+      const ans = await (await fetch(url, { cache: "no-store" })).json();
+      const list = [];
+      (ans.capacity?.machines || []).forEach((m) => (m.records || []).forEach((r) => {
+        const rate = Number(r.kpi85PerMinute);
+        if (r.partNo && rate > 0) String(r.partNo).split(/[\n,&]+/).map(capKey).filter(Boolean).forEach((p) => list.push({ p, m: capKey(r.machineName || m.machineName), s: String(r.step || "").trim(), r: rate }));
+      }));
+      if (!list.length) return;
+      setCapacity(list);
+      try { localStorage.setItem(CAP_KEY, JSON.stringify({ at: Date.now(), list })); } catch {}
+      render();
+    } catch {}
+  }
+  // KPI 85% rate for a part: this machine first (matching Step when given), else the same part on another machine.
+  function capacityRate(machineName, partNo, step) {
+    const all = capacity?.get(capKey(partNo)); if (!all?.length) return null;
+    const mk = capKey(machineName), st = String(step || "").trim();
+    const pick = (list) => (st && st !== "-" && list.find((x) => x.s.split(/[-,\s]+/).includes(st))) || list[0];
+    const own = all.filter((x) => x.m === mk);
+    return own.length ? { rate: pick(own).r, other: false } : { rate: pick(all).r, other: true };
+  }
+
   const base = (shift) => shift === "night" ? 1200 : 480;
   const blockIndex = (startTime, shift) => {
     const m = minutesOf(startTime); if (m === null) return -1;
@@ -109,7 +141,7 @@
   }
 
   // Sums the records into the six blocks of the shift.
-  function summarize(list, shift, prods = products) {
+  function summarize(list, shift, prods = products, machineName = machine.name) {
     const blocks = Array.from({ length: 6 }, (_, i) => {
       const from = base(shift) + i * BLOCK_MIN;
       return { i, from, label: `${clockOf(from)}–${clockOf(from + BLOCK_MIN)}`, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set() };
@@ -126,7 +158,7 @@
       // Speed per job (Part No.): a machine can make several parts in the same minutes, each with its own target.
       if (code === "A" && num(r.machineSpeed) > 0) {
         const key = clean(r.partNo).toLowerCase() || "-";
-        const j = b.jobs.get(key) || { runMin: 0, speedMin: 0, cavity: 0 };
+        const j = b.jobs.get(key) || { runMin: 0, speedMin: 0, cavity: 0, partNo: clean(r.partNo), step: clean(r.step) };
         j.runMin += min; j.speedMin += num(r.machineSpeed) * min; if (num(r.cavityQty) > 0) j.cavity = num(r.cavityQty);
         b.jobs.set(key, j);
         const f = minutesOf(r.startTime), t = minutesOf(r.endTime);
@@ -146,11 +178,11 @@
       const jobs = [...b.jobs.values()], sumRun = jobs.reduce((a, j) => a + j.runMin, 0);
       const runOnce = unionOf(b.aSpans) || sumRun;
       b.runOnce = Math.min(BLOCK_MIN, runOnce);
-      return jobs.map((j) => ({ speed: j.speedMin / j.runMin, cavity: j.cavity || b.cavity || 0, weight: Math.min(1, j.runMin / runOnce) }));
+      return jobs.map((j) => ({ speed: j.speedMin / j.runMin, cavity: j.cavity || b.cavity || 0, weight: Math.min(1, j.runMin / runOnce), cap: capacityRate(machineName, j.partNo, j.step) }));
     });
     const fallback = (() => {
       const p = [...prods].filter((x) => num(x.machineSpeed) > 0).sort((a, b) => String(b.lastDate).localeCompare(String(a.lastDate)))[0];
-      return p ? { speed: num(p.machineSpeed), cavity: num(p.cavityQty) || 1, part: p.partNo } : null;
+      return p ? { speed: num(p.machineSpeed), cavity: num(p.cavityQty) || 1, part: p.partNo, cap: capacityRate(machineName, p.partNo, p.step) } : null;
     })();
     blocks.forEach((b, i) => {
       let spec = own[i];
@@ -162,10 +194,12 @@
       b.specs = spec || [];
       b.speed = b.specs.length ? b.specs[0].speed : 0; b.cavityUsed = b.specs.length ? b.specs[0].cavity || 1 : 0;
       b.speedText = b.specs.map((x) => `${+x.speed.toFixed(2)} × ${x.cavity || 1}`).join(" + ");
+      b.rateText = b.specs.map((x) => x.cap ? `${+x.cap.rate.toFixed(2)}${x.cap.other ? "†" : ""}` : `${+(x.speed * (x.cavity || 1) * TARGET_FACTOR).toFixed(2)}‡`).join(" + ");
+      b.capacityMissing = b.specs.some((x) => !x.cap);
       const planned = PLANNED_CODES.reduce((a, c) => a + (b.codes[c] || 0), 0);
       b.available = Math.max(0, BLOCK_MIN - planned);
       // Jobs made at the same time each get the full available minutes, so their targets add up.
-      b.target = b.specs.length ? Math.round(b.specs.reduce((a, x) => a + x.speed * (x.cavity || 1) * (x.weight ?? 1), 0) * b.available * TARGET_FACTOR) : null;
+      b.target = b.specs.length ? Math.round(b.specs.reduce((a, x) => a + (x.cap ? x.cap.rate : x.speed * (x.cavity || 1) * TARGET_FACTOR) * (x.weight ?? 1), 0) * b.available) : null;
       b.output = b.good + b.ng;
       b.stops = Object.entries(b.codes).filter(([c, m]) => c !== "A" && m > 0).sort((x, y) => y[1] - x[1]);
     });
@@ -198,7 +232,7 @@
       $("m-blocks").innerHTML = ""; return;
     }
     const list = activity.map((g) => {
-      const blocks = summarize(g.rows, shift, productsFor(g.id, g.name));
+      const blocks = summarize(g.rows, shift, productsFor(g.id, g.name), g.name);
       let out = 0, toNow = 0, total = 0, sent = 0;
       blocks.forEach((b) => {
         b.state = stateOf(b, date, shift); out += b.output; if (b.rows) sent++;
@@ -232,7 +266,7 @@
         }).join("")}
       </button>`;
     }).join("");
-    $("m-note").textContent = "แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ เรียงตามชื่อ · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (ความเร็ว × คาวิตี้ × นาทีที่ใช้ได้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, by name · tap a machine for its detail · % = output vs target (speed × cavity × available minutes × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
+    $("m-note").textContent = "แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ เรียงตามชื่อ · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (KPI 85% จาก Production Capacity × นาทีที่ใช้ได้; งานที่ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, by name · tap a machine for its detail · % = output vs target (Production Capacity KPI 85% × available minutes; parts not in Capacity use speed × cavity × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
   }
 
   function render() {
@@ -280,6 +314,7 @@
           <div><dt>ดี / Good · NG</dt><dd>${fmt(b.good)} · ${fmt(b.ng)}</dd></div>
           <div><dt>เดินเครื่อง / Run</dt><dd>${fmt(b.runOnce ?? (b.codes.A || 0))} นาที / min</dd></div>
           <div><dt>ความเร็ว / Speed</dt><dd>${b.speedText || "—"}${b.estimated && b.speed ? ` <em title="ใช้ค่าจากช่วงอื่น / taken from another block">*</em>` : ""}</dd></div>
+          <div><dt>เป้า ชิ้น/นาที / Target pcs/min</dt><dd>${b.rateText || "—"}</dd></div>
         </dl>
         ${b.stops.length ? `<ul class="mon-stops">${b.stops.map(([c, m]) => `<li><span class="mon-code mon-code-${c}">${c}</span>${esc((CODES[c] || [c, c]).join(" / "))}<b>${fmt(m)} นาที / min</b></li>`).join("")}</ul>` : ""}
         ${b.parts.size ? `<p class="mon-part" title="${esc([...b.parts].join(", "))}">${esc([...b.parts].join(", "))}</p>` : ""}
@@ -296,7 +331,7 @@
         <b>${fmt(c.out)}</b><small>/ ${c.tgt ? fmt(c.tgt) : "—"}</small><span>${c.label}</span></div>`).join("")}</div>`;
 
     const specNote = blocks.some((b) => b.fromProducts) ? " · ช่วงที่ยังไม่มีบันทึกใช้ความเร็วล่าสุดของเครื่อง / blocks without records use the machine's last speed" : "";
-    $("m-note").textContent = `เป้าต่อช่วง = ความเร็ว × คาวิตี้ × นาทีที่ใช้ได้ (120 − หยุดตามแผน X − ประชุม/เปลี่ยนกะ H) × 85% / Block target = speed × cavity × available minutes (120 − planned stop X − meeting H) × 85% · ยอด = ดี + NG / Output = good + NG · * = ความเร็วจากช่วงอื่น / speed from another block${specNote} · รีเฟรชทุก 1 นาที / refreshes every minute${source === "legacy" ? " · ข้อมูลรูปแบบเดิม: ยอดอยู่ช่วงแรกของแต่ละรอบส่ง / older format: quantity sits in the first block of each submission" : ""}`;
+    $("m-note").textContent = `เป้าต่อช่วง = KPI 85% (ชิ้น/นาที) จาก Production Capacity × นาทีที่ใช้ได้ (120 − หยุดตามแผน X − ประชุม/เปลี่ยนกะ H) · † = ค่าของ Part No. นี้จากเครื่องอื่น · ‡ = ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85% / Block target = Production Capacity KPI 85% (pcs/min) × available minutes (120 − planned stop X − meeting H) · † = this Part No.'s rate on another machine · ‡ = not in Capacity, speed × cavity × 85% · ยอด = ดี + NG / Output = good + NG · * = ความเร็วจากช่วงอื่น / speed from another block${specNote} · รีเฟรชทุก 1 นาที / refreshes every minute${source === "legacy" ? " · ข้อมูลรูปแบบเดิม: ยอดอยู่ช่วงแรกของแต่ละรอบส่ง / older format: quantity sits in the first block of each submission" : ""}`;
   }
 
   async function load() {
@@ -361,7 +396,7 @@
     if (embed) { $("m-entry").target = "_blank"; new ResizeObserver(tellParent).observe(document.body); }
     if (params.get("date")) $("m-date").value = params.get("date"); else setCurrent();
     if (params.get("shift") === "day" || params.get("shift") === "night") $("m-shift").value = params.get("shift");
-    await loadLists(); syncUrl(); void load();
+    await loadLists(); syncUrl(); void load(); void loadCapacity();
     const pick = async (next) => { machine = next; await loadLists(); syncUrl(); rows = []; activity = []; void load(); };
     $("m-machine").addEventListener("change", (e) => { const m = machines.find((x) => x.id === e.target.value); void pick(m ? { id: m.id, name: m.name } : allMachines()); });
     $("m-blocks").addEventListener("click", (e) => {
@@ -375,6 +410,7 @@
     const tick = () => { $("m-clock").textContent = bkk().time; };
     tick(); setInterval(tick, 15000);
     setInterval(() => { if (!document.hidden && !loading) { render(); void load(); } }, REFRESH_MS);
+    setInterval(() => { if (!document.hidden) void loadCapacity(true); }, CAP_MAX_AGE);
     document.addEventListener("visibilitychange", () => { if (!document.hidden && loadedAt && Date.now() - loadedAt > REFRESH_MS) void load(); });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true }); else init();
