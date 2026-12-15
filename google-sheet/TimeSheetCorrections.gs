@@ -26,6 +26,13 @@ function updateTimeSheetSubmission_(p) {
     var displayVersion = String(timeSheet.getRange(old[0].row, TIME_INTERVAL_HEADERS.indexOf('submittedAt') + 1).getDisplayValue() || '');
     if (expectedVersion !== rawVersion && expectedVersion !== displayVersion) throw new Error('ข้อมูลถูกแก้ไขไปแล้ว กรุณาโหลดหน้าใหม่ก่อนแก้ไขซ้ำ');
     if (String(first.productionDate) !== String(p.date) || toOriginalShift(first.shift) !== toOriginalShift(p.shift) || String(first.machineId) !== String(p.machineId) || String(first.machineName) !== String(p.machineName)) throw new Error('ไม่สามารถย้ายรายการข้ามเครื่อง วันที่ หรือกะได้');
+    // A Part No. spelled differently from the sent round (case, spaces, a short form such as TM-860 for TM-860A-1)
+    // is the same part: the sent round keeps its own spelling.
+    var firstKey = partSpellingKey_(first.partNo);
+    var samePart = function(v) { var k = partSpellingKey_(v); return !!k && (k === firstKey || firstKey.indexOf(k) === 0 || k.indexOf(firstKey) === 0); };
+    if (samePart(p.partNo)) p.partNo = String(first.partNo);
+    next.forEach(function(x) { if (samePart(x.partNo)) x.partNo = String(first.partNo); });
+    (nextBlocks || []).forEach(function(x) { if (samePart(x.partNo)) x.partNo = String(first.partNo); });
     if (next.some(function(x) { return String(x.partNo).trim().toLowerCase() !== String(first.partNo).trim().toLowerCase(); }) || String(p.partNo).trim().toLowerCase() !== String(first.partNo).trim().toLowerCase() || String(p.step || '-').trim() !== String(first.step || '-').trim()) throw new Error('การแก้ Part No. หรือ Step ต้องให้ผู้ดูแลตรวจสอบก่อน เพราะอาจกระทบรายการรวมของรุ่นอื่น');
     var beforeQty = { goodQty: Number(first.goodQty || 0), ngQty: Number(first.ngQty || 0), testQty: Number(first.testQty || 0) };
     var afterQty = { goodQty: Number(p.goodQty || 0), ngQty: Number(p.ngQty || 0), testQty: Number(p.testQty || 0) };
