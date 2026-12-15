@@ -239,7 +239,8 @@
         if (b.target !== null) { total += b.target; if (b.rows || b.state === "missing" || b.state === "done") toNow += b.target; }
       });
       const last = [...blocks].reverse().find((b) => b.parts.size);
-      return { ...g, blocks, out, toNow: Math.round(toNow), total, sent, part: last ? [...last.parts].join(" + ") : "", pct: toNow > 0 ? out / Math.round(toNow) : null };
+      const users = [...new Set(blocks.flatMap((b) => [...b.users]))];
+      return { ...g, blocks, out, toNow: Math.round(toNow), total, sent, users, part: last ? [...last.parts].join(" + ") : "", pct: toNow > 0 ? out / Math.round(toNow) : null };
     });
     const sum = (k) => list.reduce((a, m) => a + m[k], 0);
     const out = sum("out"), toNow = sum("toNow"), pct = toNow > 0 ? out / toNow : null;
@@ -258,11 +259,11 @@
     $("m-blocks").innerHTML = `<div class="mon-board-head"><span>เครื่อง / งาน · Machine / job</span><span>ยอด / เป้า · Output / target</span>${head}</div>` + list.map((m) => {
       const t = tone(m.pct);
       return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
-        <span class="mon-row-name"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small></span>
+        <span class="mon-row-name"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.join(", "))}</small>` : ""}</span>
         <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em></span>
         ${m.blocks.map((b) => {
           const p = b.target ? b.output / b.target : null;
-          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}">${b.rows ? `<b>${fmt(b.output)}</b><small>${p === null ? "" : Math.round(p * 100) + "%"}</small>` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
+          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}">${b.rows ? `<b>${fmt(b.output)}</b><small>${p === null ? "" : Math.round(p * 100) + "%"}</small>` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
         }).join("")}
       </button>`;
     }).join("");
@@ -315,6 +316,7 @@
           <div><dt>เดินเครื่อง / Run</dt><dd>${fmt(b.runOnce ?? (b.codes.A || 0))} นาที / min</dd></div>
           <div><dt>ความเร็ว / Speed</dt><dd>${b.speedText || "—"}${b.estimated && b.speed ? ` <em title="ใช้ค่าจากช่วงอื่น / taken from another block">*</em>` : ""}</dd></div>
           <div><dt>เป้า ชิ้น/นาที / Target pcs/min</dt><dd>${b.rateText || "—"}</dd></div>
+          ${b.users.size ? `<div class="mon-users"><dt>ผู้ส่งยอด / Sent by</dt><dd>${esc([...b.users].join(", "))}</dd></div>` : ""}
         </dl>
         ${b.stops.length ? `<ul class="mon-stops">${b.stops.map(([c, m]) => `<li><span class="mon-code mon-code-${c}">${c}</span>${esc((CODES[c] || [c, c]).join(" / "))}<b>${fmt(m)} นาที / min</b></li>`).join("")}</ul>` : ""}
         ${b.parts.size ? `<p class="mon-part" title="${esc([...b.parts].join(", "))}">${esc([...b.parts].join(", "))}</p>` : ""}
