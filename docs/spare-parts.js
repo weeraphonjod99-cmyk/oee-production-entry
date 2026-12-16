@@ -42,6 +42,9 @@
   const catLabel = (k) => `${cat(k)[0]} / ${cat(k)[1]}`;
   const status = (p) => (p.stock <= 0 ? "out" : p.minStock > 0 && p.stock <= p.minStock ? "low" : "ok");
   const STATUS = { out: ["หมด", "Out"], low: ["ต่ำกว่าจุดสั่งซื้อ", "Low"], ok: ["ปกติ", "OK"] };
+  const thumb = (id, size = 200) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${size}`;
+  const viewUrl = (id) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+  const photosOf = (p) => (Array.isArray(p?.photoIds) ? p.photoIds : []);
   const reorderQty = (p) => Math.max(0, (p.maxStock || p.minStock * 2) - p.stock);
 
   const S = { parts: [], moves: [], loaded: false, loading: false, error: "", notReady: false, savedAt: "", tab: "overview",
@@ -125,6 +128,7 @@
       <datalist id="sp-dl-die"></datalist><datalist id="sp-dl-machine"></datalist><datalist id="sp-dl-usedfor"></datalist>
       <datalist id="sp-dl-supplier"></datalist><datalist id="sp-dl-location"></datalist><datalist id="sp-dl-unit"></datalist><datalist id="sp-dl-part"></datalist>`;
     host.append(root);
+    root.querySelector("#sp-dialog").addEventListener("click", onDialogClick);
     root.querySelector("#sp-by").value = defaultBy();
     root.querySelector("#sp-by").addEventListener("change", (e) => { try { localStorage.setItem(BY_KEY, clean(e.target.value)); } catch {} });
     root.addEventListener("click", onClick);
@@ -286,14 +290,14 @@
       ${rows.length ? `<div class="sp-scroll"><table class="sp-table sp-stock"><thead><tr><th>รหัส / Code</th><th>ชื่อ · สเปค / Name · Spec</th><th>หมวด / Category</th><th>ที่เก็บ / Location</th><th class="n">คงเหลือ / Stock</th><th class="n">ต่ำสุด–สูงสุด / Min–Max</th><th class="n">ราคา / Unit cost</th><th>ใช้กับ / Used for</th><th></th></tr></thead><tbody>
       ${rows.slice(0, S.limit).map((p) => `<tr class="st-${status(p)}${p.active ? "" : " inactive"} sp-click" data-row-id="${esc(p.id)}" title="กดเพื่อแก้ไข / Click to edit">
         <td data-l="รหัส / Code"><b>${esc(p.code)}</b></td>
-        <td data-l="ชื่อ / Name">${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
+        <td data-l="ชื่อ / Name">${photosOf(p).length ? `<img class="sp-thumb" src="${thumb(photosOf(p)[0], 120)}" alt="" loading="lazy">` : ""}${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
         <td data-l="หมวด / Category"><span class="sp-cat c-${esc(p.category)}">${esc(cat(p.category)[0])}<small>${esc(cat(p.category)[1])}</small></span></td>
         <td data-l="ที่เก็บ / Location">${esc(p.location) || "–"}</td>
         <td class="n" data-l="คงเหลือ / Stock"><b class="sp-qty">${fmt(p.stock, 3)}</b> <small>${esc(p.unit)}</small>${gauge(p)}${chip(p)}</td>
         <td class="n" data-l="ต่ำสุด–สูงสุด / Min–Max">${fmt(p.minStock, 3)}${p.maxStock ? `–${fmt(p.maxStock, 3)}` : ""}</td>
         <td class="n" data-l="ราคา / Unit cost">${p.unitCost ? baht(p.unitCost) : "–"}</td>
         <td data-l="ใช้กับ / Used for"><small>${esc(p.usedFor) || "–"}</small></td>
-        <td class="act"><button type="button" class="sp-btn sm sp-edit" data-act="edit" data-id="${esc(p.id)}">✎ แก้ไข / Edit</button>${p.active ? `<button type="button" class="sp-btn sm sp-primary" data-act="move" data-type="out" data-id="${esc(p.id)}">− เบิก / Out</button><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button><button type="button" class="sp-btn sm" data-act="move" data-type="count" data-id="${esc(p.id)}" title="ตรวจนับ / Count">นับ / Count</button>` : ""}<button type="button" class="sp-btn sm" data-act="card" data-id="${esc(p.id)}" title="ประวัติ / History">🕘</button></td>
+        <td class="act"><button type="button" class="sp-btn sm sp-edit" data-act="edit" data-id="${esc(p.id)}">✎ แก้ไข / Edit</button><button type="button" class="sp-btn sm" data-act="photos" data-id="${esc(p.id)}" title="รูปภาพ / Photos">📷 รูป / Photo${photosOf(p).length ? ` <small>${photosOf(p).length}</small>` : ""}</button>${p.active ? `<button type="button" class="sp-btn sm sp-primary" data-act="move" data-type="out" data-id="${esc(p.id)}">− เบิก / Out</button><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button><button type="button" class="sp-btn sm" data-act="move" data-type="count" data-id="${esc(p.id)}" title="ตรวจนับ / Count">นับ / Count</button>` : ""}<button type="button" class="sp-btn sm" data-act="card" data-id="${esc(p.id)}" title="ประวัติ / History">🕘</button></td>
       </tr>`).join("")}</tbody></table></div>${rows.length > S.limit ? `<p class="sp-more">แสดง / Showing ${fmt(S.limit)} จาก / of ${fmt(rows.length)} <button type="button" class="sp-btn" data-act="more">แสดงเพิ่ม / Show more</button> · ค้นหาเพื่อกรองให้แคบลง / Search to narrow down</p>` : ""}` : `<p class="sp-empty">ไม่พบรายการ / No matching parts</p>`}`;
   }
   function gauge(p) {
@@ -384,6 +388,7 @@
   const dlg = () => root.querySelector("#sp-dialog");
   function openDialog(html, onSubmit) {
     const d = dlg(), form = d.querySelector("form");
+    form.onclick = null; form.onchange = null;
     const needBy = !by() && /value="ok"/.test(html);
     form.innerHTML = html.replace(/(<div class="sp-dbtns">)/, needBy ? `<label class="sp-f sp-byf"><span>ผู้บันทึก (ชื่อคุณ) / Recorded by (your name) *</span><input name="_by" maxlength="120" autocomplete="name" required></label>$1` : "$1") + `<p class="sp-derr" role="alert"></p>`;
     form.onsubmit = async (e) => {
@@ -424,6 +429,7 @@
       ${field("ระยะรอของ (วัน) / Lead time (days)", `<input name="leadDays" type="number" min="0" step="1" value="${v("leadDays", 0)}">`)}
       ${field("ใช้กับแม่พิมพ์ / เครื่อง / Used for dies or machines", `<input name="usedFor" list="sp-dl-usedfor" maxlength="500" value="${v("usedFor")}" placeholder="D25.TL.072, 13# 110T">`, true)}
       ${field("หมายเหตุ / Note", `<textarea name="note" rows="2" maxlength="1000">${v("note")}</textarea>`, true)}
+      ${p ? `<div class="wide">${photoStrip(p)}<button type="button" class="sp-btn" data-photos-for="${esc(p.id)}">📷 เพิ่ม / จัดการรูป · Add or manage photos</button></div>` : `<p class="sp-note wide">บันทึกก่อน แล้วกด 📷 รูป เพื่อเพิ่มรูป / Save first, then use 📷 Photo to add pictures</p>`}
       ${p ? `<label class="sp-check wide"><input type="checkbox" name="inactive" ${p.active ? "" : "checked"}> ปิดใช้งาน (ไม่ใช้แล้ว) / Inactive (no longer used)</label>` : ""}
       </div>${btns("บันทึก / Save")}`, async (form) => {
       const part = Object.fromEntries(FIELDS.map((k) => [k, f(form, k)]));
@@ -462,7 +468,7 @@
     const form = dlg().querySelector("form");
     const info = () => {
       const part = findPart(f(form, "part")), el = form.querySelector(".sp-pinfo");
-      el.innerHTML = part ? `<b>${esc(part.name)}</b> · ${esc(part.spec)} · คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}` : "";
+      el.innerHTML = part ? `${photosOf(part).length ? `<img class="sp-thumb lg" src="${thumb(photosOf(part)[0], 200)}" alt="">` : ""}<b>${esc(part.name)}</b> · ${esc(part.spec)} · คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}` : "";
       const ref = form.elements.refNo;
       if (part && ref && type === "out" && !ref.value && part.usedFor) ref.placeholder = part.usedFor.split(/[,;]/)[0].trim();
     };
@@ -480,7 +486,65 @@
     const list = S.moves.filter((m) => m.partId === id).slice().reverse();
     openDialog(`<h3>${esc(p.code)} · ${esc(p.name)}</h3>
       <p class="sp-pinfo">${catLabel(p.category)} · ${esc(p.spec)} · 📍 ${esc(p.location) || "–"} · คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)} ${chip(p)}<br>ผู้ขาย / Supplier: ${esc(p.supplier) || "–"} · ใช้กับ / Used for: ${esc(p.usedFor) || "–"}<br><small>แก้ไขล่าสุด / Last change ${esc(String(p.updatedAt).replace("T", " ").slice(0, 16))} · ${esc(p.updatedBy)}</small></p>
-      ${movesTable(list)}<div class="sp-dbtns"><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button></div>`, async () => {});
+      ${photoStrip(p)}${movesTable(list)}<div class="sp-dbtns"><button type="button" class="sp-btn" data-photos-for="${esc(p.id)}">📷 รูป / Photos</button><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button></div>`, async () => {});
+  }
+  function photoStrip(p) {
+    const ids = photosOf(p);
+    return ids.length ? `<div class="sp-photos">${ids.map((id) => `<a href="${viewUrl(id)}" target="_blank" rel="noopener"><img src="${thumb(id, 300)}" alt="รูปอะไหล่ / Part photo" loading="lazy"></a>`).join("")}</div>` : "";
+  }
+  async function compress(file) {
+    if (!/^image\//.test(file.type)) throw new Error("ไฟล์นี้ไม่ใช่รูป / Not an image");
+    const bitmap = await createImageBitmap(file);
+    try {
+      let scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      for (let i = 0; i < 6; i++) {
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(bitmap.width * scale)); c.height = Math.max(1, Math.round(bitmap.height * scale));
+        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bitmap, 0, 0, c.width, c.height);
+        const data = c.toDataURL("image/jpeg", 0.8);
+        if (data.length <= 380000) return { name: file.name || "photo.jpg", data };
+        scale *= 0.75;
+      }
+      throw new Error("รูปใหญ่เกินไป / Photo too large");
+    } finally { bitmap.close?.(); }
+  }
+  function photoDialog(id) {
+    const p = partById(id);
+    if (!p) return;
+    const keep = new Set(photosOf(p)), added = [];
+    openDialog(`<h3>📷 รูปอะไหล่ / Part photos · ${esc(p.code)}</h3><p class="sp-pinfo">${esc(p.name)} · ${esc(p.spec)}</p>
+      <div class="sp-photo-edit"></div>
+      <div class="sp-row"><label class="sp-btn sp-good sp-file">📷 ถ่ายรูป / Take photo<input type="file" accept="image/*" capture="environment" data-photo-in></label>
+      <label class="sp-btn sp-file">🖼 เลือกรูป / Choose photos<input type="file" accept="image/*" multiple data-photo-in></label></div>
+      <p class="sp-note">สูงสุด 6 รูปต่อรายการ เก็บใน Google Drive / Up to 6 photos per part, kept in Google Drive</p>
+      ${btns("บันทึกรูป / Save photos")}`, async () => {
+      const remove = photosOf(p).filter((x) => !keep.has(x));
+      if (!added.length && !remove.length) return;
+      const ans = await call("POST", { action: "saveSparePartPhotos", payload: { partId: p.id, add: added, remove, by: by() } });
+      const i = S.parts.findIndex((x) => x.id === ans.part.id); if (i >= 0) S.parts[i] = ans.part;
+      writeCache(); toast(`บันทึกรูปแล้ว / Photos saved: ${ans.part.code} (${photosOf(ans.part).length})`);
+    });
+    const form = dlg().querySelector("form"), box = form.querySelector(".sp-photo-edit"), err = form.querySelector(".sp-derr");
+    const draw = () => {
+      const old = photosOf(p).filter((x) => keep.has(x));
+      box.innerHTML = old.length + added.length ? `<div class="sp-photos">${old.map((x) => `<span><img src="${thumb(x, 300)}" alt=""><button type="button" data-drop-old="${esc(x)}" title="ลบ / Remove">✕</button></span>`).join("")}${added.map((x, k) => `<span class="new"><img src="${x.data}" alt=""><button type="button" data-drop-new="${k}" title="ลบ / Remove">✕</button></span>`).join("")}</div>` : `<p class="sp-empty">ยังไม่มีรูป / No photos yet</p>`;
+    };
+    draw();
+    form.onclick = (e) => {
+      const o = e.target.closest("[data-drop-old]"), n = e.target.closest("[data-drop-new]");
+      if (o) { keep.delete(o.dataset.dropOld); draw(); }
+      if (n) { added.splice(Number(n.dataset.dropNew), 1); draw(); }
+    };
+    form.onchange = async (e) => {
+      const input = e.target.closest("[data-photo-in]");
+      if (!input) return;
+      err.textContent = "";
+      for (const file of [...input.files]) {
+        if (keep.size + added.length >= 6) { err.textContent = "ใส่รูปได้สูงสุด 6 รูป / At most 6 photos"; break; }
+        try { added.push(await compress(file)); } catch (ex) { err.textContent = ex.message; }
+      }
+      input.value = ""; draw();
+    };
   }
   function toast(text) {
     const t = document.createElement("div"); t.className = "sp-toast"; t.textContent = text; root.append(t);
@@ -507,6 +571,10 @@
   }
 
   // ---------- events ----------
+  function onDialogClick(e) {
+    const b = e.target.closest("[data-photos-for]");
+    if (b) { const id = b.dataset.photosFor; dlg().close(); photoDialog(id); }
+  }
   function onClick(e) {
     const b = e.target.closest("button[data-tab], button[data-act]");
     if (!b) {
@@ -528,6 +596,7 @@
       case "move": if (!active().length) { partDialog(); break; } moveDialog(b.dataset.type, id); break;
       case "edit": partDialog(id); break;
       case "card": cardDialog(id); break;
+      case "photos": photoDialog(id); break;
       case "filter": S.st = b.dataset.st; S.tab = "stock"; render(); break;
       case "template": download("spare-parts-template.csv", [headRow(), ["PN-0640", "Punch Ø6.4 x 60L", "die", "SKH51 HRC 60-62", "ชิ้น / pcs", "ตู้ A-2", "10", "4", "20", "350", "ABC Tooling", "14", "D25.TL.072", ""], ["SPR-2050", "Die spring 20x50 (heavy)", "die", "Yellow, ISO 10243", "ชิ้น / pcs", "ตู้ B-1", "30", "10", "60", "85", "", "7", "", ""], ["PX-SEN-M12", "Proximity sensor M12 PNP", "electrical", "", "ตัว / pcs", "ตู้ไฟฟ้า / E-cab", "3", "2", "6", "1200", "", "5", "13# 110T", ""]]); break;
       case "export-stock": download(`spare-parts-${today()}.csv`, [[...headRow(), "สถานะ / status", "มูลค่า / value"], ...S.parts.map((p) => [...FIELDS.map((k) => p[k]), STATUS[status(p)][1], p.stock * p.unitCost])]); break;

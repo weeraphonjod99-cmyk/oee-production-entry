@@ -11,13 +11,15 @@
 // POST {action:"saveSparePart",   payload:{part, by}}   create, or update by id
 // POST {action:"moveSparePart",   payload:{move}}       move.type in | out | count
 // POST {action:"importSpareParts", payload:{rows, by[, openingDate]}}  add or update many parts by code
+// POST {action:"saveSparePartPhotos", payload:{partId, add:[{name,data}], remove:[fileId], by}}
+//      photos are JPEG files in the Drive folder "JRTL-PS · รูปอะไหล่ / Spare part photos" (view with link)
 // POST {action:"importSpareMoves", payload:{moves, by}} past receives / issues, skipping ids already in
 
 const SPARE_PART_SHEET_ = "อะไหล่ / Spare parts";
 const SPARE_MOVE_SHEET_ = "อะไหล่เข้า-ออก / Spare part moves";
 const SPARE_PART_HEADERS_ = [
   "id", "code", "name", "category", "spec", "unit", "location", "stock", "minStock", "maxStock",
-  "unitCost", "supplier", "leadDays", "usedFor", "note", "active", "createdAt", "updatedAt", "updatedBy",
+  "unitCost", "supplier", "leadDays", "usedFor", "note", "active", "createdAt", "updatedAt", "updatedBy", "photoIds",
 ];
 const SPARE_MOVE_HEADERS_ = [
   "id", "at", "date", "type", "partId", "code", "name", "qty", "stockBefore", "stockAfter",
@@ -35,6 +37,12 @@ function spareSheet_(name, headers) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
     sheet.getRange(2, 1, sheet.getMaxRows() - 1, headers.length).setNumberFormat("@");
     sheet.setFrozenRows(1);
+  }
+  // Sheets made before a column was added: write the full header row again.
+  ensureSheetSize(sheet, 1, headers.length);
+  const head = sheet.getRange(1, 1, 1, headers.length).getDisplayValues()[0];
+  if (head[headers.length - 1] !== headers[headers.length - 1]) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
   }
   return sheet;
 }
@@ -72,6 +80,7 @@ function sparePartOut_(r) {
     stock: Number(r.stock || 0), minStock: Number(r.minStock || 0), maxStock: Number(r.maxStock || 0),
     unitCost: Number(r.unitCost || 0), supplier: r.supplier, leadDays: Number(r.leadDays || 0), usedFor: r.usedFor,
     note: r.note, active: r.active !== "false", createdAt: r.createdAt, updatedAt: r.updatedAt, updatedBy: r.updatedBy,
+    photoIds: String(r.photoIds || "").split("\n").filter(String),
   };
 }
 function spareMoveOut_(r) {
@@ -145,6 +154,7 @@ function spareUpsert_(sheet, moves, rows, input, by, now, batch) {
   if (clash && (!old || clash.id !== old.id)) throw new Error("รหัสอะไหล่ซ้ำ / Part code already used: " + clean.code);
   const part = Object.assign({}, clean, {
     id: old ? old.id : spareId_(), createdAt: old ? old.createdAt : now, updatedAt: now, updatedBy: by,
+    photoIds: old ? old.photoIds || "" : "",
   });
   if (old) {
     part._row = old._row;
@@ -348,5 +358,62 @@ function moveSparePart_(payload) {
     };
     spareAppendMove_(spareMoveSheet_(), move);
     return { part: sparePartOut_(part), move: spareMoveOut_(move) };
+  });
+}
+
+// ---------- photos ----------
+const SPARE_PHOTO_FOLDER_PROP_ = "SPARE_PART_PHOTO_FOLDER_ID";
+const SPARE_PHOTO_FOLDER_NAME_ = "JRTL-PS · รูปอะไหล่ / Spare part photos";
+const SPARE_MAX_PHOTOS_ = 6;
+
+function sparePhotoFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(SPARE_PHOTO_FOLDER_PROP_);
+  if (id) { try { return DriveApp.getFolderById(id); } catch (ignore) {} }
+  const folder = DriveApp.createFolder(SPARE_PHOTO_FOLDER_NAME_);
+  props.setProperty(SPARE_PHOTO_FOLDER_PROP_, folder.getId());
+  return folder;
+}
+
+// Adds and removes photos of one part. Removed files go to the Drive trash (restorable for 30 days).
+function saveSparePartPhotos_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const add = Array.isArray(payload.add) ? payload.add : [];
+  const remove = (Array.isArray(payload.remove) ? payload.remove : []).map(String);
+  add.forEach(function(p) {
+    if (!p || typeof p.data !== "string" || p.data.length > 400000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p.data)) {
+      throw new Error("ข้อมูลรูปไม่ถูกต้อง / Invalid photo");
+    }
+  });
+  if (add.length && typeof repairDriveNeedsAuthorization_ === "function" && repairDriveNeedsAuthorization_()) {
+    throw new Error("ยังไม่ได้อนุญาต Google Drive ให้ Apps Script / Google Drive is not authorised for Apps Script yet");
+  }
+  return spareWithLock_(function() {
+    const sheet = sparePartSheet_();
+    const rows = spareRows_(sheet, SPARE_PART_HEADERS_);
+    const part = rows.filter(function(r) { return r.id === String(payload.partId || ""); })[0];
+    if (!part) throw new Error("ไม่พบอะไหล่นี้ / Part not found");
+    let ids = String(part.photoIds || "").split("\n").filter(String);
+    const gone = ids.filter(function(id) { return remove.indexOf(id) >= 0; });
+    ids = ids.filter(function(id) { return remove.indexOf(id) < 0; });
+    if (ids.length + add.length > SPARE_MAX_PHOTOS_) throw new Error("ใส่รูปได้สูงสุด " + SPARE_MAX_PHOTOS_ + " รูปต่อรายการ / At most " + SPARE_MAX_PHOTOS_ + " photos per part");
+    if (add.length) {
+      const folder = sparePhotoFolder_();
+      add.forEach(function(p, i) {
+        const bytes = Utilities.base64Decode(p.data.slice(p.data.indexOf(",") + 1));
+        const name = (part.code + "_" + Date.now() + "_" + (i + 1)).replace(/[\\/:*?"<>|#]+/g, "-") + ".jpg";
+        const file = folder.createFile(Utilities.newBlob(bytes, "image/jpeg", name));
+        try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (ignore) {}
+        ids.push(file.getId());
+      });
+    }
+    gone.forEach(function(id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (ignore) {} });
+    part.photoIds = ids.join("\n");
+    part.updatedAt = spareNow_();
+    part.updatedBy = by;
+    spareWritePart_(sheet, part._row, part);
+    return sparePartOut_(part);
   });
 }
