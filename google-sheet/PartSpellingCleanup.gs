@@ -98,12 +98,17 @@ function planPartSpellingFixes_(machines) {
   return plans;
 }
 
-// Production Capacity master Part Nos. per machine: { "<machine name>": [{ partNo, productName }] }.
+// Machine names compared without spaces and punctuation: the master writes "13#-110T" and "SW7 LC /NLC BOX".
+function capacityMachineKey_(name) {
+  return String(name == null ? "" : name).toLowerCase().replace(/[^0-9a-z#\u0e00-\u0e7f]/g, "");
+}
+
+// Production Capacity master Part Nos. per machine: { "<machine key>": [{ partNo, productName }] }.
 function capacityPartsByMachine_() {
   try {
     const out = {};
     (getPublicProductionCapacityData({}).machines || []).forEach(function(m) {
-      const list = out[normalizeSheetName(m.machineName)] || (out[normalizeSheetName(m.machineName)] = []);
+      const list = out[capacityMachineKey_(m.machineName)] || (out[capacityMachineKey_(m.machineName)] = []);
       (m.records || []).forEach(function(r) {
         const part = String(r.partNo == null ? "" : r.partNo).trim();
         if (part) list.push({ partNo: part, productName: String(r.productName == null ? "" : r.productName).trim() });
@@ -206,7 +211,7 @@ function cleanupPartSpellings_(params) {
       machines.push({ id: String(machine.id), name: String(machine.name), sheet: sheet, layout: read.layout, tooling: read.tooling, rows: read.rows });
     });
     const capacity = capacityPartsByMachine_();
-    const plans = planPartSpellingFixes_(machines.map(function(m) { return { id: m.id, rows: m.rows, capacity: capacity[normalizeSheetName(m.name)] || [] }; }));
+    const plans = planPartSpellingFixes_(machines.map(function(m) { return { id: m.id, rows: m.rows, capacity: capacity[capacityMachineKey_(m.name)] || [] }; }));
     const changes = [];
     const setText = function(sheet, row, col, value) { if (apply) sheet.getRange(row, col).setNumberFormat("@").setValue(value); };
 
@@ -278,7 +283,7 @@ function canonicalizeSubmissionParts_(payload) {
     if (!payload || !String(payload.partNo || "").trim()) return payload;
     const sheet = findOeeMachineSheet(getWorkbook(), String(payload.machineName || ""), String(payload.machineId || ""));
     if (!sheet) return payload;
-    const capacity = capacityPartsByMachine_()[normalizeSheetName(payload.machineName || sheet.getName())] || [];
+    const capacity = capacityPartsByMachine_()[capacityMachineKey_(payload.machineName || sheet.getName())] || [];
     return canonicalizeSubmissionPartsFromRows_(payload, readMachinePartRows_(sheet).rows, capacity);
   } catch (e) {
     console.warn("canonicalizeSubmissionParts_: " + (e && e.message));

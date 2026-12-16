@@ -60,3 +60,10 @@ test("Part Nos. the capacity master lists differently for the machine get the ma
   assert.equal(plans["8"].part["TM-860"], "TM-860A-1");
   assert.equal(plans["8"].name["TM-860A-1\u0001TM-860"], "OUTER");
 });
+
+test("capacity machine names match without spaces and punctuation", () => {
+  assert.equal(app.capacityMachineKey_("13#-110T"), app.capacityMachineKey_("13# 110T"));
+  assert.equal(app.capacityMachineKey_("SW7 LC /NLC BOX"), app.capacityMachineKey_("SW7 LC/NLC BOX"));
+  assert.equal(app.capacityMachineKey_("10# OCP-260 T "), app.capacityMachineKey_("10# OCP-260 T"));
+  assert.equal(app.capacityPartFor_([{ partNo: "7517014800" }], "75170148"), "7517014800");
+});
