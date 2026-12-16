@@ -44,7 +44,8 @@
       down: numberIn(metrics[1]?.querySelector("strong")?.textContent),
       output: numberIn(metrics[2]?.querySelector("strong")?.textContent),
       availability: factor(0),
-      quality: factor(1),
+      performance: factor(1),
+      quality: factor(2),
       issues,
       actions,
     };
@@ -118,7 +119,7 @@
     const downShare = total ? data.down / total : 0;
     const meter = (label, value, color) => `<div class="oee-x-meter" title="${esc(label)} ${pct(value)}"><span>${esc(label)}</span><i><b style="width:${Math.min(100, value * 100)}%;background:${color}"></b></i><em>${pct(value)}</em></div>`;
 
-    const scoreCard = `<section class="oee-x-card"><h3>OEE รวม / Overall OEE</h3><div class="oee-x-score"><b>${pct(data.oee)}</b>${data.status ? `<span class="oee-x-pill ${tone}">${esc(data.status)}</span>` : ""}</div><p class="oee-x-formula">OEE = ความพร้อมเดินเครื่อง × คุณภาพ</p>${meter("ความพร้อมเดินเครื่อง", data.availability, "#2f9e68")}${meter("คุณภาพ", data.quality, "#3a86c8")}${meter("OEE", data.oee, tone === "good" ? "#1c7a4b" : tone === "warn" ? "#e3a21a" : "#d65a4a")}</section>`;
+    const scoreCard = `<section class="oee-x-card"><h3>OEE รวม / Overall OEE</h3><div class="oee-x-score"><b>${pct(data.oee)}</b>${data.status ? `<span class="oee-x-pill ${tone}">${esc(data.status)}</span>` : ""}</div><p class="oee-x-formula">OEE = ความพร้อมเดินเครื่อง × ความเร็ว × คุณภาพ / Availability × Performance × Quality</p>${meter("ความพร้อมเดินเครื่อง / A", data.availability, "#2f9e68")}${meter("ความเร็ว / P", data.performance, "#8b5cf6")}${meter("คุณภาพ / Q", data.quality, "#3a86c8")}${meter("OEE", data.oee, tone === "good" ? "#1c7a4b" : tone === "warn" ? "#e3a21a" : "#d65a4a")}</section>`;
 
     const timeCard = `<section class="oee-x-card"><h3>เวลาทั้งหมด / Time · ${hours(total)} ชม.</h3><div class="oee-x-split" role="img" aria-label="เดินเครื่อง ${pct(runShare)} หยุด ${pct(downShare)}">${runShare ? `<i style="width:${runShare * 100}%;background:#2f9e68" title="เดินเครื่อง ${pct(runShare)}"></i>` : ""}${downShare ? `<i style="width:${downShare * 100}%;background:#d65a4a" title="หยุด ${pct(downShare)}"></i>` : ""}</div><div class="oee-x-rows"><div class="oee-x-row" title="${fmt(data.run)} นาที"><i style="background:#2f9e68"></i><span>เวลาเดินเครื่อง / Run</span><b>${hours(data.run)} ชม.</b><em>${pct(runShare)}</em></div><div class="oee-x-row" title="${fmt(data.down)} นาที"><i style="background:#d65a4a"></i><span>เวลาหยุด / Downtime</span><b>${hours(data.down)} ชม.</b><em>${pct(downShare)}</em></div></div><div class="oee-x-output"><span>ผลผลิตรวม / Total output</span><b>${fmt(data.output)} ชิ้น</b></div></section>`;
 

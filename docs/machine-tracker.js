@@ -1,5 +1,5 @@
 // Machine performance tracker: per machine (or all machines) by year, quarter, month, week or day —
-// output vs target, OEE (A × Q), actual run time vs downtime, downtime reasons, and a machine comparison table.
+// output vs target, OEE (A × P × Q), actual run time vs downtime, downtime reasons, and a machine comparison table.
 // Relies on the shared helpers published by dashboard-overview.js (globalThis.__PD__).
 (() => {
   const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -62,14 +62,14 @@
       const date = l.date.slice(0, 10);
       if (date > limit) continue;
       const t = h.targetOf(l), o = h.outputOf(l), loss = h.DOWNTIME.map(([k]) => h.lossOf(l, k));
-      out.push({ date, machine: String(l.machineName || l.machineId || "ไม่ระบุเครื่อง").trim(), shift: h.shiftOf(l.shift), out: o, good: h.num(l.goodQty), ng: h.num(l.ngQty), run: h.num(l.normalMinutes), down: loss.reduce((a, b) => a + b, 0), loss, part: String(l.partNo || "").trim(), product: String(l.productName || "").trim(), target: t ?? 0, tOut: t === null ? 0 : o, matched: t === null ? 0 : 1 });
+      out.push({ date, machine: String(l.machineName || l.machineId || "ไม่ระบุเครื่อง").trim(), shift: h.shiftOf(l.shift), out: o, good: h.num(l.goodQty), ng: h.num(l.ngQty), run: h.num(l.normalMinutes), down: loss.reduce((a, b) => a + b, 0), loss, part: String(l.partNo || "").trim(), product: String(l.productName || "").trim(), ...(() => { const q = h.idealRateOf ? h.idealRateOf(l) : 0, r = h.num(l.normalMinutes); return q > 0 ? { ideal: o / q, gIdeal: h.num(l.goodQty) / q, runP: r, pptP: r + loss.reduce((a, b) => a + b, 0) } : { ideal: 0, gIdeal: 0, runP: 0, pptP: 0 }; })(), target: t ?? 0, tOut: t === null ? 0 : o, matched: t === null ? 0 : 1 });
     }
     prepared = { src, rev, rows: out };
     return out;
   };
-  const SUMS = ["out", "good", "ng", "run", "down", "target", "tOut", "count", "matched"];
-  const empty = () => ({ out: 0, good: 0, ng: 0, run: 0, down: 0, target: 0, tOut: 0, count: 0, matched: 0 });
-  const add = (a, r) => { a.out += r.out; a.good += r.good; a.ng += r.ng; a.run += r.run; a.down += r.down; a.target += r.target; a.tOut += r.tOut; a.count++; a.matched += r.matched; };
+  const SUMS = ["out", "good", "ng", "run", "down", "target", "tOut", "count", "matched", "ideal", "gIdeal", "runP", "pptP"];
+  const empty = () => ({ out: 0, good: 0, ng: 0, run: 0, down: 0, target: 0, tOut: 0, count: 0, matched: 0, ideal: 0, gIdeal: 0, runP: 0, pptP: 0 });
+  const add = (a, r) => { a.out += r.out; a.good += r.good; a.ng += r.ng; a.run += r.run; a.down += r.down; a.target += r.target; a.tOut += r.tOut; a.count++; a.matched += r.matched; a.ideal += r.ideal; a.gIdeal += r.gIdeal; a.runP += r.runP; a.pptP += r.pptP; };
   // What each machine produced in a bucket: one entry per machine + Part No.
   const addJob = (a, r) => {
     const jobs = a.jobs || (a.jobs = new Map()), key = r.machine + "\u0000" + (r.part || r.product).toLowerCase();
@@ -85,7 +85,10 @@
     a.quality = a.good + a.ng > 0 ? a.good / (a.good + a.ng) : null;
     a.ngRate = a.good + a.ng > 0 ? a.ng / (a.good + a.ng) : null;
     a.avail = a.run + a.down > 0 ? a.run / (a.run + a.down) : null;
-    a.oee = a.quality !== null && a.avail !== null ? a.quality * a.avail : null;
+    a.perf = a.runP > 0 ? a.ideal / a.runP : null;
+    // OEE = A × P × Q (JRTL-PRD-PRO-OEE-001)
+    // Mixed Part No.: Σ(ICT × Good) ÷ Σ PPT (procedure section 8) = A × P × Q for one part.
+    a.oee = a.pptP > 0 ? a.gIdeal / a.pptP : null;
     a.rate = a.run > 0 ? a.out / (a.run / 60) : null;
     return a;
   };
@@ -126,12 +129,12 @@
     const g = geometry(width, keys.length), top = 14, ph = 160, y = (v) => top + ph - v * ph, step = labelStep(g, period);
     let svg = band(g, cur, top, ph + 34) + yAxis(g, top, ph, 1, (v) => Math.round(v * 100) + "%");
     svg += `<line class="mt-ref" x1="${g.left}" x2="${g.w - g.right}" y1="${y(OEE_REF)}" y2="${y(OEE_REF)}"/><text x="${g.left + 6}" y="${y(OEE_REF) + 13}" class="mt-reflabel">มาตรฐานสากล ${OEE_REF * 100}%</text>`;
-    const lines = [["avail", "mt-s1"], ["quality", "mt-s3"], ["oee", "mt-s2"]];
+    const lines = [["avail", "mt-s1"], ["perf", "mt-s4"], ["quality", "mt-s3"], ["oee", "mt-s2"]];
     for (const [key, cls] of lines) {
       let d = "", pen = false;
-      series.forEach((s, i) => { const v = s[key]; if (v === null || !s.count) { pen = false; return; } d += `${pen ? "L" : "M"}${g.x(i)},${y(v)}`; pen = true; });
+      series.forEach((s, i) => { const v = s[key]; if (v === null || !s.count) { pen = false; return; } d += `${pen ? "L" : "M"}${g.x(i)},${y(Math.min(v, 1.05))}`; pen = true; });
       svg += `<path class="mt-line ${cls}" d="${d}"/>`;
-      series.forEach((s, i) => { const v = s[key]; if (v !== null && s.count) svg += `<circle class="mt-dot ${cls}" data-i="${i}" cx="${g.x(i)}" cy="${y(v)}" r="${key === "oee" ? 4 : 3}"/>`; });
+      series.forEach((s, i) => { const v = s[key]; if (v !== null && s.count) svg += `<circle class="mt-dot ${cls}" data-i="${i}" cx="${g.x(i)}" cy="${y(Math.min(v, 1.05))}" r="${key === "oee" ? 4 : 3}"/>`; });
     }
     const pick = cur >= 0 && series[cur]?.count && series[cur].oee !== null ? cur : [...series.keys()].reverse().find((i) => series[i].count && series[i].oee !== null);
     if (pick !== undefined) { const v = series[pick].oee; svg += `<text x="${g.x(pick)}" y="${y(v) + (v > .9 ? 18 : -10)}" text-anchor="middle" class="mt-value">${Math.round(v * 100)}%</text>`; }
@@ -246,9 +249,10 @@
           <small>${total.count ? `เป้าครอบคลุม ${h.pct(total.matched / total.count, 0)} ของรายการ` : "ไม่มีรายการ"}</small>
         </div>
         <div class="mt-kpi">
-          <div class="mt-kpi-label">OEE <span>A × Q</span></div>
+          <div class="mt-kpi-label">OEE <span>A × P × Q</span></div>
           <strong>${h.pct(total.oee)}</strong>
           <div class="mt-sub-meter"><span>เดินเครื่อง</span>${meter(total.avail, "mt-fill-a")}<b>${h.pct(total.avail)}</b></div>
+          <div class="mt-sub-meter"><span>ความเร็ว</span>${meter(total.perf === null ? null : Math.min(1, total.perf), "mt-fill-p")}<b>${h.pct(total.perf)}</b></div>
           <div class="mt-sub-meter"><span>คุณภาพ</span>${meter(total.quality, "mt-fill-q")}<b>${h.pct(total.quality)}</b></div>
         </div>
         <div class="mt-kpi">
@@ -270,7 +274,7 @@
           ${outputChart(width, keys, series, state.period, cur)}
         </section>
         <div class="mt-chart-row">
-          <section class="mt-chart"><header><h4>OEE <span>ประสิทธิภาพ</span></h4><span class="mt-legend"><i class="mt-key-line mt-s2"></i>OEE <i class="mt-key-line mt-s1"></i>เดินเครื่อง <i class="mt-key-line mt-s3"></i>คุณภาพ <i class="mt-key-ref"></i>85%</span></header>${oeeChart(width / 2 - 8, keys, series, state.period, cur)}</section>
+          <section class="mt-chart"><header><h4>OEE <span>ประสิทธิภาพ</span></h4><span class="mt-legend"><i class="mt-key-line mt-s2"></i>OEE <i class="mt-key-line mt-s1"></i>เดินเครื่อง / A <i class="mt-key-line mt-s4"></i>ความเร็ว / P <i class="mt-key-line mt-s3"></i>คุณภาพ / Q <i class="mt-key-ref"></i>85%</span></header>${oeeChart(width / 2 - 8, keys, series, state.period, cur)}</section>
           <section class="mt-chart"><header><h4>เวลาผลิตจริงเทียบเวลาหยุด <span>ชั่วโมง</span></h4><span class="mt-legend"><i class="mt-key-bar mt-run"></i>เดินเครื่อง <i class="mt-key-bar mt-down"></i>หยุด</span></header>${timeChart(width / 2 - 8, keys, series, state.period, cur)}</section>
         </div>
         <div class="mt-chart-row mt-row-detail">
@@ -282,7 +286,7 @@
               <div><dt>ส่วนต่างจากเป้า</dt><dd class="${sel.gap === null ? "" : sel.gap < 0 ? "pd-bad-ink" : "pd-good-ink"}">${sel.gap === null ? "—" : (sel.gap < 0 ? "−" : "+") + h.fmt(Math.abs(sel.gap))} <small>ชิ้น</small></dd></div>
               <div><dt>ถึงเป้า</dt><dd>${h.apct(sel.attain)}</dd></div>
               <div><dt>OEE</dt><dd>${h.pct(sel.oee)}</dd></div>
-              <div><dt>A × Q</dt><dd>${h.pct(sel.avail)} × ${h.pct(sel.quality)}</dd></div>
+              <div><dt>A × P × Q</dt><dd>${h.pct(sel.avail)} × ${h.pct(sel.perf)} × ${h.pct(sel.quality)}</dd></div>
               <div><dt>เวลาผลิตจริง</dt><dd>${h.fmt(sel.run / 60, 1)} <small>ชม.</small></dd></div>
               <div><dt>เวลาหยุด</dt><dd>${h.fmt(sel.down / 60, 1)} <small>ชม.</small></dd></div>
               <div><dt>อัตราผลิต</dt><dd>${sel.rate === null ? "—" : h.fmt(sel.rate)} <small>ชิ้น/ชม.</small></dd></div>
@@ -332,7 +336,7 @@
     const v = root._view, h = H(); if (!v || !v.series[i]) return;
     const s = v.series[i], tip = root.querySelector(".mt-tip");
     tip.innerHTML = s.count
-      ? `<b>${h.esc(longLabel(v.keys[i], v.period))}</b><div class="mt-tip-grid"><span>ผลผลิต</span><span>${h.fmt(s.out)} ชิ้น</span><span>เป้าหมาย</span><span>${s.target ? h.fmt(s.target) + " ชิ้น" : "—"}</span><span>ถึงเป้า</span><span>${h.apct(s.attain)}${s.gap === null ? "" : ` (${s.gap < 0 ? "−" : "+"}${h.fmt(Math.abs(s.gap))})`}</span><span>OEE</span><span>${h.pct(s.oee)} = ${h.pct(s.avail)} × ${h.pct(s.quality)}</span><span>ผลิตจริง</span><span>${h.fmt(s.run / 60, 1)} ชม.</span><span>หยุด</span><span>${h.fmt(s.down / 60, 1)} ชม.</span></div>${tipJobs(s, v.machine)}<small>${h.fmt(s.count)} รายการ / records · กดเพื่อดูงานที่ผลิตและเปรียบเทียบเครื่อง / Click for jobs and machine comparison</small>`
+      ? `<b>${h.esc(longLabel(v.keys[i], v.period))}</b><div class="mt-tip-grid"><span>ผลผลิต</span><span>${h.fmt(s.out)} ชิ้น</span><span>เป้าหมาย</span><span>${s.target ? h.fmt(s.target) + " ชิ้น" : "—"}</span><span>ถึงเป้า</span><span>${h.apct(s.attain)}${s.gap === null ? "" : ` (${s.gap < 0 ? "−" : "+"}${h.fmt(Math.abs(s.gap))})`}</span><span>OEE</span><span>${h.pct(s.oee)} = ${h.pct(s.avail)} × ${h.pct(s.perf)} × ${h.pct(s.quality)}</span><span>ผลิตจริง</span><span>${h.fmt(s.run / 60, 1)} ชม.</span><span>หยุด</span><span>${h.fmt(s.down / 60, 1)} ชม.</span></div>${tipJobs(s, v.machine)}<small>${h.fmt(s.count)} รายการ / records · กดเพื่อดูงานที่ผลิตและเปรียบเทียบเครื่อง / Click for jobs and machine comparison</small>`
       : `<b>${h.esc(longLabel(v.keys[i], v.period))}</b>ไม่มีบันทึกการผลิต`;
     const box = root.getBoundingClientRect();
     tip.style.display = "block";

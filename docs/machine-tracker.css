@@ -207,3 +207,7 @@
 .pd-machine-tracker .mt-jobs-wrap { max-height: 360px; overflow: auto; }
 .pd-machine-tracker .mt-jobs-table thead th { position: sticky; top: 0; z-index: 1; }
 .pd-machine-tracker .mt-job-part { font-weight: 700; white-space: nowrap; }
+/* Performance (P) of OEE = A × P × Q */
+.pd-machine-tracker { --mt-s4: #8b5cf6; }
+.mt-fill-p { background: var(--mt-s4) !important; }
+.mt-key-line.mt-s4 { background: var(--mt-s4); } .mt-line.mt-s4 { stroke: var(--mt-s4); } .mt-dot.mt-s4 { fill: var(--mt-s4); }
