@@ -756,6 +756,9 @@ function doGet(e) {
     if (action === "repairSheetTypes") {
       return jsonResponse({ ok: true, result: repairSheetTypes() });
     }
+    if (action === "auditOeeCalc") {
+      return jsonResponse({ ok: true, result: auditOeeCalculations_(e.parameter || {}) });
+    }
     if (action === "auditOeeMachineSheets") {
       return jsonResponse({ ok: true, result: auditOeeMachineSheets() });
     }
