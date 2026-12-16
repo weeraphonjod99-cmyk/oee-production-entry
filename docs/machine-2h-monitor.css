@@ -125,3 +125,15 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 .mon-meta .mon-users { flex-direction: column; gap: 0; margin-top: 2px; padding-top: 3px; border-top: 1px dashed #d6e0ec; }
 .mon-meta .mon-users dd { font-weight: 600; color: #1e3a5f; overflow-wrap: anywhere; }
 .mon-row-name .mon-row-users { color: #1e5b9a; }
+
+/* Problem in each block: stop reason chip + minutes, and the operator's note. */
+.mon-why { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; margin-top: 3px; font-size: 10.5px; font-weight: 700; color: #3b4b5e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mon-why .mon-code { min-width: 14px; height: 14px; font-size: 9px; font-style: normal; }
+.mon-why-note { display: block; max-width: 100%; padding: 0 4px; font-size: 10px; color: #5b6b7d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mon-why-ng { color: #c32323; }
+.mon-why-none { color: #8a5a00; font-weight: 600; }
+.mon-cell { padding: 4px 3px; min-width: 0; }
+.mon-stops li { flex-wrap: wrap; }
+.mon-stop-note { flex-basis: 100%; padding-left: 23px; color: #5b6b7d; font-style: normal; font-size: 11px; }
+.mon-notes { margin: 6px 0 0; font-size: 12px; color: #3b4b5e; }
+.mon-why-a { margin-top: 3px; color: #8a5a00; font-weight: 600; }
