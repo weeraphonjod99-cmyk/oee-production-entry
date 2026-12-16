@@ -4814,8 +4814,9 @@ function buildTotalProductionTimeFormula(row, layout) {
     "MAX(" + columnToLetter(downtimeColumn + 6) + row + ",0)",
     // downtimeColumn + 7 is planned stop (X): not part of planned production time.
   ];
-  // All rows of one date + shift on this machine together never pass the 10.5-hour shift plan minus their
-  // planned stop (630 − ΣX); when they do, every row is scaled down by the same factor (as the web and KPI sheets do).
+  // Planned time = every entered minute except planned stop (X). All rows of one date + shift on this machine
+  // together never pass the 10.5-hour shift plan (630 min); when they do, every row is scaled down by the same
+  // factor (as the web and KPI sheets do).
   const first = OEE_FIRST_DATA_ROW;
   const whole = function(column) { return "$" + columnToLetter(column) + "$" + first + ":$" + columnToLetter(column); };
   const sameShift = function(column) {
@@ -4823,8 +4824,7 @@ function buildTotalProductionTimeFormula(row, layout) {
   };
   const shiftMinutes = [];
   for (let offset = 0; offset < 8; offset++) shiftMinutes.push(sameShift(normalColumn + offset));
-  const shiftStop = "MAX(" + sameShift(downtimeColumn + 7) + ",0)";
-  return "=IFERROR((" + cells.join("+") + ")*MIN(1,MAX(" + KPI_SHIFT_PLAN_MINUTES + "-" + shiftStop + ",0)/(" + shiftMinutes.join("+") + ")),0)";
+  return "=IFERROR((" + cells.join("+") + ")*MIN(1," + KPI_SHIFT_PLAN_MINUTES + "/(" + shiftMinutes.join("+") + ")),0)";
 }
 
 function buildEquipmentUtilizationRateFormula(row, layout) {
@@ -5227,7 +5227,7 @@ function capKpiShiftPlan_(logs) {
   });
   Object.keys(groups).forEach(function(key) {
     const group = groups[key];
-    const cap = Math.max(KPI_SHIFT_PLAN_MINUTES - group.stop, 0);
+    const cap = KPI_SHIFT_PLAN_MINUTES; // planned time already excludes X; the shift plan is 630 min
     if (!(group.planned > cap) || group.planned <= 0) return;
     const factor = cap / group.planned;
     group.logs.forEach(function(log) {

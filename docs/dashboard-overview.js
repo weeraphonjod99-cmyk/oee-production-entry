@@ -39,7 +39,7 @@
   const lossOf = (log, key) => { const v = num(log[key]); return key !== "meetingMinutes" || manualMeeting(log) ? v : Math.max(v - 130, 0); };
   const downtimeOf = (log) => DOWNTIME.reduce((sum, [key]) => sum + lossOf(log, key), 0);
   // Loss inside planned production time: every stop except planned stop (X), which is outside the plan (not in target, PPT or A).
-  // Planned time comes from the app (all recorded minutes − X, capped at 630 − X per machine-shift).
+  // Planned time comes from the app (all recorded minutes − X, capped at 630 per machine-shift).
   const planLossOf = (log) => typeof globalThis.__JRTL_PPT_OF__ === "function"
     ? Math.max(globalThis.__JRTL_PPT_OF__(log) - num(log.normalMinutes), 0)
     : Math.max(downtimeOf(log) - lossOf(log, "plannedStopMinutes"), 0);

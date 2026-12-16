@@ -62,7 +62,7 @@ function auditOeeCalculations_(params) {
       for (let c = 0; c < 7; c++) down += minute(layout.downtimeStart + c);
       const plannedStop = minute(layout.downtimeStart + 7);
       const group = shifts[rawKey(row)];
-      const cap = Math.max(KPI_SHIFT_PLAN_MINUTES - group.stop, 0);
+      const cap = KPI_SHIFT_PLAN_MINUTES;
       const ppt = group.raw > 0 ? (run + down) * Math.min(1, cap / group.raw) : 0;
       if (group.raw > cap) info.capped++;
       group.rows.push(sheetRow); group.cap = cap;
@@ -102,7 +102,7 @@ function auditOeeCalculations_(params) {
 
     Object.keys(shifts).forEach(function(key) {
       const s = shifts[key];
-      // Shifts with more than one row whose entered time passed 630 − ΣX (scaled down together).
+      // Shifts with more than one row whose entered time passed 630 (scaled down together).
       if (s.rows.length > 1 && s.raw > s.cap + 0.5) { info.shiftOver++; sample("shiftOver", { rows: s.rows, entered: Math.round(s.raw), cap: s.cap }); }
     });
     const sum = info.sum;
