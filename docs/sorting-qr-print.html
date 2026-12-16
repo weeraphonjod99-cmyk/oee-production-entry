@@ -36,7 +36,7 @@
         <p class="lead">ลงชื่อด้วยชื่อและรหัสพนักงานก่อนรายงาน / Sign in with your name and employee ID before reporting</p>
         <div class="qr-wrap"><div class="qr" id="qr-${i}"></div></div>
         <div class="steps">1. สแกน QR ด้วยโทรศัพท์ / Scan the QR with your phone<br>2. เลือกชื่อตัวเอง แล้วพิมพ์รหัสพนักงาน / Pick your name and type your employee ID<br>3. ทุก 2 ชั่วโมง กรอก Part No. จำนวนคัด NG สาเหตุ แล้วกด “ส่งช่วงนี้” / Every 2 hours enter Part No., quantity sorted, NG and reason, then tap “Send block”</div>
-        <div class="link">${esc(url.href)}</div><a class="open" href="${esc(url.href)}">เปิดหน้ารายงาน / Open report page ↗</a></main>`;
+        <div class="link">${esc(url.href)}</div><a class="open" href="${esc(url.href)}">เปิดหน้ารายงาน / Open report page ↗</a> <a class="open" href="${esc(url.href)}&view=1">👁 ดูยอดที่กรอก / View entries ↗</a></main>`;
     }).join("");
     const make = () => {
       if (!window.QRCode) return false;

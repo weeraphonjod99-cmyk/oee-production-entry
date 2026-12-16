@@ -68,3 +68,47 @@ test("roster keeps Sorting Section staff who have not resigned, leaders first in
   assert.equal(people.map((p) => p.id).join(","), "2,1");
   assert.equal(people[1].englishName, "B");
 });
+
+// Several named sheets, for the shift report (sorting_blocks + sorting_shift_reports).
+function multiBackend() {
+  const grids = {};
+  const sheetOf = (grid) => ({
+    getLastRow: () => grid.length, getLastColumn: () => grid[0]?.length || 0,
+    getRange: (r, c, nr, nc) => ({
+      getValues: () => grid.slice(r - 1, r - 1 + nr).map((row) => row.slice(c - 1, c - 1 + nc)),
+      getDisplayValues: () => grid.slice(r - 1, r - 1 + nr).map((row) => row.slice(c - 1, c - 1 + nc).map(String)),
+      setNumberFormat() { return this; },
+      setValues: (v) => v.forEach((row, i) => { grid[r - 1 + i] = row.slice(); }),
+    }),
+    deleteRow: (r) => grid.splice(r - 1, 1),
+    getDataRange: () => ({ getDisplayValues: () => grid.map((row) => row.map(String)) }),
+  });
+  const context = vm.createContext({
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    ensureSheet: (name, headers) => { grids[name] ||= [headers.slice()]; return sheetOf(grids[name]); },
+    getWorkbook: () => ({ getSheetByName: (name) => (grids[name] ? sheetOf(grids[name]) : null) }),
+    formatRecordDate: (v) => String(v).slice(0, 10),
+  });
+  vm.runInContext(readFileSync("google-sheet/SortingReports.gs", "utf8"), context);
+  return { context, grids };
+}
+
+test("end of shift saves one report per date, shift and group with totals from the sent blocks", () => {
+  const { context, grids } = multiBackend();
+  assert.throws(() => context.saveSortingShiftReport_({ date: "2026-12-16", shift: "day", group: "Sorting 1", employeeName: "กนกวรรณ" }), /Nothing has been sent/);
+  context.saveSortingBlock_(block());
+  context.saveSortingBlock_(block({ submissionId: "srt-12345679", block: "10:00–12:00", rows: [{ partNo: "BRU53717", sortedQty: 300, ngQty: 0 }, { partNo: "X1", sortedQty: 100, ngQty: 5, ngReason: "บุบ" }] }));
+  assert.throws(() => context.saveSortingShiftReport_({ date: "2026-12-16", shift: "day", group: "Sorting 1" }), /Sign in/);
+  const r = context.saveSortingShiftReport_({ date: "2026-12-16", shift: "day", group: "Sorting 1", employeeId: "66054", employeeName: "สุวนันท์", note: "ok" });
+  assert.equal(r.sortedQty, 900);
+  assert.equal(r.ngQty, 17);
+  assert.equal(r.goodQty, 883);
+  assert.equal(r.blocksSent, 2);
+  assert.equal(r.missingBlocks, "12:00–14:00, 14:00–16:00, 16:00–18:00, 18:00–20:00");
+  assert.equal(r.parts, "BRU53717 800, X1 100");
+  context.saveSortingShiftReport_({ date: "2026-12-16", shift: "day", group: "Sorting 1", employeeId: "66054", employeeName: "สุวนันท์" });
+  assert.equal(grids.sorting_shift_reports.length, 2, "saving again replaces the report");
+  const back = context.getSortingShiftReport_({ date: "2026-12-16", shift: "day", group: "Sorting 1" });
+  assert.equal(back.closedByName, "สุวนันท์");
+  assert.equal(context.getSortingShiftReport_({ date: "2026-12-16", shift: "night", group: "Sorting 1" }), null);
+});
