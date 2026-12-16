@@ -4,6 +4,9 @@
   const SOURCE = "https://wachirawit-c8582-default-rtdb.asia-southeast1.firebasedatabase.app";
   const ACTIVE_ROWS_URL = `${SOURCE}/ppms/employees.json`;
   const DELETED_IDS_URL = `${SOURCE}/ppms/deletedEmployeeIds.json`;
+  const FORMER_URL = `${SOURCE}/ppms/formerEmployees.json`;
+  const RELOAD_AFTER_MS = 5 * 60 * 1000;
+  let loadedAt = 0;
   let employees = [];
   let loaded = false;
   let loading = false;
@@ -168,13 +171,22 @@
     lastError = "";
     renderDirectory();
     try {
-      const [rawEmployees, deletedIds] = await Promise.all([
+      const [rawEmployees, deletedIds, rawFormer] = await Promise.all([
         fetchJson(ACTIVE_ROWS_URL),
         fetchJson(DELETED_IDS_URL).catch(() => []),
+        fetchJson(FORMER_URL).catch(() => ({})),
       ]);
       const deleted = new Set((Array.isArray(deletedIds) ? deletedIds : Object.values(deletedIds || {})).map(value => String(value)));
+      // The main app moves a person who resigns into formerEmployees, but a stale device can write the
+      // employee row back afterwards. Anyone still listed there as resigned is treated as gone.
+      const resigned = new Set();
+      (Array.isArray(rawFormer) ? rawFormer : Object.entries(rawFormer || {}).map(([key, value]) => value && typeof value === "object" ? { ...value, id: value.id ?? key } : null)).forEach(former => {
+        const id = employeeId(former);
+        if (id && (former.archived === true || String(former.archived) === "true" || /resign/i.test(String(former.employmentStatus || former.archiveReason || "")))) resigned.add(id);
+      });
+      const stillActive = employee => !resigned.has(employeeId(employee));
       const rows = Array.isArray(rawEmployees) ? rawEmployees : Object.entries(rawEmployees || {}).map(([key, value]) => value && typeof value === "object" ? { ...value, id: value.id ?? key } : null).filter(Boolean);
-      employees = rows.filter(employee => employee && typeof employee === "object" && employeeId(employee) && !deleted.has(employeeId(employee)) && !EXCLUDED_DEPARTMENTS.test(employeeDepartment(employee))).map(employee => ({
+      employees = rows.filter(employee => employee && typeof employee === "object" && employeeId(employee) && !deleted.has(employeeId(employee)) && stillActive(employee) && !EXCLUDED_DEPARTMENTS.test(employeeDepartment(employee))).map(employee => ({
         id: employeeId(employee),
         name: employeeName(employee),
         thaiName: text(employee.thaiName),
@@ -184,6 +196,7 @@
         photo: employeePhoto(employee),
       })).sort((a, b) => a.department.localeCompare(b.department, "th") || a.name.localeCompare(b.name, "th") || a.id.localeCompare(b.id, "en", { numeric: true }));
       loaded = true;
+      loadedAt = Date.now();
     } catch (error) {
       lastError = `อ่านข้อมูลจากระบบพนักงานไม่ได้ (${error?.message || "เชื่อมต่อไม่สำเร็จ"})`;
     } finally {
@@ -198,7 +211,8 @@
     document.querySelectorAll(".side-nav nav button").forEach(button => {
       if (!button.classList.contains("employee-directory-nav")) button.classList.remove("active");
     });
-    if (!loaded) loadEmployees();
+    // Re-read the main app's list when the page has been open a while, so new hires and resignations show.
+    if (!loaded || Date.now() - loadedAt > RELOAD_AFTER_MS) loadEmployees(true);
     else renderDirectory();
   }
 
