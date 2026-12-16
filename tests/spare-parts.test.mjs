@@ -1,0 +1,140 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+function fakeSheet() {
+  const rows = [];
+  return {
+    rows,
+    getLastRow: () => rows.length,
+    getMaxRows: () => Math.max(1000, rows.length),
+    getRange(r, c, nr = 1, nc = 1) {
+      return {
+        setValues(v) { v.forEach((row, i) => { rows[r - 1 + i] = rows[r - 1 + i] || []; row.forEach((x, j) => { rows[r - 1 + i][c - 1 + j] = x; }); }); return this; },
+        getDisplayValues() { return Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String((rows[r - 1 + i] || [])[c - 1 + j] ?? ""))); },
+        setNumberFormat() { return this; }, setFontWeight() { return this; },
+      };
+    },
+    setFrozenRows() {},
+  };
+}
+
+function backend() {
+  const sheets = {};
+  let n = 0;
+  const context = vm.createContext({
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Utilities: { formatDate: (d) => new Date(d).toISOString().slice(0, 19), getUuid: () => `id-${String(++n).padStart(4, "0")}-xxxxxxxx` },
+    ensureSheetSize() {},
+    getWorkbook: () => ({
+      getSheetByName: (name) => sheets[name] || null,
+      insertSheet: (name) => (sheets[name] = fakeSheet()),
+    }),
+  });
+  vm.runInContext(readFileSync(new URL("../google-sheet/SpareParts.gs", import.meta.url), "utf8"), context);
+  context.sheets = sheets;
+  return context;
+}
+
+const punch = { code: "pn-6x40", name: "Punch Ø6 x 40", category: "die", minStock: 5, maxStock: 20, unitCost: 350, stock: 8, usedFor: "D25.TL.072" };
+
+test("new part keeps opening stock as a count move; code is upper-cased", () => {
+  const app = backend();
+  const part = app.saveSparePart_({ part: punch, by: "ช่าง A" });
+  assert.equal(part.code, "PN-6X40");
+  assert.equal(part.stock, 8);
+  const data = app.getSpareParts_({});
+  assert.equal(data.parts.length, 1);
+  assert.equal(data.moves.length, 1);
+  assert.equal(data.moves[0].type, "count");
+  assert.equal(data.moves[0].stockAfter, 8);
+});
+
+test("editing a part never changes its stock and duplicate codes are refused", () => {
+  const app = backend();
+  const part = app.saveSparePart_({ part: punch, by: "A" });
+  const edited = app.saveSparePart_({ part: { ...punch, id: part.id, name: "Punch 6x40 SKH51", stock: 999 }, by: "B" });
+  assert.equal(edited.stock, 8);
+  assert.equal(edited.name, "Punch 6x40 SKH51");
+  assert.throws(() => app.saveSparePart_({ part: { ...punch, name: "copy" }, by: "A" }), /ซ้ำ|already used/);
+  assert.throws(() => app.saveSparePart_({ part: { ...punch, code: "X", minStock: 10, maxStock: 2 }, by: "A" }), /Max stock/);
+});
+
+test("receive, issue and count update stock and log each move", () => {
+  const app = backend();
+  const part = app.saveSparePart_({ part: punch, by: "A" });
+  let r = app.moveSparePart_({ move: { type: "in", partId: part.id, qty: 10, unitCost: 400, by: "A", refNo: "PO-1" } });
+  assert.equal(r.part.stock, 18);
+  assert.equal(r.part.unitCost, 400);
+  r = app.moveSparePart_({ move: { type: "out", partId: part.id, qty: 3, by: "B", refType: "die", refNo: "D25.TL.072", reason: "แตก / Broken", date: "2026-12-16" } });
+  assert.equal(r.part.stock, 15);
+  assert.equal(r.move.date, "2026-12-16");
+  assert.throws(() => app.moveSparePart_({ move: { type: "out", partId: part.id, qty: 99, by: "B", refNo: "X" } }), /Not enough stock/);
+  assert.throws(() => app.moveSparePart_({ move: { type: "out", partId: part.id, qty: 1, by: "B" } }), /die or machine/);
+  assert.throws(() => app.moveSparePart_({ move: { type: "in", partId: part.id, qty: 0, by: "B" } }), /more than 0/);
+  r = app.moveSparePart_({ move: { type: "count", partId: part.id, qty: 12, by: "C" } });
+  assert.equal(r.part.stock, 12);
+  assert.equal(r.move.qty, -3);
+  const data = app.getSpareParts_({});
+  assert.equal(data.parts[0].stock, 12);
+  assert.deepEqual(data.moves.map((m) => m.type), ["count", "in", "out", "count"]);
+});
+
+test("import adds new codes, updates existing ones and reports bad rows", () => {
+  const app = backend();
+  app.saveSparePart_({ part: punch, by: "A" });
+  const r = app.importSpareParts_({ by: "A", rows: [
+    { code: "PN-6X40", name: "Punch renamed", stock: 50 },
+    { code: "SP-01", name: "Spring 20x50", category: "die", stock: 4 },
+    { code: "", name: "no code" },
+  ] });
+  assert.equal(r.added, 1);
+  assert.equal(r.updated, 1);
+  assert.equal(r.errorCount, 1);
+  const parts = app.getSpareParts_({}).parts;
+  assert.equal(parts.find((p) => p.code === "PN-6X40").stock, 8);
+  assert.equal(parts.find((p) => p.code === "PN-6X40").name, "Punch renamed");
+  assert.equal(parts.find((p) => p.code === "SP-01").stock, 4);
+});
+
+test("bulk import writes many parts at once and keeps codes unique within the file", () => {
+  const app = backend();
+  const rows = Array.from({ length: 2500 }, (_, i) => ({ code: `D21.TL.61 / ${i}`, name: String(i), category: "die", stock: i % 3, minStock: 1 }));
+  rows.push({ code: "d21.tl.61 / 5", name: "again", stock: 9 });
+  const r = app.importSpareParts_({ by: "A", rows });
+  assert.equal(r.added, 2500);
+  assert.equal(r.updated, 1);
+  const data = app.getSpareParts_({});
+  assert.equal(data.parts.length, 2500);
+  assert.equal(data.parts.find((p) => p.code === "D21.TL.61 / 5").name, "again");
+  assert.equal(data.moves.filter((m) => m.type === "count").length, rows.filter((p, i) => i < 2500 && p.stock > 0).length);
+});
+
+test("history import applies moves in order, fixes short stock and skips ids sent before", () => {
+  const app = backend();
+  app.importSpareParts_({ by: "A", openingDate: "2026-11-30", rows: [{ code: "M1 / 22", name: "22", stock: 2 }, { code: "M1 / 23", name: "23", stock: 0 }] });
+  const moves = [
+    { id: "xl-r5", type: "in", code: "M1 / 23", qty: 4, date: "2026-12-08", unitCost: 50, by: "JILADA" },
+    { id: "xl-i5", type: "out", code: "m1 / 22", qty: 3, date: "2026-12-01", refType: "die", refNo: "M1", by: "B" },
+    { id: "xl-i6", type: "out", code: "M1 / 23", qty: 1, date: "2026-12-09", refType: "die", refNo: "M1" },
+    { id: "xl-x", type: "out", code: "NOPE", qty: 1 },
+  ];
+  let r = app.importSpareMoves_({ by: "Import", moves });
+  assert.equal(r.imported, 3);
+  assert.equal(r.corrections, 1);
+  assert.deepEqual([...r.shortParts], ["M1 / 22"]);
+  assert.equal(r.errorCount, 1);
+  let data = app.getSpareParts_({ days: 3660 });
+  assert.equal(data.parts.find((p) => p.code === "M1 / 22").stock, 0);
+  assert.equal(data.parts.find((p) => p.code === "M1 / 23").stock, 3);
+  assert.equal(data.parts.find((p) => p.code === "M1 / 23").unitCost, 50);
+  assert.equal(data.moves.find((m) => m.type === "count" && m.code === "M1 / 22").date, "2026-11-30");
+  const fix = data.moves.find((m) => m.id === "xl-i5-fix");
+  assert.equal(fix.stockAfter, 3);
+  r = app.importSpareMoves_({ by: "Import", moves });
+  assert.equal(r.imported, 0);
+  assert.equal(r.skipped, 3);
+  data = app.getSpareParts_({ days: 3660 });
+  assert.equal(data.parts.find((p) => p.code === "M1 / 23").stock, 3);
+});
