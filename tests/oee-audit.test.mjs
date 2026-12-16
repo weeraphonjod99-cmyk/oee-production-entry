@@ -29,7 +29,7 @@ test("a correct row passes; a broken formula, a wrong OEE value and a missing sp
     getRange: (r, c, n, w) => ({ getValues: () => rows.map((x) => x.v.slice(c - 1, c - 1 + w)), getFormulas: () => rows.map((x) => x.f.slice(c - 16, c - 16 + w)) }) };
   context.getWorkbook = () => ({ getSheets: () => [sheet] });
   context.getMachineMap = () => ({ [context.normalizeSheetName("8#")]: { id: "m8", name: "8#" } });
-  context.getOeeLayout = () => layout;
+  context.getOeeLayout = () => layout; layout.oeeRate = 3;
   const res = context.auditOeeCalculations_({});
   const s = res.sheets[0];
   assert.equal(s.rows, 4);
