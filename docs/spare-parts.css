@@ -199,3 +199,10 @@ body.sp-is-app .sp-back { display: none; }
   .sp-charts { grid-template-columns: 1fr; }
   .sp-rank li { grid-template-columns: 16px minmax(0, 1fr) 54px auto; }
 }
+
+/* Parts tracking: one chart, buttons pick the list. */
+.sp-views { flex-wrap: wrap; }
+.sp-track > .sp-chart { margin: 0; }
+.sp-seg[hidden] { display: none; }
+.sp-seg.sp-views { display: flex; flex-wrap: wrap; overflow: visible; border: 0; gap: 6px; }
+.sp-seg.sp-views button { border: 1px solid #b9d1e9; border-radius: 9px; }
