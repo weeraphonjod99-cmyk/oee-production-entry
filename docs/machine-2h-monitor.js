@@ -4,7 +4,6 @@
 (() => {
   "use strict";
   const API = "https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec";
-  const BLOCK_MIN = 120;
   // Target per block = the part's KPI 85% rate from Production Capacity (pieces per minute, the same source as the
   // Dashboard targets) × available minutes. A part not in Production Capacity falls back to
   // speed × cavity × available minutes × 85%. Available minutes = 120 minus planned stops (X) and meeting / 5S / shift change (H).
@@ -96,11 +95,9 @@
   }
 
   const base = (shift) => shift === "night" ? 1200 : 480;
-  const blockIndex = (startTime, shift) => {
-    const m = minutesOf(startTime); if (m === null) return -1;
-    const off = (m - base(shift) + 1440) % 1440;
-    return off < 720 ? Math.floor(off / BLOCK_MIN) : -1;
-  };
+  // Report slots (shift-slots.js): 08:00–10:00, 10:00–12:00, 13:00–15:00, 15:00–17:00, 17:30–20:00 and the night mirror.
+  const SLOTS = window.JRTL_SHIFT_SLOTS;
+  const NB = SLOTS.COUNT;
 
   async function fetchRows(date, shift) {
     const ask = async (action) => {
@@ -140,18 +137,13 @@
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "th", { numeric: true, sensitivity: "base" }));
   }
 
-  // Sums the records into the six blocks of the shift.
+  // Sums the records into the five report slots of the shift.
   function summarize(list, shift, prods = products, machineName = machine.name) {
-    const blocks = Array.from({ length: 6 }, (_, i) => {
-      const from = base(shift) + i * BLOCK_MIN;
-      return { i, from, label: `${clockOf(from)}–${clockOf(from + BLOCK_MIN)}`, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map() };
-    });
-    for (const r of list) {
-      let i = -1;
-      const lbl = clean(r.block).match(/^(\d{1,2}:\d{2})/);
-      if (lbl) i = blockIndex(lbl[1], shift);
-      if (i < 0) i = blockIndex(r.startTime, shift);
-      if (i < 0) continue;
+    const blocks = SLOTS.slots(shift).map((s) => ({ i: s.i, from: s.from, to: s.to, binFrom: s.binFrom, len: s.len, label: s.label, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map() }));
+    // Each record goes to the slot of its own time; one saved with the older 2-hour blocks that crosses
+    // a slot edge is split by minutes (its quantities too).
+    for (const r0 of list) for (const { i, frac } of SLOTS.place(r0, shift)) {
+      const r = frac === 1 ? r0 : { ...r0, minutes: num(r0.minutes) * frac, goodQty: num(r0.goodQty) * frac, ngQty: num(r0.ngQty) * frac, testQty: num(r0.testQty) * frac };
       const b = blocks[i], code = clean(r.activityCode).toUpperCase(), min = num(r.minutes);
       b.rows++; b.good += num(r.goodQty); b.ng += num(r.ngQty); b.test += num(r.testQty);
       b.codes[code] = (b.codes[code] || 0) + min;
@@ -162,7 +154,8 @@
         j.runMin += min; j.speedMin += num(r.machineSpeed) * min; if (num(r.cavityQty) > 0) j.cavity = num(r.cavityQty);
         b.jobs.set(key, j);
         const f = minutesOf(r.startTime), t = minutesOf(r.endTime);
-        if (f !== null && t !== null) { const from = (f - base(shift) + 1440) % 1440; let to = (t - base(shift) + 1440) % 1440; if (to <= from) to += 1440; b.aSpans.push([from, to]); }
+        let from = SLOTS.onShift(r.startTime, shift), to = SLOTS.onShiftEnd(r.endTime, shift);
+        if (f !== null && t !== null) { if (to <= from) to += 1440; from = Math.max(from, b.binFrom); to = Math.min(to, b.to); if (to > from) b.aSpans.push([from, to]); }
       }
       if (num(r.cavityQty) > 0) b.cavity = num(r.cavityQty);
       if (clean(r.partNo)) b.parts.add(clean(r.partNo) + (clean(r.productName) ? ` · ${clean(r.productName)}` : ""));
@@ -180,7 +173,7 @@
       if (!b.jobs.size) return null;
       const jobs = [...b.jobs.values()], sumRun = jobs.reduce((a, j) => a + j.runMin, 0);
       const runOnce = unionOf(b.aSpans) || sumRun;
-      b.runOnce = Math.min(BLOCK_MIN, runOnce);
+      b.runOnce = Math.min(b.len, runOnce);
       return jobs.map((j) => ({ speed: j.speedMin / j.runMin, cavity: j.cavity || b.cavity || 0, weight: Math.min(1, j.runMin / runOnce), cap: capacityRate(machineName, j.partNo, j.step) }));
     });
     const fallback = (() => {
@@ -190,7 +183,7 @@
     blocks.forEach((b, i) => {
       let spec = own[i];
       for (let k = i - 1; !spec && k >= 0; k--) spec = own[k];
-      for (let k = i + 1; !spec && k < 6; k++) spec = own[k];
+      for (let k = i + 1; !spec && k < NB; k++) spec = own[k];
       b.estimated = !own[i];
       if (spec) spec = spec.map((x) => x.cavity ? x : { ...x, cavity: blocks.find((y) => y.cavity)?.cavity || 1 });
       if (!spec && fallback) { spec = [fallback]; b.fromProducts = true; }
@@ -199,8 +192,10 @@
       b.speedText = b.specs.map((x) => `${+x.speed.toFixed(2)} × ${x.cavity || 1}`).join(" + ");
       b.rateText = b.specs.map((x) => x.cap ? `${+x.cap.rate.toFixed(2)}${x.cap.other ? "†" : ""}` : `${+(x.speed * (x.cavity || 1) * TARGET_FACTOR).toFixed(2)}‡`).join(" + ");
       b.capacityMissing = b.specs.some((x) => !x.cap);
+      // Available = the slot's length minus planned stops; a break recorded before the slot (lunch as H/X) is
+      // already outside it, so only planned time beyond the break shortens the slot.
       const planned = PLANNED_CODES.reduce((a, c) => a + (b.codes[c] || 0), 0);
-      b.available = Math.max(0, BLOCK_MIN - planned);
+      b.available = Math.max(0, Math.min(b.len, b.to - b.binFrom - planned));
       // Jobs made at the same time each get the full available minutes, so their targets add up.
       b.target = b.specs.length ? Math.round(b.specs.reduce((a, x) => a + (x.cap ? x.cap.rate : x.speed * (x.cavity || 1) * TARGET_FACTOR) * (x.weight ?? 1), 0) * b.available) : null;
       b.output = b.good + b.ng;
@@ -216,9 +211,9 @@
       const past = `${date}${shift === "night" ? "2" : "1"}` < `${cur.date}${cur.shift === "night" ? "2" : "1"}`;
       return past ? (b.rows ? "done" : "missing") : "future";
     }
-    const off = (now.minute - base(shift) + 1440) % 1440, start = b.i * BLOCK_MIN;
-    if (off < start) return "future";
-    if (off < start + BLOCK_MIN) return "current";
+    const m = now.minute + (shift === "night" && now.minute < 480 ? 1440 : 0);
+    if (m < b.binFrom) return "future";
+    if (m < b.to) return "current";
     return b.rows ? "done" : "missing";
   }
   const STATE_TEXT = { done: "ส่งยอดแล้ว / Submitted", missing: "ยังไม่ส่งยอด / Not submitted", current: "ช่วงปัจจุบัน / Now", future: "ยังไม่ถึง / Upcoming" };
@@ -226,7 +221,7 @@
   const problemOf = (b) => {
     const stops = b.stops.filter(([c]) => !PLANNED_CODES.includes(c));
     const items = stops.map(([c, m]) => ({ c, m, label: CODES[c] || [c, c], note: (b.notes.get(c) || []).join("; ") }));
-    const extra = [...b.notes].filter(([c]) => !stops.some(([s]) => s === c)).map(([c, list]) => ({ c, m: 0, label: CODES[c] || [c, c], note: list.join("; ") }));
+    const extra = [...b.notes].filter(([c]) => !PLANNED_CODES.includes(c) && !stops.some(([s]) => s === c)).map(([c, list]) => ({ c, m: 0, label: CODES[c] || [c, c], note: list.join("; ") }));
     const all = items.concat(extra);
     const ngPct = b.output ? b.ng / b.output : 0;
     const tip = all.map((x) => `${x.c} ${x.label[0]} / ${x.label[1]}${x.m ? ` ${fmt(x.m)} นาที / min` : ""}${x.note ? ` – ${x.note}` : ""}`)
@@ -246,7 +241,7 @@
     return "";
   };
 
-  // One row per machine: shift output against the target so far, and the six blocks as small cells.
+  // One row per machine: shift output against the target so far, and the five slots as small cells.
   function renderAll() {
     const date = $("m-date").value, shift = $("m-shift").value, cur = currentShift();
     const live = date === cur.date && shift === cur.shift;
@@ -315,14 +310,14 @@
     toNowTarget = Math.round(toNowTarget);
     const curBlock = live ? blocks.find((b) => b.state === "current") : null;
     const pctNow = toNowTarget > 0 ? out / toNowTarget : null;
-    const remain = curBlock ? curBlock.i * BLOCK_MIN + BLOCK_MIN - elapsed : 0;
+    const remain = curBlock ? Math.max(0, curBlock.to - base(shift) - elapsed) : 0;
 
     $("m-kpis").innerHTML = [
       ["ยอดผลิตทั้งกะ / Shift output", fmt(out), `ดี / Good ${fmt(good)} · NG ${fmt(ng)}`, ""],
       [live ? "เป้าถึงตอนนี้ / Target so far" : "เป้าทั้งกะ / Shift target", toNowTarget ? fmt(live ? toNowTarget : shiftTarget) : "—", `เป้าทั้งกะ / Shift target ${shiftTarget ? fmt(shiftTarget) : "—"}`, ""],
       ["ถึงเป้า / Attainment", pctNow === null ? "—" : `${Math.round(pctNow * 100)}%`, pctNow === null ? "ยังไม่มีเป้า / No target yet" : out >= toNowTarget ? `เกินเป้า / Above +${fmt(out - toNowTarget)}` : `ขาดเป้า / Short −${fmt(toNowTarget - out)}`, tone(pctNow)],
-      curBlock ? ["ช่วงนี้ / This block", curBlock.label, `เหลือ / Left ${Math.floor(remain / 60)}:${pad(remain % 60)} ชม. / h · ส่งแล้ว / Sent ${submitted}/6`, ""]
-        : ["ช่วงที่ส่งแล้ว / Blocks sent", `${submitted}/6`, live ? "" : "กะนี้จบแล้วหรือยังไม่เริ่ม / Shift not running", ""],
+      curBlock ? ["ช่วงนี้ / This block", curBlock.label, `เหลือ / Left ${Math.floor(remain / 60)}:${pad(remain % 60)} ชม. / h · ส่งแล้ว / Sent ${submitted}/${NB}`, ""]
+        : ["ช่วงที่ส่งแล้ว / Blocks sent", `${submitted}/${NB}`, live ? "" : "กะนี้จบแล้วหรือยังไม่เริ่ม / Shift not running", ""],
     ].map(([label, value, note, t]) => `<div class="mon-kpi${t ? " mon-" + t : ""}"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join("");
 
     const maxVal = Math.max(1, ...blocks.map((b) => Math.max(b.output, b.target || 0)));
@@ -359,7 +354,7 @@
         <b>${fmt(c.out)}</b><small>/ ${c.tgt ? fmt(c.tgt) : "—"}</small><span>${c.label}</span></div>`).join("")}</div>`;
 
     const specNote = blocks.some((b) => b.fromProducts) ? " · ช่วงที่ยังไม่มีบันทึกใช้ความเร็วล่าสุดของเครื่อง / blocks without records use the machine's last speed" : "";
-    $("m-note").textContent = `เป้าต่อช่วง = KPI 85% (ชิ้น/นาที) จาก Production Capacity × นาทีที่ใช้ได้ (120 − หยุดตามแผน X − ประชุม/เปลี่ยนกะ H) · † = ค่าของ Part No. นี้จากเครื่องอื่น · ‡ = ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85% / Block target = Production Capacity KPI 85% (pcs/min) × available minutes (120 − planned stop X − meeting H) · † = this Part No.'s rate on another machine · ‡ = not in Capacity, speed × cavity × 85% · ยอด = ดี + NG / Output = good + NG · * = ความเร็วจากช่วงอื่น / speed from another block${specNote} · รีเฟรชทุก 1 นาที / refreshes every minute${source === "legacy" ? " · ข้อมูลรูปแบบเดิม: ยอดอยู่ช่วงแรกของแต่ละรอบส่ง / older format: quantity sits in the first block of each submission" : ""}`;
+    $("m-note").textContent = `เป้าต่อช่วง = KPI 85% (ชิ้น/นาที) จาก Production Capacity × นาทีที่ใช้ได้ (ความยาวช่วง 120 หรือ 150 นาที − หยุดตามแผน X − ประชุม/เปลี่ยนกะ H; เวลาพักก่อนช่วงไม่นับ) · † = ค่าของ Part No. นี้จากเครื่องอื่น · ‡ = ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85% / Block target = Production Capacity KPI 85% (pcs/min) × available minutes (slot length 120 or 150 min − planned stop X − meeting H; the break before a slot is not counted) · † = this Part No.'s rate on another machine · ‡ = not in Capacity, speed × cavity × 85% · ยอด = ดี + NG / Output = good + NG · * = ความเร็วจากช่วงอื่น / speed from another block${specNote} · รีเฟรชทุก 1 นาที / refreshes every minute${source === "legacy" ? " · ข้อมูลรูปแบบเดิม: ยอดอยู่ช่วงแรกของแต่ละรอบส่ง / older format: quantity sits in the first block of each submission · ช่วงพัก 12:00–13:00 / 17:00–17:30 (กะดึก 00:00–01:00 / 05:00–05:30) นับรวมในช่วงถัดไป / breaks count in the next slot" : ""}`;
   }
 
   async function load() {

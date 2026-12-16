@@ -12,10 +12,8 @@
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const BLOCKS = {
-    day: ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00"],
-    night: ["20:00", "22:00", "00:00", "02:00", "04:00", "06:00"],
-  };
+  // Report slots (shift-slots.js): 08:00–10:00, 10:00–12:00, 13:00–15:00, 15:00–17:00, 17:30–20:00 and the night mirror.
+  const SLOTS = window.JRTL_SHIFT_SLOTS;
   const ACT = { A: "ผลิตงาน / Production", B: "เปลี่ยนรุ่น / Changeover", C: "ตรวจสอบ / Inspection", D: "ซ่อมเครื่อง / Machine repair", E: "ซ่อมแม่พิมพ์ / Mold repair", F: "เปลี่ยนวัตถุดิบ / Material change", G: "หยุดไม่ทราบสาเหตุ / Unknown stop", H: "ประชุม/5S/เปลี่ยนกะ / Meeting/5S", X: "หยุดตามแผน / Planned stop", N: "ทดลองงานใหม่ / New model" };
 
   // The shift on the wall right now: day 08:00–20:00; night 20:00–08:00 belongs to the date it started.
@@ -27,14 +25,13 @@
     const d = new Date(now); if (h < 8) d.setDate(d.getDate() - 1);
     return { date: iso(d), shift: "night" };
   }
-  // Index of the 2-hour block the clock is in (or the last block for a past shift).
+  // Index of the slot the clock is in (or the last slot for a past shift).
   function liveBlockIndex(sh) {
-    if (sh.fixed) return 5;
-    const h = new Date().getHours();
-    const start = sh.shift === "day" ? 8 : 20;
-    return Math.min(5, Math.max(0, Math.floor((((h - start) + 24) % 24) / 2)));
+    const last = SLOTS.COUNT - 1;
+    if (sh.fixed) return last;
+    const now = new Date(), i = SLOTS.indexOf(`${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}`, sh.shift);
+    return i < 0 ? last : i;
   }
-  const blockIndex = (sh, row) => BLOCKS[sh.shift].indexOf(String(row.startTime || row.block || "").slice(0, 5).padStart(5, "0"));
 
   const tip = $("t-tip");
   const showTip = (e, html) => { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14; tip.style.left = `${x}px`; tip.style.top = `${y}px`; };
@@ -84,14 +81,13 @@
     const { sh, blocks, repairs, machines } = lastData;
     const live = liveBlockIndex(sh);
     $("t-shift").textContent = `${sh.date} · ${sh.shift === "day" ? "กะกลางวัน / Day shift 08:00–20:00" : "กะกลางคืน / Night shift 20:00–08:00"}`;
-    const cats = BLOCKS[sh.shift].map((s) => `${s}–${String((Number(s.slice(0, 2)) + 2) % 24).padStart(2, "0")}:00`);
+    const cats = SLOTS.slots(sh.shift).map((s) => s.label);
     const per = cats.map(() => ({ fg: 0, ng: 0, target: 0, runMin: 0 }));
     const byMachine = new Map(), byPart = new Map();
-    blocks.forEach((r) => {
-      const i = blockIndex(sh, r);
-      if (i < 0) return;
-      const fg = num(r.goodQty), ng = num(r.ngQty), isA = r.activityCode === "A";
-      const target = isA ? num(r.speedTargetQty) : 0, mins = num(r.minutes);
+    // Each record goes to the slot of its own time; an older 2-hour record crossing a slot edge is split by minutes.
+    blocks.forEach((r) => SLOTS.place(r, sh.shift).forEach(({ i, frac }) => {
+      const fg = num(r.goodQty) * frac, ng = num(r.ngQty) * frac, isA = r.activityCode === "A";
+      const target = isA ? num(r.speedTargetQty) * frac : 0, mins = num(r.minutes) * frac;
       per[i].fg += fg; per[i].ng += ng; per[i].target += target; if (isA) per[i].runMin += mins;
       const name = r.machineName;
       if (!byMachine.has(name)) byMachine.set(name, { fg: 0, ng: 0, target: 0, lastBlock: -1, last: [], part: "" });
@@ -102,7 +98,7 @@
       const pk = r.partNo || "-";
       if (!byPart.has(pk)) byPart.set(pk, { name: r.productName || "", fg: 0, ng: 0, target: 0, machines: new Set() });
       const pp = byPart.get(pk); pp.fg += fg; pp.ng += ng; pp.target += target; if (fg + ng > 0 || isA) pp.machines.add(name);
-    });
+    }));
     const fg = per.reduce((s, p) => s + p.fg, 0), ng = per.reduce((s, p) => s + p.ng, 0), target = per.reduce((s, p) => s + p.target, 0);
     const ach = pct(fg + ng, target);
     const openRepair = new Set(repairs.filter((r) => r.status !== "done").map((r) => r.machineName));
