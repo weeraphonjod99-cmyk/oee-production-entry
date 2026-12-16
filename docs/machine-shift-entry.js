@@ -145,9 +145,9 @@
       return ans;
     } finally { clearTimeout(t); }
   };
-  const get = async (action) => {
+  const get = async (action, at) => {
     const url = new URL(API);
-    Object.entries({ action, machineId, machineName, date: $("date").value, shift: $("shift").value }).forEach(([k, v]) => url.searchParams.set(k, v));
+    Object.entries({ action, machineId, machineName, date: at?.date || $("date").value, shift: at?.shift || $("shift").value }).forEach(([k, v]) => url.searchParams.set(k, v));
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
     try { const res = await fetch(url, { cache: "no-store", signal: ctl.signal }); const ans = await res.json(); if (!res.ok || ans.ok === false) throw new Error(ans.error || "โหลดข้อมูลไม่ได้"); return ans; }
     finally { clearTimeout(t); }
@@ -718,7 +718,58 @@
     blk.touched = act === "split" || act === "remove" ? true : blk.touched;
     saveDraft(); renderBlocks(); renderSummary();
   }
-  function onShiftChange() { saveDraft(); loadDraft(); renderAll(); void loadSent(); }
+  function onShiftChange() { saveDraft(); loadDraft(); renderAll(); void loadSent(); renderShiftBar(); }
+
+  // ---------- previous / current shift ----------
+  // Reports are often finished after the shift has ended. Within LATE_HOURS of the end, a shift that is not
+  // fully sent opens first, and the bar keeps one tap between the previous and the current shift.
+  const LATE_HOURS = 6;
+  const shiftNow = () => {
+    const now = bkk(), hour = +now.time.slice(0, 2);
+    const shift = hour >= 20 || hour < 8 ? "night" : "day";
+    return { date: shift === "night" && hour < 8 ? bkk(new Date(Date.now() - 864e5)).date : now.date, shift, minute: hour * 60 + +now.time.slice(3, 5) };
+  };
+  const dayBefore = (date) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+  const shiftBefore = (c) => c.shift === "night" ? { date: c.date, shift: "day" } : { date: dayBefore(c.date), shift: "night" };
+  const minutesSinceShiftStart = (c) => (c.minute - (c.shift === "night" ? 1200 : 480) + 1440) % 1440;
+  const sameShift = (a, b) => a.date === b.date && a.shift === b.shift;
+  const shiftText = (c) => `${dateLabel(c.date)} · ${c.shift === "night" ? "กะกลางคืน / Night" : "กะกลางวัน / Day"}`;
+  const goShift = (c) => { saveDraft(); $("date").value = c.date; $("shift").value = c.shift; loadDraft(); renderAll(); void loadSent(); renderShiftBar(); };
+  let prevMissing = null;
+  function renderShiftBar() {
+    let bar = $("shift-bar");
+    if (!bar) {
+      bar = document.createElement("section"); bar.id = "shift-bar"; bar.className = "panel shift-bar";
+      document.querySelector(".setup")?.before(bar);
+      bar.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) goShift(b.dataset.go === "prev" ? shiftBefore(shiftNow()) : shiftNow()); });
+    }
+    const cur = shiftNow(), prev = shiftBefore(cur), viewing = { date: $("date").value, shift: $("shift").value };
+    const onPrev = sameShift(viewing, prev), onCur = sameShift(viewing, cur);
+    const note = onPrev
+      ? `กำลังแสดงกะที่แล้ว ${shiftText(prev)}${prevMissing ? ` · ส่งแล้ว ${6 - prevMissing}/6 ช่วง ยังไม่ครบ` : ""} — ส่งเพิ่มหรือแก้ไขได้ตามปกติ / Showing the previous shift${prevMissing ? ` (${6 - prevMissing}/6 blocks sent)` : ""} — you can still send and edit`
+      : onCur ? `กะปัจจุบัน ${shiftText(cur)} / Current shift${prevMissing ? ` · ⚠ กะที่แล้วส่งแล้ว ${6 - prevMissing}/6 ช่วง ยังไม่ครบ / previous shift has ${6 - prevMissing}/6 blocks sent` : ""}`
+      : `กำลังแสดง ${shiftText(viewing)} / Showing an earlier shift — แก้ไขได้ / editable`;
+    bar.className = `panel shift-bar${onPrev || (!onCur) ? " shift-bar-past" : ""}${onCur && prevMissing ? " shift-bar-warn" : ""}`;
+    bar.innerHTML = `<p>${esc(note)}</p><div class="shift-bar-btns"><button type="button" class="button small${onPrev ? " primary" : ""}" data-go="prev">◀ กะที่แล้ว / Previous shift<small>${esc(shiftText(prev))}</small></button><button type="button" class="button small${onCur ? " primary" : ""}" data-go="cur">กะปัจจุบัน / Current shift<small>${esc(shiftText(cur))}</small></button></div>`;
+  }
+  // How many of a shift's six blocks have nothing sent yet (server first, then this device's own record).
+  async function missingBlocks(c) {
+    const covered = new Set();
+    const label = (t) => { const m = minutesOf(t); if (m === null) return -1; const off = (m - (c.shift === "night" ? 1200 : 480) + 1440) % 1440; return off < 720 ? Math.floor(off / BLOCK_MIN) : -1; };
+    try { ((await get("shiftBlocks", c)).rows || []).forEach((r) => { const i = label(String(r.block || "").slice(0, 5) || r.startTime); if (i >= 0) covered.add(i); }); }
+    catch { try { JSON.parse(localStorage.getItem(`jrtl-shift-blocks-sent-v1:${machineName.toLowerCase()}:${c.date}:${c.shift}`) || "[]").forEach((r) => { const i = label(r.startTime); if (i >= 0) covered.add(i); }); } catch {} }
+    return 6 - covered.size;
+  }
+  async function checkPreviousShift(autoOpen) {
+    const cur = shiftNow(), prev = shiftBefore(cur);
+    prevMissing = await missingBlocks(prev);
+    const hasDraft = (() => { try { const d = JSON.parse(localStorage.getItem(`jrtl-shift-blocks-v1:${machineName.toLowerCase()}:${prev.date}:${prev.shift}`) || "null"); return Array.isArray(d) && d.some((b) => b && (b.touched || (b.pending || []).length || (b.rows || []).some((r) => r.good !== "" || r.ng !== "" || r.detail))); } catch { return false; } })();
+    // Open the previous shift when it was worked on (something sent or a draft) but is not complete.
+    if (autoOpen && prevMissing > 0 && (prevMissing < 6 || hasDraft) && minutesSinceShiftStart(cur) < LATE_HOURS * 60 && sameShift({ date: $("date").value, shift: $("shift").value }, cur)) {
+      goShift(prev);
+      setStatus(`กะที่แล้วยังส่งไม่ครบ — เปิดกะ ${shiftText(prev)} ให้ส่งต่อได้เลย / The previous shift is not complete — opened it so you can finish`, "success");
+    } else renderShiftBar();
+  }
 
   function init() {
     const now = bkk(), hour = +now.time.slice(0, 2);
@@ -746,7 +797,9 @@
     for (const id of ["part", "speed"]) $(id).addEventListener("change", () => { blocks.forEach((b) => { if (!isDirty(b)) b.rows = [newRow(b)]; }); saveDraft(); renderBlocks(); });
     $("clear-shift").addEventListener("click", clearShift); $("clear-auth-submit").addEventListener("click", reauth);
     window.addEventListener("beforeunload", saveDraft);
-    void loadMachineData().then(() => { loadDraft(); renderAll(); return loadSent(); }).then(() => { if (params.get("report") === "1") void printReport(); });
+    const askedShift = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "") || params.get("shift") === "day" || params.get("shift") === "night";
+    renderShiftBar();
+    void loadMachineData().then(() => { loadDraft(); renderAll(); return Promise.all([loadSent(), checkPreviousShift(!askedShift).catch(() => renderShiftBar())]); }).then(() => { if (params.get("report") === "1") void printReport(); });
   }
   init();
 })();
