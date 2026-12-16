@@ -2,8 +2,8 @@
 // so it never touches the main JRTL-PS app. Keeps the page, script, style and icons for offline
 // opening (network first, cached copy when offline). The parts data itself is cached by
 // spare-parts.js in localStorage; saving a move still needs the network.
-const CACHE = "jrtl-spare-parts-app-v1";
-const SHELL = ["./spare-parts.html?app=1", "./spare-parts.css?v=sp-20261216d", "./spare-parts.js?v=sp-20261216d", "./spare-parts-icon-192.png", "./spare-parts-icon-512.png", "./spare-parts.webmanifest"];
+const CACHE = "jrtl-spare-parts-app-v2";
+const SHELL = ["./spare-parts.html?app=1", "./spare-parts.css?v=sp-20261216e", "./spare-parts.js?v=sp-20261216e", "./spare-parts-icon-192.png", "./spare-parts-icon-512.png", "./spare-parts.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
