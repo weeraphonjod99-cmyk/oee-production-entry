@@ -6,7 +6,7 @@ function auditOeeCalculations_(params) {
   const machineByName = getMachineMap();
   const sampleLimit = Math.max(1, Math.min(Number((params && params.samples) || 8), 50));
   const from = String((params && params.from) || "");
-  const result = { sheets: [], totals: { rows: 0, formulaRows: 0, valueRows: 0, noSpeed: 0, perfOver: 0, perfLow: 0, noRun: 0, capped: 0, shiftOver: 0 }, checkedAt: new Date().toISOString() };
+  const result = { sheets: [], totals: { rows: 0, runOverPpt: 0, formulaRows: 0, valueRows: 0, noSpeed: 0, perfOver: 0, perfLow: 0, noRun: 0, capped: 0, shiftOver: 0 }, checkedAt: new Date().toISOString() };
   const r4 = function(v) { return Math.round(Number(v || 0) * 10000) / 10000; };
 
   book.getSheets().forEach(function(sheet) {
@@ -14,13 +14,15 @@ function auditOeeCalculations_(params) {
     if (!machine || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return;
     const layout = getOeeLayout(sheet);
     const rowCount = sheet.getLastRow() - OEE_FIRST_DATA_ROW + 1;
-    const width = Math.max(layout.oeeRate, layout.cavityQty, layout.theoreticalImpulse);
+    // The six computed columns are written side by side from theoreticalEffectiveTime (see writeOeeRow).
+    const eff = layout.theoreticalEffectiveTime;
+    const width = Math.max(eff + 5, layout.cavityQty, layout.theoreticalImpulse, layout.testQty);
     const values = sheet.getRange(OEE_FIRST_DATA_ROW, 1, rowCount, width).getValues();
     const formulaStart = layout.normalMinutes;
     const formulas = sheet.getRange(OEE_FIRST_DATA_ROW, formulaStart, rowCount, width - formulaStart + 1).getFormulas();
     const at = function(row, column) { return row[column - 1]; };
     const fAt = function(index, column) { return formulas[index][column - formulaStart] || ""; };
-    const info = { sheet: sheet.getName(), machine: machine.name, rows: 0, formulaRows: 0, valueRows: 0, noSpeed: 0, perfOver: 0, perfLow: 0, noRun: 0, capped: 0, shiftOver: 0, sum: { run: 0, ppt: 0, good: 0, ng: 0, ideal: 0, goodIdeal: 0, runP: 0, pptP: 0 }, samples: {} };
+    const info = { sheet: sheet.getName(), machine: machine.name, columns: { run: columnToLetter(layout.normalSlot), ppt: columnToLetter(eff + 1), oee: columnToLetter(eff + 5) }, rows: 0, runOverPpt: 0, formulaRows: 0, valueRows: 0, noSpeed: 0, perfOver: 0, perfLow: 0, noRun: 0, capped: 0, shiftOver: 0, sum: { run: 0, ppt: 0, good: 0, ng: 0, ideal: 0, goodIdeal: 0, runP: 0, pptP: 0 }, samples: {} };
     const sample = function(kind, item) { (info.samples[kind] = info.samples[kind] || []); if (info.samples[kind].length < sampleLimit) info.samples[kind].push(item); };
     const shifts = {};
 
@@ -54,6 +56,7 @@ function auditOeeCalculations_(params) {
       const cap = Math.max(KPI_SHIFT_PLAN_MINUTES - plannedStop, 0);
       const ppt = Math.min(run + down, cap);
       if (run + down > cap) info.capped++;
+      if (run > ppt + 0.5) { info.runOverPpt++; sample("runOverPpt", { row: sheetRow, date: date, run: run, ppt: ppt, plannedStop: plannedStop }); }
       const good = Number(at(row, layout.goodQty)) || 0;
       const ng = Number(at(row, layout.ngQty)) || 0;
       const test = Number(at(row, layout.testQty)) || 0;
@@ -67,10 +70,10 @@ function auditOeeCalculations_(params) {
       const oee = A * P * Q;
       const brief = { row: sheetRow, date: date, shift: String(at(row, layout.shift) || ""), part: partNo, step: layout.hasStep ? String(at(row, layout.step) || "") : "-", speed: speed, cavity: cavity, run: run, ppt: ppt, good: good, ng: ng, test: test };
 
-      const sheetA = Number(at(row, layout.timeUtilizationRate)) || 0;
-      const sheetP = Number(at(row, layout.equipmentUtilizationRate)) || 0;
-      const sheetQ = Number(at(row, layout.passRate)) || 0;
-      const sheetOee = Number(at(row, layout.oeeRate)) || 0;
+      const sheetP = Number(at(row, eff + 2)) || 0;
+      const sheetQ = Number(at(row, eff + 3)) || 0;
+      const sheetA = Number(at(row, eff + 4)) || 0;
+      const sheetOee = Number(at(row, eff + 5)) || 0;
       if (Math.abs(sheetOee - oee) > 0.0005 || Math.abs(sheetA - A) > 0.0005 || Math.abs(sheetP - P) > 0.0005 || Math.abs(sheetQ - Q) > 0.0005) {
         info.valueRows++;
         sample("value", Object.assign({ sheet: { A: r4(sheetA), P: r4(sheetP), Q: r4(sheetQ), OEE: r4(sheetOee) }, expected: { A: r4(A), P: r4(P), Q: r4(Q), OEE: r4(oee) } }, brief));
@@ -102,7 +105,7 @@ function auditOeeCalculations_(params) {
       OEE: sum.pptP > 0 ? r4(sum.goodIdeal / sum.pptP) : null,
     };
     delete info.sum;
-    ["rows", "formulaRows", "valueRows", "noSpeed", "perfOver", "perfLow", "noRun", "capped", "shiftOver"].forEach(function(k) { result.totals[k] += info[k]; });
+    ["rows", "runOverPpt", "formulaRows", "valueRows", "noSpeed", "perfOver", "perfLow", "noRun", "capped", "shiftOver"].forEach(function(k) { result.totals[k] += info[k]; });
     result.sheets.push(info);
   });
   return result;
