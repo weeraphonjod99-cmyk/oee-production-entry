@@ -5,7 +5,7 @@
   const PAGE = "./machine-2h-monitor.html";
   const pageUrl = (machine, embed) => {
     const url = new URL(PAGE, location.href);
-    if (embed) url.searchParams.set("embed", "1");
+    if (embed) { url.searchParams.set("embed", "1"); url.searchParams.set("v", "slots5-20261216"); }
     if (machine?.id) url.searchParams.set("id", machine.id);
     if (machine?.name) url.searchParams.set("name", machine.name);
     return url.href;

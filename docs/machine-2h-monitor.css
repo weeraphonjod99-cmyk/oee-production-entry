@@ -29,7 +29,7 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 .mon-kpi.mon-bad { border-color: #f3aaaa; background: #fff5f5; } .mon-kpi.mon-bad strong { color: #c32323; }
 .mon-empty { grid-column: 1 / -1; margin: 0; padding: 24px; text-align: center; font-size: 18px; color: var(--muted); background: #fff; border-radius: 12px; }
 
-.mon-blocks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.mon-blocks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .mon-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px 12px; border: 2px solid var(--line); border-radius: 12px; background: #fff; }
 .mon-block header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
 .mon-block header b { font-size: 18px; font-variant-numeric: tabular-nums; }
@@ -68,7 +68,7 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 .mon-cum h2 span { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
 .mon-k-out, .mon-k-tgt { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--blue); }
 .mon-k-tgt { background: #fde3c8; border: 2px solid var(--target); }
-.mon-cum-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.mon-cum-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .mon-cum-col { display: flex; flex-direction: column; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
 .mon-cum-plot { position: relative; width: 100%; height: 90px; border-bottom: 2px solid #9fb6cc; }
 .mon-cum-tgt { position: absolute; bottom: 0; left: 18%; width: 64%; background: #fde3c8; border: 2px solid var(--target); border-bottom: 0; border-radius: 4px 4px 0 0; }
@@ -94,7 +94,7 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 
 /* All active machines: one row per machine, six block cells. */
 .mon-board { display: grid; gap: 6px; }
-.mon-board-head, .mon-row { display: grid; grid-template-columns: minmax(150px, 1.6fr) minmax(120px, 1fr) repeat(6, minmax(58px, 1fr)); gap: 6px; align-items: stretch; }
+.mon-board-head, .mon-row { display: grid; grid-template-columns: minmax(150px, 1.6fr) minmax(120px, 1fr) repeat(5, minmax(64px, 1fr)); gap: 6px; align-items: stretch; }
 .mon-board-head { padding: 0 10px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .mon-board-head span { text-align: center; } .mon-board-head span:first-child { text-align: left; }
 .mon-row { width: 100%; padding: 8px 10px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
@@ -116,9 +116,9 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 .mon-cell.mon-state-future { background: #f8fafc; }
 @media (max-width: 760px) {
   .mon-board-head { display: none; }
-  .mon-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .mon-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .mon-row .mon-cell { min-height: 40px; }
-  .mon-row-name { grid-column: 1 / 5; } .mon-row-total { grid-column: 5 / 7; }
+  .mon-row-name { grid-column: 1 / 4; } .mon-row-total { grid-column: 4 / 6; }
 }
 .mon-cum:empty { display: none; }
 /* Who sent the block's output: names wrap under the label instead of squeezing the row. */

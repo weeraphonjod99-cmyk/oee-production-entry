@@ -13,7 +13,6 @@
     ["X", "หยุดตามแผน", "Planned stop", "plannedStopMinutes"], ["N", "ทดลองงานใหม่", "New model", "newModelMinutes"],
   ];
   const LABEL = Object.fromEntries(CODES.map(([c, th]) => [c, th]));
-  const BLOCK_MIN = 120;
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const clean = (v) => String(v == null ? "" : v).trim();
@@ -49,8 +48,12 @@
   const base = () => $("shift").value === "night" ? 1200 : 480;
   const toShift = (clock) => { const m = minutesOf(clock); if (m === null) return null; return $("shift").value === "night" && m < 480 ? m + 1440 : m; };
   const toShiftEnd = (clock) => { const m = minutesOf(clock); if (m === null) return null; return $("shift").value === "night" && m <= 480 ? m + 1440 : (m === 0 ? 1440 : m); };
-  const blockList = () => Array.from({ length: 6 }, (_, i) => { const from = base() + i * BLOCK_MIN; return { from, to: from + BLOCK_MIN, start: clockOf(from), end: clockOf(from + BLOCK_MIN), label: `${clockOf(from)}–${clockOf(from + BLOCK_MIN)}` }; });
-  const blockOfClock = (clock) => { const m = toShift(clock); return blockList().findIndex((b) => m >= b.from && m < b.to); };
+  // Report slots (shift-slots.js): 08:00–10:00, 10:00–12:00, 13:00–15:00, 15:00–17:00, 17:30–20:00 (night: 20:00–22:00,
+  // 22:00–00:00, 01:00–03:00, 03:00–05:00, 05:30–08:00). A slot also takes the break before it (binFrom), so work or a
+  // stop in 12:00–13:00 can be recorded in 13:00–15:00; only the slot's own minutes count toward "complete".
+  const SLOTS = window.JRTL_SHIFT_SLOTS, NB = SLOTS.COUNT;
+  const blockList = () => SLOTS.slots($("shift").value).map((s) => ({ from: s.from, to: s.to, binFrom: s.binFrom, len: s.len, start: s.start, end: s.end, label: s.label }));
+  const blockOfClock = (clock) => SLOTS.indexOf(clock, $("shift").value);
 
   // ---------- header defaults ----------
   const header = () => ({
@@ -124,6 +127,15 @@
   const loadDraft = () => {
     const list = blockList();
     let saved = null; try { saved = JSON.parse(localStorage.getItem(draftKey()) || "null"); } catch {}
+    // A draft saved with the older six 2-hour blocks: move its rows to the slot of their start time.
+    if (Array.isArray(saved) && saved.length !== list.length) {
+      const moved = list.map(() => null);
+      saved.forEach((s) => {
+        if (!s || !(s.touched || (s.rows || []).some((r) => r.good !== "" || r.ng !== "" || r.test !== "" || r.detail || r.code !== "A"))) return;
+        (s.rows || []).forEach((r) => { const i = blockOfClock(r.start); if (i < 0) return; moved[i] = moved[i] || { rows: [], touched: true, pending: [], editing: null }; moved[i].rows.push(r); });
+      });
+      saved = moved;
+    }
     blocks = list.map((b, i) => {
       const s = Array.isArray(saved) ? saved[i] : null;
       return { ...b, rows: s?.rows?.length ? s.rows : [newRow(b)], touched: !!s?.touched, pending: s?.pending || [], editing: s?.editing || null, open: false };
@@ -132,6 +144,9 @@
 
   // ---------- evaluation ----------
   const sentRowsOf = (i) => sent.filter((r) => r._block === i);
+  // Sent rows touching a slot's window (an older 2-hour row can cross a slot edge), cut to that window.
+  const sentInWindow = (i) => { const b = blocks[i]; return b ? sent.filter((r) => { const f = toShift(r.startTime); let t = toShiftEnd(r.endTime); if (f === null || t === null) return r._block === i; if (t <= f) t += 1440; return f < b.to && t > b.binFrom; }) : []; };
+  const clipTo = (x, from, to) => ({ ...x, from: Math.max(x.from, from), to: Math.min(x.to, to) });
   // A machine can run several parts at the same time (one stroke makes more than one Part No.):
   // production rows (A) of different Part No. may share the same minutes; each job then gets the full time.
   // Anything else may not overlap. Machine time (the "x / 120" cover) counts shared minutes once.
@@ -143,11 +158,13 @@
     for (const x of list) { if (x.from >= end) { total += x.to - x.from; end = x.to; } else if (x.to > end) { total += x.to - end; end = x.to; } }
     return total;
   };
-  const sentSpans = (i, skipId) => sentRowsOf(i).filter((r) => !skipId || r.submissionId !== skipId)
+  const sentSpans = (i, skipId) => sentInWindow(i).filter((r) => !skipId || r.submissionId !== skipId)
     .map((r) => ({ from: toShift(r.startTime), to: toShiftEnd(r.endTime), code: r.activityCode, part: r.partNo, n: -1 }))
-    .filter((x) => x.from !== null && x.to !== null);
-  const sentMin = (i, f = () => true) => Math.min(BLOCK_MIN, unionMin(sentSpans(i).filter(f)));
-  const coverMin = (blk, i) => Math.min(BLOCK_MIN, unionMin(draftSpans(blk).concat(sentSpans(i, blk.editing?.id))));
+    .filter((x) => x.from !== null && x.to !== null).map((x) => clipTo(x, blocks[i].binFrom, blocks[i].to));
+  // Minutes of the slot's own time (from–to) that are recorded; the break before it does not count.
+  const ownMin = (blk, spans) => Math.min(blk.len, unionMin(spans.map((x) => clipTo(x, blk.from, blk.to))));
+  const sentMin = (i, f = () => true) => ownMin(blocks[i], sentSpans(i).filter(f));
+  const coverMin = (blk, i) => ownMin(blk, draftSpans(blk).concat(sentSpans(i, blk.editing?.id)));
   const draftSpans = (blk) => blk.rows.map((r, n) => ({ from: toShift(r.start), to: toShiftEnd(r.end), code: r.code, part: r.partNo, n })).filter((x) => x.from !== null && x.to !== null);
   const togetherRows = (blk) => {
     const list = draftSpans(blk), out = new Set();
@@ -162,7 +179,7 @@
     blk.rows.forEach((r, n) => {
       const from = toShift(r.start), to = toShiftEnd(r.end);
       if (from === null || to === null) { errors.push(`รายการ ${n + 1}: ใส่เวลาเริ่มและสิ้นสุด`); return; }
-      if (from < blk.from || to > blk.to || to <= from) { errors.push(`รายการ ${n + 1}: เวลาต้องอยู่ใน ${blk.label}`); return; }
+      if (from < blk.binFrom || to > blk.to || to <= from) { errors.push(`รายการ ${n + 1}: เวลาต้องอยู่ใน ${blk.binFrom < blk.from ? `${clockOf(blk.binFrom)}–${blk.end} (รวมเวลาพักก่อนช่วง / incl. the break before)` : blk.label} / time must be inside this slot`); return; }
       if (r.code === "A") {
         if (!clean(r.partNo)) errors.push(`รายการ ${n + 1}: ผลิตงาน (A) ต้องมี Part No.`);
         if (!(num(r.speed) > 0)) errors.push(`รายการ ${n + 1}: ผลิตงาน (A) ต้องมีความเร็ว`);
@@ -205,8 +222,8 @@
   };
   const localKey = () => `jrtl-shift-blocks-sent-v1:${machineName.toLowerCase()}:${$("date").value}:${$("shift").value}`;
   const normalizeSent = (rows) => rows.map((r) => ({ ...r, startTime: clockOf(minutesOf(r.startTime) ?? 0), endTime: clockOf(minutesOf(r.endTime) ?? 0) }))
-    .map((r) => ({ ...r, _block: r.block ? blockList().findIndex((b) => b.label === r.block) : blockOfClock(r.startTime) }))
-    .map((r) => ({ ...r, _block: r._block < 0 ? blockOfClock(r.startTime) : r._block }))
+    // Each row is listed under the slot that holds most of its minutes (older 2-hour rows included).
+    .map((r) => ({ ...r, _block: (SLOTS.place(r, $("shift").value).sort((a, b) => b.frac - a.frac)[0] || { i: -1 }).i }))
     .sort((a, b) => toShift(a.startTime) - toShift(b.startTime));
   async function loadSent() {
     const req = ++statusRequest, key = `${$("date").value}|${$("shift").value}`;
@@ -366,7 +383,7 @@
   // Hours are limited to the block's own hours, so a 22:00–00:00 block offers 22, 23, 00.
   function timePicker(k, value, blk, disabled) {
     const m = minutesOf(value), h = m === null ? null : Math.floor(m / 60) % 24, mm = m === null ? null : m % 60;
-    const hours = []; for (let t = blk ? blk.from : 0; t <= (blk ? blk.to : 1380); t += 60) hours.push(Math.floor((t % 1440) / 60));
+    const hours = []; for (let t = blk ? Math.floor(blk.binFrom / 60) * 60 : 0; t <= (blk ? blk.to : 1380); t += 60) hours.push(Math.floor((t % 1440) / 60));
     if (h !== null && !hours.includes(h)) hours.push(h);
     const mins = Array.from({ length: 12 }, (_, i) => i * 5); if (mm !== null && !mins.includes(mm)) mins.push(mm), mins.sort((a, b) => a - b);
     const opt = (v, sel) => `<option value="${pad(v)}"${v === sel ? " selected" : ""}>${pad(v)}</option>`;
@@ -407,7 +424,7 @@
       const doneGood = done.reduce((a, r) => a + num(r.goodQty), 0), doneNg = done.reduce((a, r) => a + num(r.ngQty), 0);
       const dirty = isDirty(blk);
       const ev = evaluateBlock(blk, i);
-      const state = blk.editing ? "edit" : dirty ? "draft" : doneMin >= BLOCK_MIN ? "done" : doneMin > 0 ? "partial" : nowMin !== null && nowMin >= blk.from && nowMin < blk.to ? "now" : "empty";
+      const state = blk.editing ? "edit" : dirty ? "draft" : doneMin >= blk.len ? "done" : doneMin > 0 ? "partial" : nowMin !== null && nowMin >= blk.binFrom && nowMin < blk.to ? "now" : "empty";
       const badge = { edit: "กำลังแก้ไข", draft: "ร่าง ยังไม่ส่ง", done: "ส่งแล้ว ✓", partial: `ส่งแล้ว ${dur(doneMin)}`, now: "ช่วงปัจจุบัน", empty: "ยังไม่กรอก" }[state];
       const showForm = blk.open || dirty || (state !== "done" && state !== "partial");
       const disabled = blk.sending ? " disabled" : "";
@@ -424,7 +441,7 @@
           <div class="block-actions">
             <button type="button" class="button small" data-act="split"${disabled}>+ แบ่งช่วง / เพิ่มกิจกรรม</button>
             <button type="button" class="button small" data-act="together"${disabled} title="เครื่องผลิตหลาย Part No. ในเวลาเดียวกัน / The machine makes more than one Part No. at once">+ งานที่ผลิตพร้อมกัน / Same-time job</button>
-            <span class="cover">${coverMin(blk, i)} / ${BLOCK_MIN} นาที</span>
+            <span class="cover">${coverMin(blk, i)} / ${blk.len} นาที / min</span>
             ${blk.editing ? `<button type="button" class="button small" data-act="cancel"${disabled}>ยกเลิกแก้ไข</button>` : dirty ? `<button type="button" class="button small ghost-btn" data-act="reset"${disabled}>ล้างร่าง</button>` : ""}
             <button type="button" class="button primary small" data-act="send"${disabled}>${blk.sending ? "กำลังส่ง…" : blk.editing ? "บันทึกแก้ไข" : "ส่งช่วงนี้"}</button>
           </div>` : ""}
@@ -440,17 +457,17 @@
     const stopMin = sum("minutes", (r) => r.activityCode !== "A");
     const cavity = num(h.cavity) || 1;
     const speedTarget = rows.filter((r) => r.activityCode === "A").reduce((a, r) => a + (num(r.speedTargetQty) || num(r.machineSpeed) * num(r.minutes) * cavity), 0);
-    const doneBlocks = blocks.filter((b, i) => sentMin(i) >= BLOCK_MIN).length;
+    const doneBlocks = blocks.filter((b, i) => sentMin(i) >= b.len).length;
     const pct = speedTarget > 0 ? (good + ng) / speedTarget : null;
     const people = [...new Set(rows.map((r) => clean(r.entryUser)).filter(Boolean))];
     $("kpis").innerHTML = [
       ["งานดี / Good", fmt(good), "ชิ้น", `NG ${fmt(ng)}${test ? ` · Test ${fmt(test)}` : ""}`],
       ["เวลาผลิต (A)", fmt(aMin / 60, 1), "ชม.", `หยุด/กิจกรรมอื่น ${fmt(stopMin / 60, 1)} ชม.`],
       ["เทียบความเร็วเครื่อง", pct === null ? "—" : fmt(pct * 100, 0) + "%", "", speedTarget ? `ยอดตามความเร็ว ${fmt(speedTarget)} ชิ้น` : "ยังไม่มีช่วงผลิต"],
-      ["ช่วงที่ส่งครบ", `${doneBlocks}/6`, "ช่วง", people.length ? `ผู้กรอก: ${people.join(", ")}` : "ยังไม่มีผู้ส่ง"],
+      ["ช่วงที่ส่งครบ", `${doneBlocks}/${NB}`, "ช่วง", people.length ? `ผู้กรอก: ${people.join(", ")}` : "ยังไม่มีผู้ส่ง"],
     ].map(([l, v, u, s]) => `<div class="kpi"><span>${l}</span><strong>${v}${u ? ` <em>${u}</em>` : ""}</strong><small>${esc(s)}</small></div>`).join("");
     // Timeline: one cell per block, filled by the share of minutes already sent.
-    $("progress").innerHTML = blocks.map((b, i) => { const m = sentMin(i); const a = Math.min(m, sentMin(i, (x) => x.code === "A")); return `<button type="button" class="tl" data-goto="${i}" title="${b.label}: ส่งแล้ว ${dur(m)}"><span class="tl-bar"><i class="tl-a" style="width:${a / BLOCK_MIN * 100}%"></i><i class="tl-s" style="width:${(m - a) / BLOCK_MIN * 100}%"></i></span><span class="tl-label">${b.start}</span></button>`; }).join("");
+    $("progress").innerHTML = blocks.map((b, i) => { const m = sentMin(i); const a = Math.min(m, sentMin(i, (x) => x.code === "A")); return `<button type="button" class="tl" data-goto="${i}" title="${b.label}: ส่งแล้ว ${dur(m)}"><span class="tl-bar"><i class="tl-a" style="width:${a / b.len * 100}%"></i><i class="tl-s" style="width:${(m - a) / b.len * 100}%"></i></span><span class="tl-label">${b.start}</span></button>`; }).join("");
     const byCode = CODES.filter(([c]) => c !== "A").map(([c, th]) => [c, th, sum("minutes", (r) => r.activityCode === c)]).filter((x) => x[2] > 0).sort((a, b) => b[2] - a[2]);
     $("code-bar").innerHTML = byCode.length ? `<span class="hint">เวลาหยุด/กิจกรรมอื่น:</span>${byCode.map(([c, th, m]) => `<span class="pill"><span class="code-chip code-${c}">${c}</span> ${th} <b>${dur(m)}</b></span>`).join("")}` : "";
     const src = { blocks: "ข้อมูลจาก Google Sheet", legacy: "ข้อมูลจาก Google Sheet (รูปแบบเดิม)", local: "แสดงรายการที่ส่งจากเครื่องนี้", offline: "เชื่อมต่อ Google Sheet ไม่ได้", "": "" }[sentSource] || "";
@@ -715,7 +732,7 @@
     const qmap = computeQty(), draftGood = blk.rows.reduce((a, r) => a + qtyOf(r, "good", qmap), 0);
     const stats = el.querySelector(".block-stats");
     if (stats) stats.innerHTML = `${doneMin ? `<span>ส่งแล้ว <b>${fmt(doneGood)}</b> ชิ้น${doneNg ? ` · NG ${fmt(doneNg)}` : ""}</span>` : ""}<span>ร่าง <b>${fmt(draftGood)}</b> ชิ้น · ${dur(ev.minutes)}</span>`;
-    const cover = el.querySelector(".cover"); if (cover) cover.textContent = `${coverMin(blk, i)} / ${BLOCK_MIN} นาที`;
+    const cover = el.querySelector(".cover"); if (cover) cover.textContent = `${coverMin(blk, i)} / ${blk.len} นาที / min`;
     const tg = togetherRows(blk);
     el.querySelectorAll("[data-row]").forEach((rowEl) => {
       const on = tg.has(+rowEl.dataset.row); rowEl.classList.toggle("is-together", on);
@@ -762,7 +779,7 @@
       const lastStart = toShift(last.start) ?? blk.from, lastEnd = toShiftEnd(last.end) ?? blk.to;
       let cut = lastEnd;
       if (lastEnd >= blk.to) { cut = Math.max(lastStart + 5, Math.round((lastStart + (lastEnd - lastStart) / 2) / 5) * 5); last.end = clockOf(cut); }
-      if (cut >= blk.to) { setStatus(`ช่วง ${blk.label} เต็ม 120 นาทีแล้ว แก้เวลาสิ้นสุดของรายการก่อนหน้าก่อน`, "error"); return; }
+      if (cut >= blk.to) { setStatus(`ช่วง ${blk.label} เต็มแล้ว แก้เวลาสิ้นสุดของรายการก่อนหน้าก่อน / The slot is full — shorten the previous row first`, "error"); return; }
       const r = newRow(blk, cut, blk.to); r.code = "B"; r.partNo = last.partNo; r.speed = last.speed; blk.rows.push(r);
     }
     if (act === "together") {
@@ -824,26 +841,26 @@
     const cur = shiftNow(), prev = shiftBefore(cur), viewing = { date: $("date").value, shift: $("shift").value };
     const onPrev = sameShift(viewing, prev), onCur = sameShift(viewing, cur);
     const note = onPrev
-      ? `กำลังแสดงกะที่แล้ว ${shiftText(prev)}${prevMissing ? ` · ส่งแล้ว ${6 - prevMissing}/6 ช่วง ยังไม่ครบ` : ""} — ส่งเพิ่มหรือแก้ไขได้ตามปกติ / Showing the previous shift${prevMissing ? ` (${6 - prevMissing}/6 blocks sent)` : ""} — you can still send and edit`
-      : onCur ? `กะปัจจุบัน ${shiftText(cur)} / Current shift${prevMissing ? ` · ⚠ กะที่แล้วส่งแล้ว ${6 - prevMissing}/6 ช่วง ยังไม่ครบ / previous shift has ${6 - prevMissing}/6 blocks sent` : ""}`
+      ? `กำลังแสดงกะที่แล้ว ${shiftText(prev)}${prevMissing ? ` · ส่งแล้ว ${NB - prevMissing}/${NB} ช่วง ยังไม่ครบ` : ""} — ส่งเพิ่มหรือแก้ไขได้ตามปกติ / Showing the previous shift${prevMissing ? ` (${NB - prevMissing}/${NB} blocks sent)` : ""} — you can still send and edit`
+      : onCur ? `กะปัจจุบัน ${shiftText(cur)} / Current shift${prevMissing ? ` · ⚠ กะที่แล้วส่งแล้ว ${NB - prevMissing}/${NB} ช่วง ยังไม่ครบ / previous shift has ${NB - prevMissing}/${NB} blocks sent` : ""}`
       : `กำลังแสดง ${shiftText(viewing)} / Showing an earlier shift — แก้ไขได้ / editable`;
     bar.className = `panel shift-bar${onPrev || (!onCur) ? " shift-bar-past" : ""}${onCur && prevMissing ? " shift-bar-warn" : ""}`;
     bar.innerHTML = `<p>${esc(note)}</p><div class="shift-bar-btns"><button type="button" class="button small${onPrev ? " primary" : ""}" data-go="prev">◀ กะที่แล้ว / Previous shift<small>${esc(shiftText(prev))}</small></button><button type="button" class="button small${onCur ? " primary" : ""}" data-go="cur">กะปัจจุบัน / Current shift<small>${esc(shiftText(cur))}</small></button></div>`;
   }
-  // How many of a shift's six blocks have nothing sent yet (server first, then this device's own record).
+  // How many of a shift's five slots have nothing sent yet (server first, then this device's own record).
   async function missingBlocks(c) {
     const covered = new Set();
-    const label = (t) => { const m = minutesOf(t); if (m === null) return -1; const off = (m - (c.shift === "night" ? 1200 : 480) + 1440) % 1440; return off < 720 ? Math.floor(off / BLOCK_MIN) : -1; };
-    try { ((await get("shiftBlocks", c)).rows || []).forEach((r) => { const i = label(String(r.block || "").slice(0, 5) || r.startTime); if (i >= 0) covered.add(i); }); }
-    catch { try { JSON.parse(localStorage.getItem(`jrtl-shift-blocks-sent-v1:${machineName.toLowerCase()}:${c.date}:${c.shift}`) || "[]").forEach((r) => { const i = label(r.startTime); if (i >= 0) covered.add(i); }); } catch {} }
-    return 6 - covered.size;
+    const add = (r) => SLOTS.place(r, c.shift).forEach((p) => covered.add(p.i));
+    try { ((await get("shiftBlocks", c)).rows || []).forEach(add); }
+    catch { try { JSON.parse(localStorage.getItem(`jrtl-shift-blocks-sent-v1:${machineName.toLowerCase()}:${c.date}:${c.shift}`) || "[]").forEach(add); } catch {} }
+    return NB - covered.size;
   }
   async function checkPreviousShift(autoOpen) {
     const cur = shiftNow(), prev = shiftBefore(cur);
     prevMissing = await missingBlocks(prev);
     const hasDraft = (() => { try { const d = JSON.parse(localStorage.getItem(`jrtl-shift-blocks-v1:${machineName.toLowerCase()}:${prev.date}:${prev.shift}`) || "null"); return Array.isArray(d) && d.some((b) => b && (b.touched || (b.pending || []).length || (b.rows || []).some((r) => r.good !== "" || r.ng !== "" || r.detail))); } catch { return false; } })();
     // Open the previous shift when it was worked on (something sent or a draft) but is not complete.
-    if (autoOpen && prevMissing > 0 && (prevMissing < 6 || hasDraft) && minutesSinceShiftStart(cur) < LATE_HOURS * 60 && sameShift({ date: $("date").value, shift: $("shift").value }, cur)) {
+    if (autoOpen && prevMissing > 0 && (prevMissing < NB || hasDraft) && minutesSinceShiftStart(cur) < LATE_HOURS * 60 && sameShift({ date: $("date").value, shift: $("shift").value }, cur)) {
       goShift(prev);
       setStatus(`กะที่แล้วยังส่งไม่ครบ — เปิดกะ ${shiftText(prev)} ให้ส่งต่อได้เลย / The previous shift is not complete — opened it so you can finish`, "success");
     } else renderShiftBar();
