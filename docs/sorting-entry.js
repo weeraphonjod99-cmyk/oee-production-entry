@@ -1,0 +1,303 @@
+// Sorting section (แผนกคัดงาน) 2-hour report: sign in from the Sorting Section roster, then report each
+// 2-hour block of the shift (parts sorted, good, NG and why, people, problems). Opened from the group's QR.
+(() => {
+  "use strict";
+  const API = "https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec";
+  const SIGN_HOURS = 12;
+  const BLOCK_MIN = 120;
+
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const clean = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+  const num = (v) => { const n = Number(String(v ?? "").replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
+  const fmt = (v, d = 0) => Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const pad = (v) => String(v).padStart(2, "0");
+  const clock = (m) => `${pad(Math.floor((m % 1440) / 60))}:${pad(m % 60)}`;
+  const group = clean(params.get("group")) || "Sorting";
+  const slug = (group.replace(/[^A-Za-z0-9]+/g, "").slice(0, 20) || "grp") + [...group].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+  const signKey = `jrtl-sorting-signer:${group.toLowerCase()}`;
+
+  let roster = [], picked = null, signer = null, products = [], sent = [];
+
+  const bkk = (d = new Date()) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, minute: +p.hour * 60 + +p.minute, time: `${p.hour}:${p.minute}` };
+  };
+  const addDays = (date, n) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const currentShift = () => {
+    const n = bkk();
+    if (n.minute >= 480 && n.minute < 1200) return { date: n.date, shift: "day" };
+    return { date: n.minute < 480 ? addDays(n.date, -1) : n.date, shift: "night" };
+  };
+  const base = (shift) => (shift === "night" ? 1200 : 480);
+  const blocksOf = (shift) => Array.from({ length: 6 }, (_, i) => { const from = base(shift) + i * BLOCK_MIN; return { i, label: `${clock(from)}–${clock(from + BLOCK_MIN)}` }; });
+  const shiftLabel = (s) => (s === "night" ? "กลางคืน / Night 20:00–08:00" : "กลางวัน / Day 08:00–20:00");
+  const dateLabel = (d) => { const [y, m, day] = String(d).split("-"); return y ? `${day}/${m}/${y}` : d; };
+  const setStatus = (text, kind = "") => { const el = $("status"); el.textContent = text; el.className = `status ${kind}`; };
+
+  async function get(action, extra = {}) {
+    const url = new URL(API);
+    Object.entries({ action, ...extra }).forEach(([k, v]) => url.searchParams.set(k, v));
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
+    try { const ans = await (await fetch(url, { cache: "no-store", signal: ctl.signal })).json(); if (ans.ok === false) throw new Error(ans.error || "error"); return ans; }
+    finally { clearTimeout(t); }
+  }
+  async function post(body) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
+    try {
+      const res = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: ctl.signal });
+      const ans = await res.json(); if (ans.ok === false) throw new Error(ans.error || "error"); return ans;
+    } finally { clearTimeout(t); }
+  }
+
+  // ---------- sign in ----------
+  const loadSigner = () => { try { const s = JSON.parse(localStorage.getItem(signKey) || "null"); return s && Date.now() - s.at < SIGN_HOURS * 3600000 ? s : null; } catch { return null; } };
+  const saveSigner = (s) => { signer = { ...s, at: Date.now() }; try { localStorage.setItem(signKey, JSON.stringify(signer)); } catch {} showWork(); };
+  const initials = (name) => [...clean(name).replace(/^(นาย|นางสาว|นาง|น\.ส\.|MR\.|MS\.|MRS\.)\s*/i, "")].slice(0, 2).join("") || "?";
+
+  function renderPeople() {
+    const q = clean($("search").value).toLowerCase(), all = $("all-groups").checked;
+    const list = roster.filter((p) => (all || p.group.toLowerCase() === group.toLowerCase() || !roster.some((x) => x.group.toLowerCase() === group.toLowerCase()))
+      && (!q || [p.name, p.englishName, p.nickname, p.id].some((v) => String(v || "").toLowerCase().includes(q))));
+    $("people").innerHTML = list.map((p) => `<button type="button" class="person${picked?.id === p.id ? " on" : ""}" data-id="${esc(p.id)}"><span class="av">${p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(p.name))}</span><span><b>${esc(p.name)}${p.nickname ? ` (${esc(p.nickname)})` : ""}</b><small>${esc(p.position)} · ${esc(p.group)}</small></span></button>`).join("")
+      || `<p class="hint">ไม่พบชื่อ / No matching name</p>`;
+    $("people").querySelectorAll(".av img").forEach((img) => img.addEventListener("error", () => { img.replaceWith(document.createTextNode(initials(img.closest(".person").querySelector("b").textContent))); }, { once: true }));
+  }
+  async function loadRoster() {
+    try { roster = (await get("sortingRoster")).people || []; renderPeople(); }
+    catch (e) { $("people").innerHTML = `<p class="status error">โหลดรายชื่อไม่สำเร็จ / Could not load names (${esc(e.message)}) — ใช้ “ไม่พบชื่อ” ด้านล่าง / use “Name not listed” below</p>`; $("manual").open = true; }
+  }
+  function showSignin() {
+    $("signin").hidden = false; $("work").hidden = true; $("signer").hidden = true; $("switch").hidden = true;
+    if (!roster.length) loadRoster();
+  }
+  function showWork() {
+    $("signin").hidden = true; $("work").hidden = false; $("confirm").hidden = true; picked = null;
+    $("signer").hidden = false; $("switch").hidden = false;
+    $("signer").textContent = `✔ ${signer.name} (${signer.id})`;
+    renderBlocks();
+  }
+
+  // ---------- blocks ----------
+  const subId = (date, shift, i) => `srt-${date.replace(/-/g, "")}-${shift}-${slug}-${i}`;
+  const draftKey = (date, shift) => `jrtl-sorting-draft:${group.toLowerCase()}:${date}:${shift}`;
+  const readDrafts = () => { try { return JSON.parse(localStorage.getItem(draftKey($("date").value, $("shift").value)) || "{}"); } catch { return {}; } };
+  const writeDraft = (i, data) => { const all = readDrafts(); if (data) all[i] = data; else delete all[i]; try { localStorage.setItem(draftKey($("date").value, $("shift").value), JSON.stringify(all)); } catch {} };
+  const sentOf = (i) => sent.filter((r) => r.submissionId === subId($("date").value, $("shift").value, i));
+  const emptyRow = () => ({ partNo: "", sortedQty: "", ngQty: "", goodQty: "", ngReason: "", workers: "" });
+
+  function stateOf(i) {
+    const cur = currentShift(), date = $("date").value, shift = $("shift").value;
+    if (sentOf(i).length) return "sent";
+    if (date !== cur.date || shift !== cur.shift) return `${date}${shift === "night" ? 2 : 1}` < `${cur.date}${cur.shift === "night" ? 2 : 1}` ? "missing" : "future";
+    const off = (bkk().minute - base(shift) + 1440) % 1440, start = i * BLOCK_MIN;
+    return off < start ? "future" : off < start + BLOCK_MIN ? "now" : "missing";
+  }
+  const CHIP = { sent: ["sent", "ส่งแล้ว / Sent"], now: ["now", "ช่วงนี้ / Now"], missing: ["missing", "ยังไม่ส่ง / Not sent"], future: ["", "ยังไม่ถึง / Upcoming"] };
+
+  function formOf(i) {
+    const draft = readDrafts()[i];
+    if (draft) return draft;
+    const list = sentOf(i);
+    if (list.length) return { rows: list.map((r) => ({ partNo: r.partNo, sortedQty: r.sortedQty, ngQty: r.ngQty, goodQty: r.goodQty, ngReason: r.ngReason, workers: r.workers || "" })), problem: list[0].problem || "" };
+    return { rows: [emptyRow()], problem: "" };
+  }
+  const productName = (part) => products.find((p) => p.partNo.toLowerCase() === clean(part).toLowerCase())?.productName || "";
+
+  function rowHtml(r, n) {
+    const good = r.goodQty === "" || r.goodQty == null ? "" : r.goodQty;
+    const auto = num(r.sortedQty) ? Math.max(0, num(r.sortedQty) - num(r.ngQty)) : "";
+    return `<tr data-n="${n}">
+      <td class="part" data-l="Part No."><input data-f="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="Part No." autocomplete="off"><span class="prod">${esc(productName(r.partNo))}</span></td>
+      <td class="n" data-l="คัด / Sorted"><input data-f="sortedQty" type="number" min="0" inputmode="numeric" value="${esc(r.sortedQty)}"></td>
+      <td class="n" data-l="NG"><input data-f="ngQty" type="number" min="0" inputmode="numeric" value="${esc(r.ngQty)}"></td>
+      <td class="n" data-l="ดี / Good"><input data-f="goodQty" type="number" min="0" inputmode="numeric" value="${esc(good)}" placeholder="${auto === "" ? "" : fmt(auto)}"></td>
+      <td class="reason" data-l="สาเหตุ NG / NG reason"><input data-f="ngReason" value="${esc(r.ngReason)}" placeholder="เช่น รอย บุบ ครีบ / e.g. scratch, dent, burr" maxlength="200"></td>
+      <td class="n" data-l="คน / People"><input data-f="workers" type="number" min="0" inputmode="numeric" value="${esc(r.workers)}"></td>
+      <td><button type="button" class="icon-btn" data-del title="ลบแถว / Remove row">✕</button></td></tr>`;
+  }
+
+  function renderBlocks() {
+    const shift = $("shift").value;
+    $("blocks").innerHTML = blocksOf(shift).map((b) => {
+      const st = stateOf(b.i), f = formOf(b.i), list = sentOf(b.i), [cls, text] = CHIP[st];
+      const by = list[0] ? `${list[0].employeeName}${list[0].employeeId ? ` (${list[0].employeeId})` : ""} · ${String(list[0].updatedAt || list[0].submittedAt || "").replace("T", " ").slice(0, 16)}` : "";
+      return `<article class="block state-${st}" data-i="${b.i}">
+        <header><b>${b.label}</b><span class="chip ${cls}">${text}</span></header>
+        <table class="parts"><thead><tr><th>Part No.</th><th>คัด / Sorted</th><th>NG</th><th>ดี / Good</th><th>สาเหตุ NG / NG reason</th><th>คน / People</th><th></th></tr></thead>
+        <tbody>${f.rows.map(rowHtml).join("")}</tbody></table>
+        <button type="button" class="link-btn" data-add>+ เพิ่มงาน / Add part</button>
+        <label class="problem">ปัญหาในช่วงนี้ / Problems in this block<textarea data-f="problem" maxlength="500" placeholder="เช่น รองานจากเครื่องปั๊ม ขาดคน / e.g. waiting for parts, short of people">${esc(f.problem)}</textarea></label>
+        <div class="block-foot"><span class="block-total"></span>${by ? `<span class="sent-by">ผู้รายงาน / Reported by: ${esc(by)}</span>` : ""}<button type="button" class="button primary small" data-send>${list.length ? "แก้ไขแล้วส่งใหม่ / Resend" : "ส่งช่วงนี้ / Send block"}</button></div>
+      </article>`;
+    }).join("");
+    $("blocks").querySelectorAll(".block").forEach(updateTotal);
+    renderKpis();
+  }
+
+  function readBlock(el) {
+    const rows = [...el.querySelectorAll("tbody tr")].map((tr) => Object.fromEntries([...tr.querySelectorAll("[data-f]")].map((i) => [i.dataset.f, i.value.trim()])));
+    return { rows, problem: el.querySelector("textarea").value.trim() };
+  }
+  function updateTotal(el) {
+    const { rows } = readBlock(el);
+    const sorted = rows.reduce((a, r) => a + num(r.sortedQty), 0), ng = rows.reduce((a, r) => a + num(r.ngQty), 0);
+    el.querySelector(".block-total").innerHTML = `รวม / Total: คัด / Sorted <b>${fmt(sorted)}</b> · NG <b>${fmt(ng)}</b>${sorted ? ` (${fmt(ng / sorted * 100, 1)}%)` : ""}`;
+  }
+  function renderKpis() {
+    const sorted = sent.reduce((a, r) => a + num(r.sortedQty), 0), ng = sent.reduce((a, r) => a + num(r.ngQty), 0), good = sent.reduce((a, r) => a + num(r.goodQty), 0);
+    const blocksSent = new Set(sent.map((r) => r.submissionId)).size;
+    $("kpis").innerHTML = [
+      ["คัดแล้ว / Sorted", fmt(sorted), "ชิ้น / pcs"],
+      ["งานดี / Good", fmt(good), "ชิ้น / pcs"],
+      ["NG", fmt(ng), sorted ? `${fmt(ng / sorted * 100, 1)}% ของที่คัด / of sorted` : "—"],
+      ["ช่วงที่ส่งแล้ว / Blocks sent", `${blocksSent}/6`, shiftLabel($("shift").value)],
+    ].map(([l, v, s]) => `<div class="kpi"><span>${l}</span><strong>${v}</strong><small>${s}</small></div>`).join("");
+  }
+
+  async function loadSent() {
+    $("sum-note").textContent = "กำลังโหลด… / Loading…";
+    try {
+      sent = (await get("sortingBlocks", { date: $("date").value, shift: $("shift").value, group })).rows || [];
+      $("sum-note").textContent = `อัปเดต / Updated ${bkk().time}`;
+    } catch (e) { $("sum-note").textContent = `โหลดไม่สำเร็จ / Could not load (${e.message})`; }
+    if (!$("work").hidden) renderBlocks();
+  }
+
+  async function sendBlock(el) {
+    const i = +el.dataset.i, data = readBlock(el), btn = el.querySelector("[data-send]");
+    if (!signer) return showSignin();
+    const rows = data.rows.filter((r) => r.partNo || num(r.sortedQty) || num(r.ngQty));
+    if (!rows.length) return setStatus("กรุณากรอกอย่างน้อย 1 งาน / Enter at least one part", "error");
+    for (const r of rows) {
+      if (!r.partNo) return setStatus("กรุณาระบุ Part No. ทุกแถว / Every row needs a Part No.", "error");
+      if (!num(r.sortedQty) && !num(r.goodQty)) return setStatus(`${r.partNo}: กรุณากรอกจำนวนที่คัด / enter the quantity sorted`, "error");
+      const sortedQ = num(r.sortedQty) || num(r.goodQty) + num(r.ngQty);
+      if (r.goodQty !== "" && num(r.goodQty) + num(r.ngQty) > sortedQ) return setStatus(`${r.partNo}: ดี + NG มากกว่าจำนวนที่คัด / good + NG is more than sorted`, "error");
+      if (num(r.ngQty) > 0 && !r.ngReason) return setStatus(`${r.partNo}: กรุณาระบุสาเหตุ NG / enter the NG reason`, "error");
+    }
+    const b = blocksOf($("shift").value)[i];
+    btn.disabled = true; setStatus(`กำลังส่ง ${b.label}… / Sending…`);
+    try {
+      await post({ action: "saveSortingBlock", payload: {
+        submissionId: subId($("date").value, $("shift").value, i), date: $("date").value, shift: $("shift").value, group, block: b.label,
+        employeeId: signer.id, employeeName: signer.name, problem: data.problem,
+        rows: rows.map((r) => ({ ...r, productName: productName(r.partNo) })),
+      } });
+      writeDraft(i, null);
+      setStatus(`ส่ง ${b.label} แล้ว / Sent ✔`, "success");
+      await loadSent();
+    } catch (e) { setStatus(`ส่งไม่สำเร็จ / Send failed: ${e.message}`, "error"); }
+    finally { btn.disabled = false; }
+  }
+
+  // ---------- shift report ----------
+  function printReport() {
+    const date = $("date").value, shift = $("shift").value, issued = bkk();
+    if (!sent.length && !confirm("กะนี้ยังไม่มีรายการที่ส่ง ต้องการพิมพ์ใบเปล่าหรือไม่? / Nothing sent in this shift yet. Print an empty sheet?")) return;
+    const sum = (l, k) => l.reduce((a, r) => a + num(r[k]), 0);
+    const body = blocksOf(shift).map((b) => {
+      const list = sentOf(b.i);
+      if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="8">— ไม่มีรายงาน / No report —</td></tr>`;
+      return list.map((r, n) => `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${b.label}</td>` : ""}<td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
+    }).join("");
+    const parts = [...new Set(sent.map((r) => r.partNo))].map((p) => { const l = sent.filter((r) => r.partNo === p); return [p, l[0].productName || "", sum(l, "sortedQty"), sum(l, "goodQty"), sum(l, "ngQty")]; });
+    const reasons = {}; sent.filter((r) => num(r.ngQty) > 0).forEach((r) => { const k = clean(r.ngReason) || "ไม่ระบุ / Not given"; reasons[k] = (reasons[k] || 0) + num(r.ngQty); });
+    const people = [...new Set(sent.map((r) => `${r.employeeName}${r.employeeId ? ` (${r.employeeId})` : ""}`))];
+    const S = sum(sent, "sortedQty"), G = sum(sent, "goodQty"), N = sum(sent, "ngQty");
+    const doc = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบรายงานคัดงาน-${esc(group)}-${date}-${shift}</title><style>
+      @page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;color:#0f2a44;font-size:10.5px;margin:0}
+      .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0f2a44;padding-bottom:6px}.hd h1{margin:0;font-size:18px}.hd p{margin:2px 0 0;color:#4a647d}.hd .r{text-align:right}
+      .meta,.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.meta div{border:1px solid #c9d8e8;border-radius:5px;padding:5px 7px}.kp div{background:#f1f6fb;border-radius:5px;padding:6px 8px}.meta span,.kp span{display:block;color:#5b7690;font-size:9px}.meta b{font-size:12px}.kp b{font-size:15px}
+      table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #c9d8e8;padding:3px 5px;vertical-align:top}th{background:#0f2a44;color:#fff;font-size:9.5px;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.blk{font-weight:700;background:#f1f6fb;white-space:nowrap}tr.empty td{color:#8aa0b5;text-align:center}tr.empty td.blk{text-align:left;color:#0f2a44}small{color:#5b7690}
+      h2{font-size:12px;margin:10px 0 2px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}.sign div{border-top:1px solid #0f2a44;padding-top:4px;text-align:center;color:#4a647d}tfoot td{font-weight:700;background:#f1f6fb}.ft{margin-top:10px;color:#7890a6;font-size:9px}
+    </style></head><body>
+      <div class="hd"><div><h1>ใบรายงานคัดงานประจำกะ / Sorting Shift Report</h1><p>แผนกคัดงาน / Sorting Section · JRTL-PS</p></div><div class="r"><b>${esc(group)}</b><p>พิมพ์ / Printed ${dateLabel(issued.date)} ${issued.time}</p></div></div>
+      <div class="meta"><div><span>กลุ่ม / Group</span><b>${esc(group)}</b></div><div><span>วันที่ผลิต / Date</span><b>${dateLabel(date)}</b></div><div><span>กะ / Shift</span><b>${shiftLabel(shift)}</b></div><div><span>ผู้รายงาน / Reported by</span><b>${esc(people.join(", ") || "—")}</b></div></div>
+      <div class="kp"><div><span>คัดแล้ว / Sorted</span><b>${fmt(S)}</b></div><div><span>งานดี / Good</span><b>${fmt(G)}</b></div><div><span>NG</span><b>${fmt(N)}</b></div><div><span>% NG</span><b>${S ? fmt(N / S * 100, 1) + "%" : "—"}</b></div></div>
+      <table><thead><tr><th>ช่วง / Block</th><th>Part No.</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th class="n">คน / People</th><th>ปัญหา / Problems</th><th>ผู้รายงาน / Reported by</th></tr></thead><tbody>${body}</tbody>
+      <tfoot><tr><td colspan="2">รวมทั้งกะ / Shift total</td><td class="n">${fmt(S)}</td><td class="n">${fmt(G)}</td><td class="n">${fmt(N)}</td><td colspan="4"></td></tr></tfoot></table>
+      <div class="two"><div><h2>สรุปตามงาน / By part</h2><table><thead><tr><th>Part No.</th><th>รุ่น / Product</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th></tr></thead><tbody>${parts.map(([p, n, s, g, x]) => `<tr><td>${esc(p)}</td><td>${esc(n)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td></tr>`).join("") || `<tr class="empty"><td colspan="5">—</td></tr>`}</tbody></table></div>
+      <div><h2>สาเหตุ NG / NG reasons</h2><table><thead><tr><th>สาเหตุ / Reason</th><th class="n">ชิ้น / pcs</th></tr></thead><tbody>${Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${fmt(v)}</td></tr>`).join("") || `<tr class="empty"><td colspan="2">ไม่มี NG / No NG</td></tr>`}</tbody></table></div></div>
+      <div class="sign"><div>ผู้รายงาน / Reporter</div><div>หัวหน้างาน / Leader</div><div>QC / ผู้ตรวจสอบ / Checker</div></div>
+      <p class="ft">ดี = คัด − NG เมื่อไม่ได้กรอก / Good = sorted − NG when not entered</p>
+    </body></html>`;
+    const frame = $("print-frame");
+    frame.onload = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { setStatus("เปิดหน้าพิมพ์ไม่ได้ / Could not open print", "error"); } };
+    frame.srcdoc = doc;
+    setStatus("เลือก “บันทึกเป็น PDF / Save as PDF” ในหน้าต่างพิมพ์ / Choose “Save as PDF” in the print window", "success");
+  }
+
+  // ---------- products ----------
+  const parseCsv = (csv) => {
+    const out = []; let row = [], field = "", q = false;
+    for (let i = 0; i < csv.length; i++) { const ch = csv[i];
+      if (ch === '"') { if (q && csv[i + 1] === '"') { field += '"'; i++; } else q = !q; }
+      else if (ch === "," && !q) { row.push(field); field = ""; }
+      else if ((ch === "\n" || ch === "\r") && !q) { if (ch === "\r" && csv[i + 1] === "\n") i++; row.push(field); if (row.some(Boolean)) out.push(row); row = []; field = ""; }
+      else field += ch; }
+    row.push(field); if (row.some(Boolean)) out.push(row);
+    const hd = (out.shift() || []).map((x) => x.replace(/^﻿/, "")); return out.map((v) => Object.fromEntries(hd.map((k, i) => [k, v[i] || ""])));
+  };
+  async function loadProducts() {
+    try {
+      const seen = new Map();
+      parseCsv(await (await fetch("./assets/machine-time-sheet-products.csv", { cache: "no-store" })).text()).forEach((p) => { const k = clean(p.partNo).toLowerCase(); if (k && !seen.has(k)) seen.set(k, { partNo: clean(p.partNo), productName: clean(p.productName) }); });
+      products = [...seen.values()].sort((a, b) => a.partNo.localeCompare(b.partNo));
+      $("part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
+    } catch {}
+  }
+
+  // ---------- events ----------
+  function init() {
+    document.title = `รายงานคัดงาน / Sorting report · ${group}`;
+    $("group-name").textContent = `คัดงาน / Sorting · ${group}`;
+    $("group").value = group;
+    const cur = currentShift(); $("date").value = clean(params.get("date")) || cur.date; $("shift").value = params.get("shift") === "night" || params.get("shift") === "day" ? params.get("shift") : cur.shift;
+    $("search").addEventListener("input", renderPeople);
+    $("all-groups").addEventListener("change", renderPeople);
+    $("people").addEventListener("click", (e) => {
+      const b = e.target.closest(".person"); if (!b) return;
+      picked = roster.find((p) => p.id === b.dataset.id); renderPeople();
+      $("confirm").hidden = false; $("confirm-error").textContent = ""; $("confirm-id").value = "";
+      $("confirm-name").textContent = `${picked.name}${picked.nickname ? ` (${picked.nickname})` : ""} · ${picked.group}`;
+      $("confirm-id").focus();
+    });
+    const confirmPick = () => {
+      if (!picked) return;
+      if (clean($("confirm-id").value).toLowerCase() !== picked.id.toLowerCase()) { $("confirm-error").textContent = "รหัสพนักงานไม่ตรงกับชื่อที่เลือก / The employee ID does not match the name"; return; }
+      saveSigner({ id: picked.id, name: picked.name });
+    };
+    $("confirm-ok").addEventListener("click", confirmPick);
+    $("confirm-id").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmPick(); });
+    $("confirm-cancel").addEventListener("click", () => { picked = null; $("confirm").hidden = true; renderPeople(); });
+    $("manual-ok").addEventListener("click", () => {
+      const name = clean($("manual-name").value), id = clean($("manual-id").value);
+      if (name.length < 2 || id.length < 2) { alert("กรุณากรอกชื่อและรหัสพนักงาน / Enter your name and employee ID"); return; }
+      saveSigner({ id, name, manual: true });
+    });
+    $("switch").addEventListener("click", () => { try { localStorage.removeItem(signKey); } catch {} signer = null; showSignin(); });
+    $("print").addEventListener("click", printReport);
+    $("now").addEventListener("click", () => { const c = currentShift(); $("date").value = c.date; $("shift").value = c.shift; renderBlocks(); loadSent(); });
+    ["date", "shift"].forEach((id) => $(id).addEventListener("change", () => { renderBlocks(); loadSent(); }));
+    $("blocks").addEventListener("input", (e) => {
+      const el = e.target.closest(".block"); if (!el) return;
+      if (e.target.dataset.f === "partNo") e.target.parentElement.querySelector(".prod").textContent = productName(e.target.value);
+      if (e.target.dataset.f === "sortedQty" || e.target.dataset.f === "ngQty") { const tr = e.target.closest("tr"); const s = num(tr.querySelector('[data-f="sortedQty"]').value); tr.querySelector('[data-f="goodQty"]').placeholder = s ? fmt(Math.max(0, s - num(tr.querySelector('[data-f="ngQty"]').value))) : ""; }
+      writeDraft(+el.dataset.i, readBlock(el)); updateTotal(el);
+    });
+    $("blocks").addEventListener("click", (e) => {
+      const el = e.target.closest(".block"); if (!el) return;
+      if (e.target.closest("[data-add]")) { el.querySelector("tbody").insertAdjacentHTML("beforeend", rowHtml(emptyRow(), el.querySelectorAll("tbody tr").length)); writeDraft(+el.dataset.i, readBlock(el)); }
+      else if (e.target.closest("[data-del]")) { const rows = el.querySelectorAll("tbody tr"); if (rows.length > 1) e.target.closest("tr").remove(); else rows[0].querySelectorAll("input").forEach((i) => { i.value = ""; }); writeDraft(+el.dataset.i, readBlock(el)); updateTotal(el); }
+      else if (e.target.closest("[data-send]")) sendBlock(el);
+    });
+    signer = loadSigner();
+    if (signer) showWork(); else showSignin();
+    loadProducts().then(() => { if (!$("work").hidden) renderBlocks(); });
+    loadSent();
+    setInterval(() => { if (!document.hidden && !$("work").hidden && !document.activeElement?.closest?.(".block")) loadSent(); }, 120000);
+  }
+  init();
+})();
