@@ -48,6 +48,10 @@ test("Part Nos. the capacity master lists differently for the machine get the ma
   assert.equal(app.capacityPartFor_(capacity, "TM-867A-1"), ""); // already listed
   assert.equal(app.capacityPartFor_(capacity, "TH-538A-2"), ""); // two master parts fit
   assert.equal(app.capacityPartFor_(capacity, "5037025-AA"), ""); // not in the master at all
+  const revs = [{ partNo: "SB-092B-1-1" }, { partNo: "5038788-AB" }, { partNo: "48187053" }];
+  assert.equal(app.capacityPartFor_(revs, "SB-092B-1-2"), ""); // a changed character is another part
+  assert.equal(app.capacityPartFor_(revs, "5038788-AC"), "");
+  assert.equal(app.capacityPartFor_(revs, "48187059"), "");
   const history = [{ partNo: "TM-860A-1", productName: "OUTER", toolingNo: "" }, { partNo: "TM-860A-1", productName: "OUTER", toolingNo: "" }];
   const out = plain(app.canonicalizeSubmissionPartsFromRows_({ partNo: "TM-860", productName: "TM-860", toolingNo: "" }, history, capacity));
   assert.equal(out.partNo, "TM-860A-1");
