@@ -14,9 +14,17 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const pad = (v) => String(v).padStart(2, "0");
   const clock = (m) => `${pad(Math.floor((m % 1440) / 60))}:${pad(m % 60)}`;
-  const group = clean(params.get("group")) || "Sorting";
-  const slug = (group.replace(/[^A-Za-z0-9]+/g, "").slice(0, 20) || "grp") + [...group].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
-  const signKey = `jrtl-sorting-signer:${group.toLowerCase()}`;
+  // One QR for the whole section: the group comes from the employee who signs in. Old QRs with ?group= still pin a group.
+  const fixedGroup = clean(params.get("group"));
+  const slugOf = (g) => (g.replace(/[^A-Za-z0-9]+/g, "").slice(0, 20) || "grp") + [...g].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+  let group = fixedGroup || "Sorting 1", slug = slugOf(group);
+  const signKey = fixedGroup ? `jrtl-sorting-signer:${fixedGroup.toLowerCase()}` : "jrtl-sorting-signer";
+  const setGroup = (g) => {
+    group = clean(g) || fixedGroup || "Sorting 1"; slug = slugOf(group);
+    document.title = `รายงานคัดงาน / Sorting report · ${group}`;
+    $("group-name").textContent = `คัดงาน / Sorting · ${group}`;
+    $("group").value = group;
+  };
 
   let unlocked = false, roster = [], picked = null, signer = null, products = [], sent = [], report = null, viewOnly = params.get("view") === "1";
   const MAX_PHOTOS = 6;
@@ -56,24 +64,36 @@
 
   // ---------- sign in ----------
   const loadSigner = () => { try { const s = JSON.parse(localStorage.getItem(signKey) || "null"); return s && Date.now() - s.at < SIGN_HOURS * 3600000 ? s : null; } catch { return null; } };
-  const saveSigner = (s) => { signer = { ...s, at: Date.now() }; try { localStorage.setItem(signKey, JSON.stringify(signer)); } catch {} showWork(); };
+  const saveSigner = (s) => {
+    signer = { ...s, group: fixedGroup || clean(s.group) || group, at: Date.now() };
+    try { localStorage.setItem(signKey, JSON.stringify(signer)); } catch {}
+    if (signer.group !== group) { setGroup(signer.group); unlocked = false; report = null; sent = []; photoState.clear(); loadSent(); if (!params.get("date")) checkPrevious(); }
+    showWork();
+  };
+  const groupChoices = () => [...new Set([fixedGroup, "Sorting 1", "Sorting 2", ...roster.map((p) => p.group)].map(clean))].filter(Boolean);
+  function fillManualGroups() {
+    const sel = $("manual-group"), cur = sel.value || group;
+    sel.innerHTML = groupChoices().map((g) => `<option value="${esc(g)}"${g === cur ? " selected" : ""}>${esc(g)}</option>`).join("");
+    sel.disabled = !!fixedGroup;
+  }
   const initials = (name) => [...clean(name).replace(/^(นาย|นางสาว|นาง|น\.ส\.|MR\.|MS\.|MRS\.)\s*/i, "")].slice(0, 2).join("") || "?";
 
   function renderPeople() {
     const q = clean($("search").value).toLowerCase(), all = $("all-groups").checked;
-    const list = roster.filter((p) => (all || p.group.toLowerCase() === group.toLowerCase() || !roster.some((x) => x.group.toLowerCase() === group.toLowerCase()))
+    const list = roster.filter((p) => (all || !fixedGroup || p.group.toLowerCase() === group.toLowerCase() || !roster.some((x) => x.group.toLowerCase() === group.toLowerCase()))
       && (!q || [p.name, p.englishName, p.nickname, p.id].some((v) => String(v || "").toLowerCase().includes(q))));
     $("people").innerHTML = list.map((p) => `<button type="button" class="person${picked?.id === p.id ? " on" : ""}" data-id="${esc(p.id)}"><span class="av">${p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(p.name))}</span><span><b>${esc(p.name)}${p.nickname ? ` (${esc(p.nickname)})` : ""}</b><small>${esc(p.position)} · ${esc(p.group)}</small></span></button>`).join("")
       || `<p class="hint">ไม่พบชื่อ / No matching name</p>`;
     $("people").querySelectorAll(".av img").forEach((img) => img.addEventListener("error", () => { img.replaceWith(document.createTextNode(initials(img.closest(".person").querySelector("b").textContent))); }, { once: true }));
   }
   async function loadRoster() {
-    try { roster = (await get("sortingRoster")).people || []; renderPeople(); }
+    try { roster = (await get("sortingRoster")).people || []; renderPeople(); fillManualGroups(); }
     catch (e) { $("people").innerHTML = `<p class="status error">โหลดรายชื่อไม่สำเร็จ / Could not load names (${esc(e.message)}) — ใช้ “ไม่พบชื่อ” ด้านล่าง / use “Name not listed” below</p>`; $("manual").open = true; }
   }
   function showSignin() {
     viewOnly = false; document.body.classList.remove("view-only");
     $("signin").hidden = false; $("work").hidden = true; $("signer").hidden = true; $("switch").hidden = true;
+    fillManualGroups();
     if (!roster.length) loadRoster();
   }
   function showWork() {
@@ -92,7 +112,7 @@
     if (!roster.length) loadRoster().then(renderViewGroups);
   }
   function renderViewGroups() {
-    const groups = [...new Set(["Sorting 1", "Sorting 2", group, ...roster.map((p) => p.group)])].filter(Boolean);
+    const groups = [...new Set([...groupChoices(), group])];
     $("view-groups").innerHTML = groups.map((g) => { const u = new URL(location.href); u.searchParams.set("group", g); u.searchParams.set("view", "1"); return `<a href="${esc(u.href)}" class="${g.toLowerCase() === group.toLowerCase() ? "on" : ""}">${esc(g)}</a>`; }).join("");
   }
 
@@ -395,9 +415,9 @@
 
   // ---------- events ----------
   function init() {
-    document.title = `รายงานคัดงาน / Sorting report · ${group}`;
-    $("group-name").textContent = `คัดงาน / Sorting · ${group}`;
-    $("group").value = group;
+    signer = loadSigner();
+    setGroup(signer?.group || group);
+    $("all-groups").closest("label").hidden = !fixedGroup;
     const cur = currentShift(); $("date").value = clean(params.get("date")) || cur.date; $("shift").value = params.get("shift") === "night" || params.get("shift") === "day" ? params.get("shift") : cur.shift;
     $("search").addEventListener("input", renderPeople);
     $("all-groups").addEventListener("change", renderPeople);
@@ -411,7 +431,7 @@
     const confirmPick = () => {
       if (!picked) return;
       if (clean($("confirm-id").value).toLowerCase() !== picked.id.toLowerCase()) { $("confirm-error").textContent = "รหัสพนักงานไม่ตรงกับชื่อที่เลือก / The employee ID does not match the name"; return; }
-      saveSigner({ id: picked.id, name: picked.name });
+      saveSigner({ id: picked.id, name: picked.name, group: picked.group });
     };
     $("confirm-ok").addEventListener("click", confirmPick);
     $("confirm-id").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmPick(); });
@@ -419,7 +439,7 @@
     $("manual-ok").addEventListener("click", () => {
       const name = clean($("manual-name").value), id = clean($("manual-id").value);
       if (name.length < 2 || id.length < 2) { alert("กรุณากรอกชื่อและรหัสพนักงาน / Enter your name and employee ID"); return; }
-      saveSigner({ id, name, manual: true });
+      saveSigner({ id, name, group: $("manual-group").value, manual: true });
     });
     $("switch").addEventListener("click", () => { try { localStorage.removeItem(signKey); } catch {} signer = null; showSignin(); });
     $("print").addEventListener("click", () => printReport());
@@ -452,7 +472,6 @@
         el.querySelector("[data-photos]").innerHTML = photosHtml(+el.dataset.i);
       }
     });
-    signer = loadSigner();
     if (viewOnly) showView(); else if (signer) showWork(); else showSignin();
     if (!params.get("date")) checkPrevious();
     loadProducts().then(() => { if (!$("work").hidden) renderBlocks(); });
