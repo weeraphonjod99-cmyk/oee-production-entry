@@ -2,8 +2,8 @@
 // so it never touches the main JRTL-PS app. Keeps the page, script, style and icons for offline
 // opening (network first, cached copy when offline). The parts data itself is cached by
 // spare-parts.js in localStorage; saving a move still needs the network.
-const CACHE = "jrtl-spare-parts-app-v4";
-const SHELL = ["./spare-parts.html?app=1", "./spare-parts.css?v=sp-20261216g", "./spare-parts.js?v=sp-20261216g", "./spare-parts-icon-192.png", "./spare-parts-icon-512.png", "./spare-parts.webmanifest"];
+const CACHE = "jrtl-spare-parts-app-v5";
+const SHELL = ["./spare-parts.html?app=1", "./spare-parts.css?v=sp-photos-20261216", "./spare-parts.js?v=sp-photos-20261216", "./spare-parts-icon-192.png", "./spare-parts-icon-512.png", "./spare-parts.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -18,6 +18,12 @@ self.addEventListener("fetch", (e) => {
     fetch(e.request).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
       return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch: url.pathname.endsWith(".html") }).then((hit) => hit || caches.match("./spare-parts.html?app=1")))
+    }).catch(async () => {
+      // Offline: the exact copy, else the same file under another ?v= version; the page only for page loads.
+      const hit = (await caches.match(e.request)) || (await caches.match(e.request, { ignoreSearch: true }));
+      if (hit) return hit;
+      if (e.request.mode === "navigate") return caches.match("./spare-parts.html?app=1", { ignoreSearch: true });
+      return Response.error();
+    })
   );
 });
