@@ -64,6 +64,10 @@
     "จับคู่ลูกค้าจากทะเบียนแม่พิมพ์แล้ว · สีเทา = ชิ้นงานที่ยังหาลูกค้าในทะเบียนแม่พิมพ์ไม่พบ": "Customers matched from the mold registry · grey = parts with no customer found",
     "กำลังจับคู่ลูกค้าจากทะเบียนแม่พิมพ์…": "Matching customers from the mold registry…",
     "รายเดือน": "Monthly",
+    "OEE เฉลี่ย": "Avg OEE",
+    "OEE เดือนล่าสุด": "Latest month OEE",
+    "OEE (%) · เส้นประ ={n}": "OEE (%) · dashed = {n}",
+    "OEE · เส้นประ{n}": "OEE · dashed {n}",
     "รายสัปดาห์": "Weekly",
     "รายวัน": "Daily",
     "■ ผลผลิตจริง": "■ Actual output",
@@ -330,7 +334,9 @@
   const SKIP = "script,style,textarea,input,code,pre,[contenteditable],[data-no-bilingual]";
   const translateNode = node => {
     const text = node.nodeValue;
-    if (!text || !THAI.test(text) || LATIN.test(text)) return;
+    if (!text || !THAI.test(text)) return;
+    // Text with Latin letters is usually already bilingual; only exact dictionary keys (e.g. "OEE เฉลี่ย") pass.
+    if (LATIN.test(text) && !EN[normalize(text).key]) return;
     const parent = node.parentElement;
     if (!parent || parent.closest(SKIP)) return;
     // An element that already carries its own English (in any other text inside it) is bilingual.
