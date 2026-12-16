@@ -18,7 +18,7 @@
   const slug = (group.replace(/[^A-Za-z0-9]+/g, "").slice(0, 20) || "grp") + [...group].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
   const signKey = `jrtl-sorting-signer:${group.toLowerCase()}`;
 
-  let roster = [], picked = null, signer = null, products = [], sent = [], report = null, viewOnly = params.get("view") === "1";
+  let unlocked = false, roster = [], picked = null, signer = null, products = [], sent = [], report = null, viewOnly = params.get("view") === "1";
 
   const bkk = (d = new Date()) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
@@ -98,7 +98,9 @@
   const draftKey = (date, shift) => `jrtl-sorting-draft:${group.toLowerCase()}:${date}:${shift}`;
   const readDrafts = () => { try { return JSON.parse(localStorage.getItem(draftKey($("date").value, $("shift").value)) || "{}"); } catch { return {}; } };
   const writeDraft = (i, data) => { const all = readDrafts(); if (data) all[i] = data; else delete all[i]; try { localStorage.setItem(draftKey($("date").value, $("shift").value), JSON.stringify(all)); } catch {} };
-  const sentOf = (i) => sent.filter((r) => r.submissionId === subId($("date").value, $("shift").value, i));
+  // A block's sent rows: by its id, or by its time label (rows sent from another link or device still count).
+  const sentOf = (i) => { const id = subId($("date").value, $("shift").value, i), label = blocksOf($("shift").value)[i]?.label;
+    return sent.filter((r) => r.submissionId === id || String(r.block || "").replace("-", "–") === label); };
   const emptyRow = () => ({ partNo: "", sortedQty: "", ngQty: "", goodQty: "", ngReason: "", workers: "" });
 
   function stateOf(i) {
@@ -136,7 +138,7 @@
     const shift = $("shift").value;
     $("blocks").innerHTML = blocksOf(shift).map((b) => {
       const st = stateOf(b.i), f = formOf(b.i), list = sentOf(b.i), [cls, text] = CHIP[st];
-      const by = list[0] ? `${list[0].employeeName}${list[0].employeeId ? ` (${list[0].employeeId})` : ""} · ${String(list[0].updatedAt || list[0].submittedAt || "").replace("T", " ").slice(0, 16)}` : "";
+      const by = list[0] ? `${list[0].employeeName}${list[0].employeeId ? ` (${list[0].employeeId})` : ""} · ${stamp(list[0].updatedAt || list[0].submittedAt)}` : "";
       return `<article class="block state-${st}" data-i="${b.i}">
         <header><b>${b.label}</b><span class="chip ${cls}">${text}</span></header>
         <table class="parts"><thead><tr><th>Part No.</th><th>คัด / Sorted</th><th>NG</th><th>ดี / Good</th><th>สาเหตุ NG / NG reason</th><th>คน / People</th><th></th></tr></thead>
@@ -147,7 +149,9 @@
       </article>`;
     }).join("");
     $("blocks").querySelectorAll(".block").forEach(updateTotal);
-    if (viewOnly) $("blocks").querySelectorAll("input,textarea").forEach((i) => { i.disabled = true; });
+    const locked = viewOnly || (report && !unlocked);
+    $("blocks").classList.toggle("locked", !!locked);
+    if (locked) $("blocks").querySelectorAll("input,textarea").forEach((i) => { i.disabled = true; });
     renderKpis(); renderClose();
   }
 
@@ -221,7 +225,7 @@
       const el = $("prev-note");
       el.innerHTML = `<span>กะก่อนหน้า ${esc(dateLabel(p.date))} ${esc(shiftLabel(p.shift))} ยังไม่ได้ปิดกะ / The previous shift has not been closed</span><button type="button" class="button small">เปิดกะก่อนหน้า / Open previous shift</button>`;
       el.hidden = false;
-      el.querySelector("button").addEventListener("click", () => { $("date").value = p.date; $("shift").value = p.shift; el.hidden = true; renderBlocks(); loadSent(); });
+      el.querySelector("button").addEventListener("click", () => { $("date").value = p.date; $("shift").value = p.shift; el.hidden = true; unlocked = false; report = null; renderBlocks(); loadSent(); });
     } catch {}
   }
 
@@ -234,8 +238,11 @@
   function renderClose() {
     const el = $("close-shift"); if (!el) return;
     if (report) {
-      el.className = "close-shift done";
-      el.innerHTML = `<div class="cs-head"><b>✔ บันทึกใบรายงานกะแล้ว / Shift report saved</b><div class="cs-actions"><button type="button" class="button small" data-open-report>⤓ เปิดใบรายงาน / Open report</button>${viewOnly ? "" : `<button type="button" class="button small" data-close>บันทึกใหม่ / Save again</button>`}</div></div>
+      // Edited after closing: the saved report no longer matches what was sent.
+      const stale = sent.some((r) => String(r.updatedAt || r.submittedAt || "") > String(report.closedAt || ""));
+      el.className = `close-shift done${stale ? " stale" : ""}`;
+      el.innerHTML = `<div class="cs-head"><b>${stale ? "⚠ มีการแก้ไขหลังปิดกะ กด “บันทึกใหม่” / Edited after closing, tap “Save again”" : "✔ บันทึกใบรายงานกะแล้ว / Shift report saved"}</b><div class="cs-actions"><button type="button" class="button small" data-open-report>⤓ เปิดใบรายงาน / Open report</button>${viewOnly ? "" : `${unlocked ? "" : `<button type="button" class="button small" data-unlock>🔓 เปิดแก้ไข / Reopen to edit</button>`}<button type="button" class="button small${stale ? " good" : ""}" data-close>บันทึกใหม่ / Save again</button>`}</div></div>
+        ${!viewOnly && !unlocked ? `<div class="cs-msg">🔒 กะนี้ปิดแล้ว แก้ไขไม่ได้จนกว่าจะกด “เปิดแก้ไข” / This shift is closed; tap “Reopen to edit” to change it</div>` : ""}
         <div class="cs-msg">ปิดกะโดย / Closed by ${esc(report.closedByName)}${report.closedById ? ` (${esc(report.closedById)})` : ""} · ${esc(stamp(report.closedAt))} · ส่งแล้ว / Sent ${esc(report.blocksSent)}/6${report.missingBlocks ? ` · ไม่ได้ส่ง / Not sent: ${esc(report.missingBlocks)}` : ""}${report.note ? `<br>หมายเหตุ / Note: ${esc(report.note)}` : ""}</div>`;
       return;
     }
@@ -262,7 +269,7 @@
     setStatus("กำลังบันทึกใบรายงานกะ… / Saving the shift report…");
     try {
       const ans = await post({ action: "saveSortingShiftReport", payload: { date, shift, group, employeeId: signer.id, employeeName: signer.name, note: clean($("close-note")?.value) || report?.note || "" } });
-      report = ans.report || null;
+      report = ans.report || null; unlocked = false;
       setStatus("บันทึกใบรายงานกะแล้ว ✔ / Shift report saved ✔", "success");
       await loadSent();
       printReport(win);
@@ -361,10 +368,10 @@
     $("print").addEventListener("click", () => printReport());
     $("view-only").addEventListener("click", () => { const u = new URL(location.href); u.searchParams.set("view", "1"); history.replaceState(null, "", u); showView(); });
     $("view-signin").addEventListener("click", () => { const u = new URL(location.href); u.searchParams.delete("view"); history.replaceState(null, "", u); signer = loadSigner(); if (signer) showWork(); else showSignin(); });
-    $("close-shift").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeShift(); else if (e.target.closest("[data-open-report]")) printReport(); });
-    $("prev").addEventListener("click", () => { const p = prevShift($("date").value, $("shift").value); $("date").value = p.date; $("shift").value = p.shift; renderBlocks(); loadSent(); });
-    $("now").addEventListener("click", () => { const c = currentShift(); $("date").value = c.date; $("shift").value = c.shift; renderBlocks(); loadSent(); });
-    ["date", "shift"].forEach((id) => $(id).addEventListener("change", () => { renderBlocks(); loadSent(); }));
+    $("close-shift").addEventListener("click", (e) => { if (e.target.closest("[data-unlock]")) { unlocked = true; renderBlocks(); setStatus("เปิดแก้ไขแล้ว แก้ไขเสร็จให้กด “บันทึกใหม่” / Editing reopened; tap “Save again” when done", "success"); } else if (e.target.closest("[data-close]")) closeShift(); else if (e.target.closest("[data-open-report]")) printReport(); });
+    $("prev").addEventListener("click", () => { unlocked = false; report = null; const p = prevShift($("date").value, $("shift").value); $("date").value = p.date; $("shift").value = p.shift; renderBlocks(); loadSent(); });
+    $("now").addEventListener("click", () => { unlocked = false; report = null; const c = currentShift(); $("date").value = c.date; $("shift").value = c.shift; renderBlocks(); loadSent(); });
+    ["date", "shift"].forEach((id) => $(id).addEventListener("change", () => { unlocked = false; report = null; renderBlocks(); loadSent(); }));
     $("blocks").addEventListener("input", (e) => {
       const el = e.target.closest(".block"); if (!el) return;
       if (e.target.dataset.f === "partNo") e.target.parentElement.querySelector(".prod").textContent = productName(e.target.value);
