@@ -15,7 +15,7 @@ test("a correct row passes; a broken formula, a wrong OEE value and a missing sp
   const mk = (i, o) => {
     const v = Array(width).fill(""), f = Array(width - 15).fill("");
     const row = first + i;
-    Object.assign(v, { 1: "2026-12-15", 2: "白", 3: "OUTER", 4: "TM-860A-1", 5: "-", 6: 400, 8: 30 });
+    Object.assign(v, { 1: `2026-12-1${i}`, 2: "白", 3: "OUTER", 4: "TM-860A-1", 5: "-", 6: 400, 8: 30 });
     v[24] = 3800; v[25] = 50; v[28] = 10; v[29] = 1;
     const A = 400 / 430, P = 3850 / 10 / 400, Q = 3800 / 3850;
     v[34] = A; v[32] = P; v[33] = Q; v[35] = A * P * Q;
@@ -38,4 +38,22 @@ test("a correct row passes; a broken formula, a wrong OEE value and a missing sp
   assert.equal(s.noSpeed, 1);
   assert.ok(s.samples.value.some((x) => x.row === first + 2));
   assert.ok(!s.samples.value.some((x) => x.row === first));
+});
+
+test("rows of one shift that pass 630 − ΣX are scaled together, and A stays at or under 100%", () => {
+  const layout = { hasStep: false, date: 2, shift: 3, productName: 4, partNo: 5, normalSlot: 6, downtimeStart: 7, normalMinutes: 15,
+    goodQty: 24, ngQty: 25, testQty: 26, totalQty: 27, theoreticalImpulse: 28, cavityQty: 29, theoreticalEffectiveTime: 30,
+    totalProductionTime: 31, equipmentUtilizationRate: 32, passRate: 33, timeUtilizationRate: 34, oeeRate: 35 };
+  const first = vm.runInContext("OEE_FIRST_DATA_ROW", context);
+  const mk = (run, down) => { const v = Array(35).fill(""); Object.assign(v, { 1: "2026-12-15", 2: "白", 3: "X", 4: "P1", 5: run, 6: down }); v[23] = run * 10; v[27] = 10; v[28] = 1; return v; };
+  const rows = [mk(500, 100), mk(300, 300)]; // entered 1,200 min in one shift → × 630/1200
+  rows.forEach((v) => { const ppt = (v[5] + v[6]) * 630 / 1200, A = Math.min(1, v[5] / ppt); v[31] = 1; v[32] = 1; v[33] = A; v[34] = A; });
+  const sheet = { getName: () => "9#", getLastRow: () => first + 1, getRange: (r, c, n, w) => ({ getValues: () => rows.map((v) => v.slice(c - 1, c - 1 + w)), getFormulas: () => rows.map(() => Array(w).fill("")) }) };
+  context.getWorkbook = () => ({ getSheets: () => [sheet] });
+  context.getMachineMap = () => ({ [context.normalizeSheetName("9#")]: { id: "m9", name: "9#" } });
+  context.getOeeLayout = () => layout;
+  const s = context.auditOeeCalculations_({}).sheets[0];
+  assert.equal(s.valueRows, 0, JSON.stringify(s.samples.value));
+  assert.equal(s.shiftOver, 1);
+  assert.equal(s.runOverPpt, 1); // 500 run > 600 × 630/1200 = 315
 });

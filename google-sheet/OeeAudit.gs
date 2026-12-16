@@ -25,6 +25,14 @@ function auditOeeCalculations_(params) {
     const info = { sheet: sheet.getName(), machine: machine.name, columns: { run: columnToLetter(layout.normalSlot), ppt: columnToLetter(eff + 1), oee: columnToLetter(eff + 5) }, rows: 0, runOverPpt: 0, formulaRows: 0, valueRows: 0, noSpeed: 0, perfOver: 0, perfLow: 0, noRun: 0, capped: 0, shiftOver: 0, sum: { run: 0, ppt: 0, good: 0, ng: 0, ideal: 0, goodIdeal: 0, runP: 0, pptP: 0 }, samples: {} };
     const sample = function(kind, item) { (info.samples[kind] = info.samples[kind] || []); if (info.samples[kind].length < sampleLimit) info.samples[kind].push(item); };
     const shifts = {};
+    // Same grouping as the sheet's SUMIFS: identical date cell and shift cell.
+    const rawKey = function(row) { const d = at(row, layout.date); return (d instanceof Date ? d.getTime() : String(d)) + "|" + String(at(row, layout.shift)); };
+    const posMinute = function(row, column) { const v = Number(at(row, column)); return isFinite(v) && v > 0 ? v : 0; };
+    values.forEach(function(row) {
+      const k = rawKey(row), g = shifts[k] || (shifts[k] = { raw: 0, stop: 0, rows: [] });
+      for (let c = 0; c < 8; c++) g.raw += posMinute(row, layout.normalSlot + c);
+      g.stop += posMinute(row, layout.downtimeStart + 7);
+    });
 
     for (let index = 0; index < rowCount; index++) {
       const row = values[index];
@@ -53,9 +61,11 @@ function auditOeeCalculations_(params) {
       let down = 0;
       for (let c = 0; c < 7; c++) down += minute(layout.downtimeStart + c);
       const plannedStop = minute(layout.downtimeStart + 7);
-      const cap = Math.max(KPI_SHIFT_PLAN_MINUTES - plannedStop, 0);
-      const ppt = Math.min(run + down, cap);
-      if (run + down > cap) info.capped++;
+      const group = shifts[rawKey(row)];
+      const cap = Math.max(KPI_SHIFT_PLAN_MINUTES - group.stop, 0);
+      const ppt = group.raw > 0 ? (run + down) * Math.min(1, cap / group.raw) : 0;
+      if (group.raw > cap) info.capped++;
+      group.rows.push(sheetRow); group.cap = cap;
       if (run > ppt + 0.5) { info.runOverPpt++; sample("runOverPpt", { row: sheetRow, date: date, run: run, ppt: ppt, plannedStop: plannedStop }); }
       const good = Number(at(row, layout.goodQty)) || 0;
       const ng = Number(at(row, layout.ngQty)) || 0;
@@ -64,7 +74,7 @@ function auditOeeCalculations_(params) {
       const speed = Number(at(row, layout.theoreticalImpulse)) || 0;
       const cavity = Number(at(row, layout.cavityQty)) || 0;
       const rate = speed * cavity;
-      const A = ppt > 0 ? run / ppt : 0;
+      const A = ppt > 0 ? Math.min(1, run / ppt) : 0;
       const P = rate > 0 && run > 0 ? total / rate / run : 0;
       const Q = good + ng > 0 ? good / (good + ng) : 0;
       const oee = A * P * Q;
@@ -85,17 +95,15 @@ function auditOeeCalculations_(params) {
       if (rate > 0 && run >= 30 && P > 1.05) { info.perfOver++; sample("perfOver", Object.assign({ P: r4(P) }, brief)); }
       if (rate > 0 && run >= 30 && total > 0 && P < 0.2) { info.perfLow++; sample("perfLow", Object.assign({ P: r4(P) }, brief)); }
 
-      const key = date + "|" + toOriginalShift(at(row, layout.shift));
-      shifts[key] = shifts[key] || { ppt: 0, cap: cap, rows: [] };
-      shifts[key].ppt += ppt; shifts[key].rows.push(sheetRow); shifts[key].cap = Math.max(shifts[key].cap, cap);
-
-      info.sum.run += run; info.sum.ppt += ppt; info.sum.good += good; info.sum.ng += ng;
-      if (rate > 0) { info.sum.ideal += total / rate; info.sum.goodIdeal += good / rate; info.sum.runP += run; info.sum.pptP += ppt; }
+      const pptEff = Math.max(ppt, run);
+      info.sum.run += run; info.sum.ppt += pptEff; info.sum.good += good; info.sum.ng += ng;
+      if (rate > 0) { info.sum.ideal += total / rate; info.sum.goodIdeal += good / rate; info.sum.runP += run; info.sum.pptP += pptEff; }
     }
 
     Object.keys(shifts).forEach(function(key) {
       const s = shifts[key];
-      if (s.rows.length > 1 && s.ppt > s.cap + 0.5) { info.shiftOver++; sample("shiftOver", { shift: key, ppt: Math.round(s.ppt), cap: s.cap, rows: s.rows }); }
+      // Shifts with more than one row whose entered time passed 630 − ΣX (scaled down together).
+      if (s.rows.length > 1 && s.raw > s.cap + 0.5) { info.shiftOver++; sample("shiftOver", { rows: s.rows, entered: Math.round(s.raw), cap: s.cap }); }
     });
     const sum = info.sum;
     info.kpi = {

@@ -4807,9 +4807,17 @@ function buildTotalProductionTimeFormula(row, layout) {
     "MAX(" + columnToLetter(downtimeColumn + 6) + row + ",0)",
     // downtimeColumn + 7 is planned stop (X): not part of planned production time.
   ];
-  // Never more than the 10.5-hour shift plan minus planned stop (630 − X).
-  const plannedStop = columnToLetter(downtimeColumn + 7) + row;
-  return "=IFERROR(MIN(" + cells.join("+") + ",MAX(" + KPI_SHIFT_PLAN_MINUTES + "-MAX(" + plannedStop + ",0),0)),0)";
+  // All rows of one date + shift on this machine together never pass the 10.5-hour shift plan minus their
+  // planned stop (630 − ΣX); when they do, every row is scaled down by the same factor (as the web and KPI sheets do).
+  const first = OEE_FIRST_DATA_ROW;
+  const whole = function(column) { return "$" + columnToLetter(column) + "$" + first + ":$" + columnToLetter(column); };
+  const sameShift = function(column) {
+    return "SUMIFS(" + whole(column) + "," + whole(layout.date) + "," + columnToLetter(layout.date) + row + "," + whole(layout.shift) + "," + columnToLetter(layout.shift) + row + ")";
+  };
+  const shiftMinutes = [];
+  for (let offset = 0; offset < 8; offset++) shiftMinutes.push(sameShift(normalColumn + offset));
+  const shiftStop = "MAX(" + sameShift(downtimeColumn + 7) + ",0)";
+  return "=IFERROR((" + cells.join("+") + ")*MIN(1,MAX(" + KPI_SHIFT_PLAN_MINUTES + "-" + shiftStop + ",0)/(" + shiftMinutes.join("+") + ")),0)";
 }
 
 function buildEquipmentUtilizationRateFormula(row, layout) {
@@ -4826,11 +4834,12 @@ function buildPassRateFormula(row, layout) {
     "+" + columnToLetter(layout.ngQty) + row + "),0)";
 }
 
+// A never passes 100%: run time above the capped plan counts as fully available (PPT = max(plan, run)).
 function buildTimeUtilizationRateFormula(row, layout) {
-  return "=IFERROR(" +
+  return "=IFERROR(MIN(1," +
     "MAX(" + columnToLetter(layout.normalMinutes) + row + ",0)" +
     "/" + columnToLetter(layout.totalProductionTime) + row +
-    ",0)";
+    "),0)";
 }
 
 // OEE = A × P × Q (JRTL-PRD-PRO-OEE-001): performance × quality × availability.
@@ -5219,9 +5228,10 @@ function capKpiShiftPlan_(logs) {
       log.targetQty *= factor;
       log.gapQty = log.actualOutput - log.targetQty;
       log.kpi = log.targetQty > 0 ? log.actualOutput / log.targetQty : 0;
-      log.availability = log.plannedMinutes > 0 ? log.normalMinutes / log.plannedMinutes : 0;
+      log.pptMinutes = Math.max(log.plannedMinutes, log.normalMinutes);
+      log.availability = log.pptMinutes > 0 ? log.normalMinutes / log.pptMinutes : 0;
       log.oee = log.availability * log.performance * log.quality;
-      if (log.speedWorkMinutes > 0) log.speedWorkMinutes = log.plannedMinutes;
+      if (log.speedWorkMinutes > 0) log.speedWorkMinutes = log.pptMinutes;
       log.shiftPlanCapped = true;
     });
   });
@@ -5276,7 +5286,9 @@ function normalizeKpiLog(raw, capacityLookup) {
   const actualOutput = goodQty + ngQty + testQty;
   const target8h = capacity ? capacity.target8h : speedPcsPerMinute * 480;
   const kpi = targetQty > 0 ? actualOutput / targetQty : 0;
-  const availability = plannedMinutes > 0 ? normalMinutes / plannedMinutes : 0;
+  // Run time above the plan counts as fully available: PPT = max(plan, run), so A is never above 100%.
+  const pptMinutes = Math.max(plannedMinutes, normalMinutes);
+  const availability = pptMinutes > 0 ? normalMinutes / pptMinutes : 0;
   const quality = goodQty + ngQty > 0 ? goodQty / (goodQty + ngQty) : 0;
   // OEE = A × P × Q (JRTL-PRD-PRO-OEE-001). kpi (output ÷ speed × work time) already includes A, so it is not
   // multiplied by A again. idealMinutes = Total ÷ ideal rate, summed per Part No. for mixed-model periods.
@@ -5302,6 +5314,7 @@ function normalizeKpiLog(raw, capacityLookup) {
     workMinutes: workMinutes,
     plannedMinutes: plannedMinutes,
     plannedStopMinutes: plannedStopMinutes,
+    pptMinutes: pptMinutes,
     normalMinutes: normalMinutes,
     downtimeMinutes: Math.max(downtimeMinutes - plannedStopMinutes, 0),
     machineSpeed: machineSpeed,
@@ -5321,7 +5334,7 @@ function normalizeKpiLog(raw, capacityLookup) {
     idealMinutes: idealMinutes,
     speedNormalMinutes: speedPcsPerMinute > 0 ? normalMinutes : 0,
     goodIdealMinutes: goodIdealMinutes,
-    speedWorkMinutes: speedPcsPerMinute > 0 ? plannedMinutes : 0,
+    speedWorkMinutes: speedPcsPerMinute > 0 ? pptMinutes : 0,
     oee: availability * performance * quality,
     speedSource: capacity ? capacity.source : (machineSpeed >= 1000 ? "machineSpeed / 480" : "machineSpeed x cavityQty"),
     createdAt: normalizeKpiText(raw.createdAt),
@@ -5521,6 +5534,7 @@ function aggregateKpiRows(rows) {
     lastDate: "",
     workMinutes: 0,
     plannedMinutes: 0,
+    pptMinutes: 0,
     normalMinutes: 0,
     downtimeMinutes: 0,
     targetQty: 0,
@@ -5536,6 +5550,7 @@ function aggregateKpiRows(rows) {
   rows.forEach(function(row) {
     metrics.workMinutes += row.workMinutes;
     metrics.plannedMinutes += row.plannedMinutes != null ? row.plannedMinutes : row.workMinutes;
+    metrics.pptMinutes += row.pptMinutes != null ? row.pptMinutes : (row.plannedMinutes != null ? row.plannedMinutes : row.workMinutes);
     metrics.normalMinutes += row.normalMinutes;
     metrics.downtimeMinutes += row.downtimeMinutes;
     metrics.targetQty += row.targetQty;
@@ -5554,7 +5569,7 @@ function aggregateKpiRows(rows) {
   metrics.target8h = metrics.speedPcsPerMinute * 480;
   metrics.gapQty = metrics.actualOutput - metrics.targetQty;
   metrics.kpi = metrics.targetQty > 0 ? metrics.actualOutput / metrics.targetQty : 0;
-  metrics.availability = metrics.plannedMinutes > 0 ? metrics.normalMinutes / metrics.plannedMinutes : 0;
+  metrics.availability = metrics.pptMinutes > 0 ? metrics.normalMinutes / metrics.pptMinutes : 0;
   metrics.quality = metrics.goodQty + metrics.ngQty > 0 ? metrics.goodQty / (metrics.goodQty + metrics.ngQty) : 0;
   metrics.performance = metrics.speedNormalMinutes > 0 ? metrics.idealMinutes / metrics.speedNormalMinutes : 0;
   // Mixed Part No.: OEE = Σ(ICT × Good) ÷ Σ PPT (procedure section 8); for one part this equals A × P × Q.

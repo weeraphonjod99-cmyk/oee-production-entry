@@ -137,7 +137,7 @@ const __oeePatches=[
  [',minutes:t.run,color:"#22c55e",radius:58},',',minutes:t.run,color:"#22c55e",radius:58},{label:"\\u0E04\\u0E27\\u0E32\\u0E21\\u0E40\\u0E23\\u0E47\\u0E27 / Performance",value:__p,minutes:t.run*__p,color:"#a855f7",radius:47},'],
  ['color:"#0ea5e9",radius:44}','color:"#0ea5e9",radius:36}'],
  ['color:"#facc15",radius:30}','color:"#facc15",radius:25}'],
- ['r.workMinutes+=Ur(u),s.set(u.date,r),s}','r.workMinutes+=Ur(u),((q,z)=>{if(q>0){r.__ideal=(r.__ideal||0)+Ym(u)/q;r.__gIdeal=(r.__gIdeal||0)+Number(u.goodQty||0)/q;r.__runP=(r.__runP||0)+z;r.__ppt=(r.__ppt||0)+Ur(u)}})(globalThis.__JRTL_IDEAL_RATE__(u,n),Number(u.normalMinutes||0)),s.set(u.date,r),s}'],
+ ['r.workMinutes+=Ur(u),s.set(u.date,r),s}','r.workMinutes+=Ur(u),((q,z)=>{if(q>0){r.__ideal=(r.__ideal||0)+Ym(u)/q;r.__gIdeal=(r.__gIdeal||0)+Number(u.goodQty||0)/q;r.__runP=(r.__runP||0)+z;r.__ppt=(r.__ppt||0)+Math.max(Ur(u),z)}})(globalThis.__JRTL_IDEAL_RATE__(u,n),Number(u.normalMinutes||0)),s.set(u.date,r),s}'],
  ['oee:g*S,','performance:m.__runP>0?m.__ideal/m.__runP:Number.NaN,oee:m.__ppt>0?m.__gIdeal/m.__ppt:Number.NaN,'],
 ];
 for(const [a,b] of __oeePatches){const n=code.split(a).length-1;if(n===1)code=code.replace(a,()=>b);else console.warn("OEE patch anchor "+(n?"not unique":"missing")+": "+a.slice(0,40))}
