@@ -110,6 +110,7 @@
         <div class="sp-head-side">
           <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
           <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
+          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}</div>
         </div>
       </header>
       <div class="sp-status" role="status"></div>
@@ -129,9 +130,14 @@
     root.addEventListener("click", onClick);
     root.addEventListener("input", onInput);
     root.addEventListener("change", onInput);
-    const tab = new URLSearchParams(location.search).get("tab");
+    const qs = new URLSearchParams(location.search);
+    const tab = qs.get("tab");
     if (tab && /^(overview|stock|history|import)$/.test(tab)) S.tab = tab;
+    if (/^(low|out)$/.test(qs.get("st") || "")) S.st = qs.get("st");
     readCache(); render(); load();
+    const todo = qs.get("do");
+    if (/^(in|out|count)$/.test(todo || "")) { const open = () => { if (S.loaded) moveDialog(todo); else setTimeout(open, 300); }; open(); }
+    if (standalone) setupInstall();
   }
 
   function setStatus() {
@@ -425,6 +431,25 @@
     setTimeout(() => t.remove(), 3500);
   }
 
+  // ---------- install as an app ----------
+  let installEvent = null;
+  const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e; setupInstall(); });
+  addEventListener("appinstalled", () => { installEvent = null; setupInstall(); toast("ติดตั้งแอปแล้ว / App installed"); });
+  function setupInstall() {
+    const b = root?.querySelector('[data-act="install"]');
+    if (!b) return;
+    b.hidden = isStandalone() || !(installEvent || isIos());
+    document.body.classList.toggle("sp-is-app", isStandalone());
+  }
+  async function install() {
+    if (installEvent) { installEvent.prompt(); await installEvent.userChoice.catch(() => null); installEvent = null; setupInstall(); return; }
+    openDialog(`<h3>ติดตั้งแอปบน iPhone / iPad · Install on iPhone / iPad</h3>
+      <ol class="sp-steps"><li>เปิดหน้านี้ใน Safari / Open this page in Safari</li><li>กดปุ่มแชร์ <b>⬆︎</b> ด้านล่าง / Tap the Share button <b>⬆︎</b></li><li>เลือก <b>เพิ่มไปยังหน้าจอโฮม</b> / Choose <b>Add to Home Screen</b></li><li>กด <b>เพิ่ม</b> / Tap <b>Add</b></li></ol>
+      <div class="sp-dbtns"><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button></div>`, async () => {});
+  }
+
   // ---------- events ----------
   function onClick(e) {
     const b = e.target.closest("button[data-tab], button[data-act]");
@@ -434,6 +459,7 @@
     switch (b.dataset.act) {
       case "reload": load(); break;
       case "more": S.limit += 300; render(); break;
+      case "install": install(); break;
       case "move": if (!active().length) { partDialog(); break; } moveDialog(b.dataset.type, id); break;
       case "edit": partDialog(id); break;
       case "card": cardDialog(id); break;
