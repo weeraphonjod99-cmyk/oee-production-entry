@@ -1,0 +1,42 @@
+/* Dashboard: machine shots of every machine (machine-shots.js), in the machine performance group. */
+.dashboard-layout > #pd-machine-shots { order: 15; }
+.pd-machine-shots { position: relative; scroll-margin-top: 64px; background: #fff; border: 1px solid #cfe1f4; border-radius: 16px; padding: 16px 18px; color: #17466f; min-width: 0; }
+.ms-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ms-head h2 { margin: 0; font-size: 20px; color: #0f2a44; }
+.ms-head p { margin: 4px 0 0; color: #58738e; font-size: 13px; max-width: 640px; }
+.ms-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ms-seg { display: inline-flex; border: 1px solid #b9d3ee; border-radius: 10px; overflow: hidden; }
+.ms-seg button { border: 0; background: #fff; color: #17466f; padding: 7px 12px; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
+.ms-seg button + button { border-left: 1px solid #d5e4f2; }
+.ms-seg button[aria-pressed="true"] { background: #17466f; color: #fff; }
+.ms-step, .ms-latest { height: 36px; min-width: 36px; border: 1px solid #b9d3ee; border-radius: 10px; background: #fff; color: #17466f; font: inherit; font-weight: 700; cursor: pointer; padding: 0 10px; }
+.ms-pick input, .ms-pick select { height: 36px; border: 1px solid #b9d3ee; border-radius: 10px; padding: 0 10px; color: #17466f; font: inherit; background: #fff; }
+.ms-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.ms-tile { border: 1px solid #d5e4f2; border-radius: 12px; padding: 10px 14px; background: #f8fbfe; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ms-tile span { font-size: 12px; color: #58738e; font-weight: 600; }
+.ms-tile strong { font-size: 24px; color: #0f2a44; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-tile small { font-size: 12px; color: #58738e; }
+.ms-tile.ms-up strong { color: #087a1a; } .ms-tile.ms-down strong { color: #c32323; }
+.ms-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; }
+.ms-card { border: 1px solid #d5e4f2; border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.ms-card h3 { margin: 0 0 10px; font-size: 14px; color: #0f2a44; }
+.ms-bars { display: grid; gap: 2px; max-height: 520px; overflow: auto; }
+.ms-bar-row { display: grid; grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) 86px; align-items: center; gap: 8px; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ms-bar-row:hover, .ms-bar-row.on { background: #eef5fc; }
+.ms-bar-row.dim { opacity: .45; }
+.ms-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-track { height: 14px; background: #eef3f8; border-radius: 4px; overflow: hidden; }
+.ms-track i { display: block; height: 100%; background: #2f6fb0; border-radius: 0 4px 4px 0; }
+.ms-bar-row.on .ms-track i { background: #17466f; }
+.ms-val { text-align: right; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ms-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-items: end; height: 260px; }
+.ms-col { display: flex; flex-direction: column; align-items: stretch; height: 100%; gap: 3px; border: 0; background: transparent; padding: 0 1px; cursor: pointer; font: inherit; color: inherit; }
+.ms-col-val { min-height: 15px; font-size: 11px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.ms-col-area { flex: 1; position: relative; border-bottom: 1px solid #c2c2c2; }
+.ms-col-area i { position: absolute; left: 12%; right: 12%; bottom: 0; background: #9fc0e3; border-radius: 4px 4px 0 0; }
+.ms-col:hover .ms-col-area i { background: #6f9fd0; }
+.ms-col.on .ms-col-area i { background: #17466f; }
+.ms-col-tick { font-size: 11px; color: #58738e; text-align: center; white-space: nowrap; }
+.ms-note, .ms-empty { margin: 8px 0 0; font-size: 12px; color: #58738e; }
+.ms-tip { position: absolute; display: none; z-index: 30; pointer-events: none; max-width: 280px; padding: 8px 10px; border-radius: 8px; background: #0f2a44; color: #fff; font-size: 12px; line-height: 1.5; box-shadow: 0 8px 22px rgba(0, 0, 0, .22); }
+@media (max-width: 900px) { .ms-grid { grid-template-columns: 1fr; } .ms-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
