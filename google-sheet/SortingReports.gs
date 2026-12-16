@@ -78,26 +78,73 @@ function validateSortingBlock_(p) {
   });
 }
 
-// New block photos go to the repair photo folder (Drive, anyone with the link can view) as JPEG files.
+// Block photos are kept as data in Google Sheets: a separate spreadsheet "JRTL-PS Sorting Photos"
+// (so the main workbook stays light), sheet "sorting_photos", one row per photo. A JPEG data URL is split over
+// cells of at most 45,000 characters (a cell holds 50,000). Ids start with "sp-"; older photos are Drive file ids.
+const SORTING_PHOTO_BOOK_PROP_ = "SORTING_PHOTO_BOOK_ID";
+const SORTING_PHOTO_SHEET_ = "sorting_photos";
+const SORTING_PHOTO_CHUNK_ = 45000;
+const SORTING_PHOTO_HEADERS_ = ["photoId", "submissionId", "productionDate", "shift", "sortingGroup", "block", "createdAt", "employeeName", "chars", "parts", "data"];
+
+function sortingPhotoSheet_(create) {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(SORTING_PHOTO_BOOK_PROP_);
+  let book = null;
+  if (id) { try { book = SpreadsheetApp.openById(id); } catch (ignore) {} }
+  if (!book) {
+    if (!create) return null;
+    book = SpreadsheetApp.create("JRTL-PS Sorting Photos / รูปงานคัด");
+    props.setProperty(SORTING_PHOTO_BOOK_PROP_, book.getId());
+  }
+  let sheet = book.getSheetByName(SORTING_PHOTO_SHEET_);
+  if (!sheet) {
+    sheet = book.getSheets()[0];
+    sheet.setName(SORTING_PHOTO_SHEET_);
+    sheet.getRange(1, 1, 1, SORTING_PHOTO_HEADERS_.length).setValues([SORTING_PHOTO_HEADERS_]).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
 function saveSortingPhotos_(payload, first) {
   const photos = Array.isArray(payload.photos) ? payload.photos : [];
   if (!photos.length) return [];
-  if (repairDriveNeedsAuthorization_()) {
-    throw new Error("ยังไม่ได้อนุญาต Google Drive ให้ Apps Script (เรียกใช้ setupRepairPhotos ในตัวแก้ไข Apps Script) / Google Drive is not authorised for Apps Script yet (run setupRepairPhotos in the Apps Script editor)");
-  }
-  const folder = repairPhotoFolder_();
-  return photos.map(function(ph, i) {
-    const bytes = Utilities.base64Decode(ph.data.slice(ph.data.indexOf(",") + 1));
-    const name = ["sorting", first.productionDate, first.shift, first.sortingGroup, first.startTime, Date.now(), i + 1].join("_").replace(/[\\/:*?"<>|#\s]+/g, "-") + ".jpg";
-    const file = folder.createFile(Utilities.newBlob(bytes, "image/jpeg", name));
-    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (ignore) {}
-    return file.getId();
+  const sheet = sortingPhotoSheet_(true);
+  const now = new Date().toISOString();
+  const rows = photos.map(function(ph) {
+    const parts = [];
+    for (let i = 0; i < ph.data.length; i += SORTING_PHOTO_CHUNK_) parts.push(ph.data.slice(i, i + SORTING_PHOTO_CHUNK_));
+    const id = "sp-" + Utilities.getUuid().replace(/-/g, "").slice(0, 20);
+    return [id, first.submissionId, first.productionDate, first.shift, first.sortingGroup, first.block, now, first.employeeName, ph.data.length, parts.length].concat(parts);
   });
+  const width = rows.reduce(function(n, r) { return Math.max(n, r.length); }, 0);
+  const values = rows.map(function(r) { while (r.length < width) r.push(""); return r; });
+  sheet.getRange(sheet.getLastRow() + 1, 1, values.length, width).setNumberFormat("@").setValues(values);
+  return rows.map(function(r) { return r[0]; });
+}
+
+// GET ?action=sortingPhoto&ids=sp-a,sp-b → { photos: { "sp-a": "data:image/jpeg;base64,…" } }
+function getSortingPhotos_(params) {
+  const want = String((params && (params.ids || params.id)) || "").split(",").map(function(x) { return x.trim(); })
+    .filter(function(x) { return /^sp-[A-Za-z0-9]{8,40}$/.test(x); }).slice(0, 12);
+  const out = {};
+  if (!want.length) return { photos: out };
+  const sheet = sortingPhotoSheet_(false);
+  if (!sheet || sheet.getLastRow() < 2) return { photos: out };
+  const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+  const dataCol = SORTING_PHOTO_HEADERS_.indexOf("data") + 1, partsCol = SORTING_PHOTO_HEADERS_.indexOf("parts") + 1;
+  ids.forEach(function(r, i) {
+    const id = String(r[0]);
+    if (want.indexOf(id) < 0 || out[id]) return;
+    const row = i + 2, parts = Number(sheet.getRange(row, partsCol).getValue()) || 1;
+    out[id] = sheet.getRange(row, dataCol, 1, parts).getValues()[0].join("");
+  });
+  return { photos: out };
 }
 
 function saveSortingBlock_(payload) {
   const rows = validateSortingBlock_(payload);
-  // Photos are written before taking the lock (Drive calls are slow).
+  // Photos are written before taking the lock (they go to their own spreadsheet).
   const added = saveSortingPhotos_(payload || {}, rows[0]);
   if (added.length) {
     const ids = (rows[0].photoIds ? rows[0].photoIds.split("\n") : []).concat(added).join("\n");

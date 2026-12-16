@@ -660,6 +660,9 @@ function doGet(e) {
     if (action === "sortingRoster") {
       return jsonResponse(Object.assign({ ok: true }, getSortingRoster_(e.parameter || {})));
     }
+    if (action === "sortingPhoto") {
+      return jsonResponse(Object.assign({ ok: true }, getSortingPhotos_(e.parameter || {})));
+    }
     if (action === "sortingBlocks") {
       return jsonResponse({ ok: true, rows: getSortingBlocks_(e.parameter || {}), report: getSortingShiftReport_(e.parameter || {}) });
     }

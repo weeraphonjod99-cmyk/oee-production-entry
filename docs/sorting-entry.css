@@ -130,3 +130,8 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
 .photos .ph-add{display:inline-flex;align-items:center;justify-content:center;width:104px;height:78px;border:2px dashed #9cc3ea;border-radius:8px;color:var(--blue);font-weight:700;font-size:12px;text-align:center;padding:4px;cursor:pointer;background:#f4f9ff}
 .blocks.locked .ph-add,.blocks.locked .ph-del,.view-only .ph-add,.view-only .ph-del{display:none}
 .blocks.locked .times input:disabled,.view-only .times input:disabled{background:#f7fafc;color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1}
+
+.photos img[data-zoom]{cursor:zoom-in;background:#eef4fa}
+.ph-view{position:fixed;inset:0;z-index:50;background:#0b1a2bdd;display:grid;place-items:center;padding:16px}
+.ph-view img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 10px 40px #0008}
+.ph-view button{position:absolute;top:14px;right:14px;width:44px;height:44px;border:0;border-radius:50%;background:#fff;font-size:18px;cursor:pointer}
