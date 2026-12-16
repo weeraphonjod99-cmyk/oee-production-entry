@@ -245,7 +245,8 @@
     setFull(saved);
     toggle.addEventListener("click", () => setFull(!document.body.classList.contains("pd-full")));
     nav.addEventListener("click", (e) => {
-      const a = e.target.closest("a"); if (!a) return;
+      // Only in-page section links scroll here; page links (↗) open normally.
+      const a = e.target.closest('a[href^="#"]'); if (!a) return;
       e.preventDefault();
       document.querySelector(a.getAttribute("href"))?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
