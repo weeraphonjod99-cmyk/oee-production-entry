@@ -543,10 +543,17 @@
       <div class="sign"><div>ผู้กรอก / Operator</div><div>หัวหน้างาน / Leader</div><div>QC / ผู้ตรวจสอบ</div></div>
       <p class="ft">รหัส: ${CODES.map(([c, th]) => `${c} ${th}`).join(" · ")} · ยอดตามความเร็ว = ความเร็ว × นาทีผลิต (A) × คาวิตี้</p>
     </body></html>`;
+    // Download a PDF file straight away; the print window is only the fallback.
+    setStatus("กำลังสร้างไฟล์ PDF… / Making the PDF…");
+    try {
+      const name = await window.JRTL_PDF.download(doc, `ใบรายงานกะ-${machineName}-${h.date}-${h.shift === "night" ? "กลางคืน" : "กลางวัน"}`);
+      setStatus(`ดาวน์โหลด PDF แล้ว / PDF downloaded: ${name}`, "success");
+      return;
+    } catch (e) { console.warn(e); }
     const frame = $("print-frame");
-    frame.onload = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { setStatus("เปิดหน้าพิมพ์ไม่ได้ กรุณาลองอีกครั้ง", "error"); } };
+    frame.onload = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { setStatus("เปิดหน้าพิมพ์ไม่ได้ กรุณาลองอีกครั้ง / Could not open print", "error"); } };
     frame.srcdoc = doc;
-    setStatus("เลือก “บันทึกเป็น PDF / Save as PDF” ในหน้าต่างพิมพ์ เพื่อดาวน์โหลดใบรายงาน", "success");
+    setStatus("สร้าง PDF ไม่ได้ — เลือก “บันทึกเป็น PDF / Save as PDF” ในหน้าต่างพิมพ์แทน / Could not make the PDF; choose Save as PDF in the print window", "success");
   }
 
   // ---------- admin clear ----------

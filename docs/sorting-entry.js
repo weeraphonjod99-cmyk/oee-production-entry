@@ -393,7 +393,6 @@
     if (!lastBlockReached()) ask = `ยังไม่ถึงช่วงสุดท้ายของกะ ต้องการปิดกะเลยหรือไม่? / The shift is not at its last block yet. End it now?\n\n` + ask;
     if (missing.length) ask += `\n\nช่วงที่ยังไม่ได้ส่ง / Blocks not sent: ${missing.join(", ")}`;
     if (!confirm(ask)) return;
-    const win = window.open("", "_blank");
     const btn = $("close-shift").querySelector("[data-close]"); if (btn) btn.disabled = true;
     setStatus("กำลังบันทึกใบรายงานกะ… / Saving the shift report…");
     try {
@@ -401,16 +400,14 @@
       report = ans.report || null; unlocked = false;
       setStatus("บันทึกใบรายงานกะแล้ว ✔ / Shift report saved ✔", "success");
       await loadSent();
-      printReport(win);
-    } catch (e) { if (win) win.close(); setStatus(`บันทึกไม่สำเร็จ / Save failed: ${e.message}`, "error"); renderClose(); }
+      printReport(true);
+    } catch (e) { setStatus(`บันทึกไม่สำเร็จ / Save failed: ${e.message}`, "error"); renderClose(); }
   }
 
   async function printReport(win) {
     const date = $("date").value, shift = $("shift").value, issued = bkk();
     if (!win && !sent.length && !confirm("กะนี้ยังไม่มีรายการที่ส่ง ต้องการพิมพ์ใบเปล่าหรือไม่? / Nothing sent in this shift yet. Print an empty sheet?")) return;
-    // Open the tab while the tap still counts (phones block pop-ups after a wait), then load the sheet photos.
-    const given = !!win;
-    if (!win) { win = window.open("", "_blank"); if (win) win.document.write("กำลังเตรียมใบรายงาน… / Preparing report…"); }
+    setStatus("กำลังสร้างไฟล์ PDF… / Making the PDF…");
     await loadPhotos(sent.flatMap((r) => String(r.photoIds || "").split(/\n+/).filter(Boolean)));
     const sum = (l, k) => l.reduce((a, r) => a + num(r[k]), 0);
     const body = blocksOf(shift).map((b) => {
@@ -442,13 +439,16 @@
       <div class="sign"><div>ผู้รายงาน / Reporter</div><div>หัวหน้างาน / Leader</div><div>QC / ผู้ตรวจสอบ / Checker</div></div>
       <p class="ft">ดี = คัด − NG เมื่อไม่ได้กรอก / Good = sorted − NG when not entered</p>
     </div></body></html>`;
-    // A new tab works on phones too (printing a hidden frame often does nothing there).
-    const w = win;
-    if (w) { w.document.open(); w.document.write(doc); w.document.close(); if (!given) setStatus("เปิดใบรายงานในแท็บใหม่แล้ว กด “พิมพ์ / บันทึกเป็น PDF” / The report opened in a new tab; tap “Print / Save as PDF”", "success"); return; }
+    // Download a PDF file straight away; the print window is only the fallback.
+    try {
+      const name = await window.JRTL_PDF.download(doc, `ใบรายงานคัดงาน-${group}-${date}-${shift === "night" ? "กลางคืน" : "กลางวัน"}`);
+      setStatus(`ดาวน์โหลด PDF แล้ว / PDF downloaded: ${name}`, "success");
+      return;
+    } catch (e) { console.warn(e); }
     const frame = $("print-frame");
     frame.onload = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { setStatus("เปิดหน้าพิมพ์ไม่ได้ / Could not open print", "error"); } };
     frame.srcdoc = doc;
-    setStatus("เลือก “บันทึกเป็น PDF / Save as PDF” ในหน้าต่างพิมพ์ / Choose “Save as PDF” in the print window", "success");
+    setStatus("สร้าง PDF ไม่ได้ — เลือก “บันทึกเป็น PDF / Save as PDF” ในหน้าต่างพิมพ์แทน / Could not make the PDF; choose Save as PDF in the print window", "success");
   }
 
   // ---------- products ----------
