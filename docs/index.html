@@ -107,8 +107,26 @@ function $R(e,t){
       if(code.includes(targetFallbackAnchor))code=code.replace(targetFallbackAnchor,ordinalTargetFallback+targetFallbackAnchor);
       else console.warn("Target fallback insertion anchor missing");const matcherAnchor=`function Bd(e,t){`;const matcherExport=`globalThis.__JRTL_TARGET_FOR_LOG__=log=>Bd(log,globalThis.__JRTL_CAPACITY_CONTEXT__||globalThis.__JRTL_CAPACITY__);function Bd(e,t){`;if(code.includes(matcherAnchor))code=code.replace(matcherAnchor,matcherExport);else console.warn("Target matcher export anchor missing");
 const monthlySummaryAnchor='function f7(e,t,n="",i=sd()){let[a,s]=t.split("-").map(Number);return Array.from({length:6},(u,r)=>{let g=new Date(Date.UTC(a,s-6+r,1)).toISOString().slice(0,7);return{month:g,...od(e,g,n,i)}})}';
-const monthlySummaryOptimized='function f7(e,t,n="",i=sd()){let[a,s]=t.split("-").map(Number),keys=Array.from({length:12},(u,r)=>new Date(Date.UTC(a,s-12+r,1)).toISOString().slice(0,7)),buckets=new Map(keys.map(month=>[month,{month,good:0,ng:0,test:0,run:0,downtime:0,count:0}]));for(let row of e){let b=buckets.get(String(row.date||"").slice(0,7));if(!b||row.date>i||n&&row.machineName!==n)continue;b.good+=Number(row.goodQty)||0;b.ng+=Number(row.ngQty)||0;b.test+=Number(row.testQty)||0;b.run+=Number(row.normalMinutes)||0;b.downtime+=Ht(row);b.count++}return keys.map(month=>{let b=buckets.get(month),total=b.good+b.ng+b.test,availability=b.run+b.downtime>0?b.run/(b.run+b.downtime):0,quality=b.good+b.ng>0?b.good/(b.good+b.ng):0;return{...b,total,availability,quality,oee:b.count&&b.run+b.downtime>0&&b.good+b.ng>0?availability*quality:null,rows:[],losses:[]}})}';
+const monthlySummaryOptimized='function f7(e,t,n="",i=sd()){let[a,s]=t.split("-").map(Number),keys=Array.from({length:12},(u,r)=>new Date(Date.UTC(a,s-12+r,1)).toISOString().slice(0,7)),buckets=new Map(keys.map(month=>[month,{month,good:0,ng:0,test:0,run:0,downtime:0,count:0,ideal:0,gIdeal:0,runP:0,pptP:0}]));for(let row of e){let b=buckets.get(String(row.date||"").slice(0,7));if(!b||row.date>i||n&&row.machineName!==n)continue;b.good+=Number(row.goodQty)||0;b.ng+=Number(row.ngQty)||0;b.test+=Number(row.testQty)||0;b.run+=Number(row.normalMinutes)||0;b.downtime+=Ht(row);b.count++;{let q=globalThis.__JRTL_IDEAL_RATE__(row),z=Number(row.normalMinutes)||0;if(q>0){b.ideal+=Ym(row)/q;b.gIdeal+=(Number(row.goodQty)||0)/q;b.runP+=z;b.pptP+=z+Ht(row)}}}return keys.map(month=>{let b=buckets.get(month),total=b.good+b.ng+b.test,availability=b.run+b.downtime>0?b.run/(b.run+b.downtime):0,quality=b.good+b.ng>0?b.good/(b.good+b.ng):0,performance=b.runP>0?b.ideal/b.runP:null;return{...b,total,availability,performance,quality,oee:b.count&&b.pptP>0?b.gIdeal/b.pptP:null,rows:[],losses:[]}})}';
 if(code.includes(monthlySummaryAnchor))code=code.replace(monthlySummaryAnchor,monthlySummaryOptimized);else console.warn("Monthly trend aggregation anchor missing");
+// OEE = A × P × Q (JRTL-PRD-PRO-OEE-001). P = Σ(Total ÷ ideal rate) ÷ Σ Run time; ideal rate = the 100% speed of the
+// Production Capacity master for the machine + Part No. (the app's target is that speed × capacity %, default 85%),
+// else the speed × cavity entered on the record. Q = Good ÷ (Good + NG). Records without any speed are left out of P only.
+const __oeeHelperAnchor='function sM(e,t){';
+const __oeeHelper='globalThis.__JRTL_IDEAL_RATE__=(e,t)=>{t=t||globalThis.__JRTL_CAPACITY_CONTEXT__||globalThis.__JRTL_CAPACITY__;let m=Bd(e,t),w=Ur(e),p=Number(t?.percent??kd)||kd;if(m.matched&&Number.isFinite(m.targetQty)&&m.targetQty>0&&w>0)return m.targetQty/w*100/p;let v=Number(e.machineSpeed||0),c=Number(e.cavityQty||0)||1;return v>=1e3?v/480:v>0?v*c:0};globalThis.__JRTL_OEE_OF__=(rows,t)=>{let run=0,down=0,good=0,ng=0,ideal=0,gIdeal=0,runP=0,pptP=0;for(let e of rows||[]){let r=Number(e.normalMinutes||0),d=Ht(e),g=Number(e.goodQty||0);run+=r;down+=d;good+=g;ng+=Number(e.ngQty||0);let q=globalThis.__JRTL_IDEAL_RATE__(e,t);if(q>0){ideal+=Ym(e)/q;gIdeal+=g/q;runP+=r;pptP+=r+d}}let A=run+down>0?run/(run+down):null,Q=good+ng>0?good/(good+ng):null,P=runP>0?ideal/runP:null;return{availability:A,performance:P,quality:Q,oee:pptP>0?gIdeal/pptP:null}};function sM(e,t){';
+const __oeePatches=[
+ [__oeeHelperAnchor,__oeeHelper],
+ ['oee:a.length&&s.run+s.downtime>0&&s.good+s.ng>0?s.availability*s.quality:null}}','...(()=>{let __o=globalThis.__JRTL_OEE_OF__(a);return{performance:__o.performance,oee:a.length?__o.oee:null}})()}}'],
+ ['s=a.availability*a.quality,u=To(e)','s=globalThis.__JRTL_OEE_OF__(e).oee??Number.NaN,u=To(e)'],
+ ['s=Ui(n.availability)*Ui(n.quality);return{...n,capacityMatchedLogs:i.matched,kpi:a,oee:s,','__o=globalThis.__JRTL_OEE_OF__(e,t),s=__o.oee===null?Number.NaN:__o.oee;return{...n,performance:__o.performance,capacityMatchedLogs:i.matched,kpi:a,oee:s,'],
+ ['a=Ui(t.oee??n*i),s=[','__p=Ui(t.performance),a=Number.isFinite(t.oee)?Ui(t.oee):Number.NaN,s=['],
+ [',minutes:t.run,color:"#22c55e",radius:58},',',minutes:t.run,color:"#22c55e",radius:58},{label:"\\u0E04\\u0E27\\u0E32\\u0E21\\u0E40\\u0E23\\u0E47\\u0E27 / Performance",value:__p,minutes:t.run*__p,color:"#a855f7",radius:47},'],
+ ['color:"#0ea5e9",radius:44}','color:"#0ea5e9",radius:36}'],
+ ['color:"#facc15",radius:30}','color:"#facc15",radius:25}'],
+ ['r.workMinutes+=Ur(u),s.set(u.date,r),s}','r.workMinutes+=Ur(u),((q,z)=>{if(q>0){r.__ideal=(r.__ideal||0)+Ym(u)/q;r.__gIdeal=(r.__gIdeal||0)+Number(u.goodQty||0)/q;r.__runP=(r.__runP||0)+z;r.__ppt=(r.__ppt||0)+Ur(u)}})(globalThis.__JRTL_IDEAL_RATE__(u,n),Number(u.normalMinutes||0)),s.set(u.date,r),s}'],
+ ['oee:g*S,','performance:m.__runP>0?m.__ideal/m.__runP:Number.NaN,oee:m.__ppt>0?m.__gIdeal/m.__ppt:Number.NaN,'],
+];
+for(const [a,b] of __oeePatches){const n=code.split(a).length-1;if(n===1)code=code.replace(a,()=>b);else console.warn("OEE patch anchor "+(n?"not unique":"missing")+": "+a.slice(0,40))}
 
 const __lossPosition=code.indexOf("Production Loss Analysis");
 const __lossStart=code.lastIndexOf('(0,G.jsxs)("section",{children:[',__lossPosition);
@@ -514,7 +532,7 @@ __monthlySchedule();
   <link rel="stylesheet" href="./soft-blue-theme.css?v=brand-polish-machines-20261201a" /><link rel="stylesheet" href="./sidebar-scroll.css?v=independent-menu-scroll-20261205c" /><link rel="stylesheet" href="./maintenance-menus.css?v=factory1-20261017" /><script type="module" src="./maintenance-menus.js?v=machine-zip-20261017"></script>    <script src="./report-export-buttons.js?v=jrtl-ps-20261212"></script><script src="./product-report-clean.js?v=jrtl-ps-20261212"></script>
     
       <script defer src="./part-list-runtime.js?v=part-update-watch-20261028"></script>
-      <script defer src="./oee-help-tip.js?v=20261028-rev01-pdf"></script><script defer src="./oee-summary-refresh.js?v=oee-summary-20261212"></script><script defer src="./dashboard-trend-loss.js?v=trend-loss-20261212"></script>
+      <script defer src="./oee-help-tip.js?v=20261028-rev01-pdf"></script><script defer src="./oee-summary-refresh.js?v=oee-app-20261216"></script><script defer src="./dashboard-trend-loss.js?v=trend-loss-20261212"></script>
       <script defer src="./assets/machine-registry-google-sync.js?v=audit-20261215"></script>
         <script defer src="./defect-part-categories.js?v=audit-20261215"></script>
         <script defer src="./monthly-ng-category-bars.js?v=ng-categories-20261110"></script>
@@ -523,7 +541,7 @@ __monthlySchedule();
   <script defer src="./visitor-menu.js?v=visitor-portal-20261118"></script>
   <script defer src="./dashboard-default-tab.js?v=default-dashboard-20261212"></script>
   <script defer src="./bilingual-labels.js?v=bilingual-20261213b"></script>
-  <script defer src="./monthly-summary-menu.js?v=no-menu-20261212"></script>
+  <script defer src="./monthly-summary-menu.js?v=oee-app-20261216"></script>
   <script defer src="./monthly-pptx-export.js?v=summary-manpower-20261213"></script>
   <script defer src="./machine-report-pdf.js?v=jrtl-ps-20261212"></script>
   <script defer src="./target-status-alerts.js?v=skip-tracker-20261212"></script>
@@ -564,9 +582,9 @@ __monthlySchedule();
 <script defer src="./daily-production-by-machine-vertical.js?v=bilingual-min-20261214"></script>
 <script defer src="./machine-shift-indicator.js?v=20261212c"></script>
   <link rel="stylesheet" href="./dashboard-overview.css?v=audit-20261215" />
-  <script defer src="./dashboard-overview.js?v=navlinks-20261216"></script>
-  <link rel="stylesheet" href="./machine-tracker.css?v=audit-20261215" />
-  <script defer src="./machine-tracker.js?v=tracker-qy-20261214"></script>
+  <script defer src="./dashboard-overview.js?v=oee-app-20261216"></script>
+  <link rel="stylesheet" href="./machine-tracker.css?v=oee-app-20261216" />
+  <script defer src="./machine-tracker.js?v=oee-app-20261216"></script>
   <link rel="stylesheet" href="./machine-shots.css?v=shots-photo-20261216" />
   <script defer src="./machine-shots.js?v=shots-photo-20261216"></script>
   <link rel="stylesheet" href="./daily-card-report.css?v=dcr2-20261216" />
@@ -576,5 +594,5 @@ __monthlySchedule();
   <script defer src="./tooling-list-plus.js?v=tlp-sum-20261215"></script>
   <script defer src="./nav-colors.js?v=nav-colors-20261215"></script>
   <link rel="stylesheet" href="./dashboard-2h-monitor.css?v=audit-20261215" />
-  <script defer src="./dashboard-2h-monitor.js?v=sorting-20261216"></script><script defer src="./production-process-order.js?v=20261214b"></script></body>
+  <script defer src="./dashboard-2h-monitor.js?v=pa-oee-20261216"></script><script defer src="./production-process-order.js?v=20261214b"></script></body>
 </html>

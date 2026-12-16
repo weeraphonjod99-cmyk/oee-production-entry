@@ -5229,6 +5229,11 @@ function normalizeKpiLog(raw, capacityLookup) {
   const kpi = targetQty > 0 ? actualOutput / targetQty : 0;
   const availability = workMinutes > 0 ? normalMinutes / workMinutes : 0;
   const quality = goodQty + ngQty > 0 ? goodQty / (goodQty + ngQty) : 0;
+  // OEE = A × P × Q (JRTL-PRD-PRO-OEE-001). kpi (output ÷ speed × work time) already includes A, so it is not
+  // multiplied by A again. idealMinutes = Total ÷ ideal rate, summed per Part No. for mixed-model periods.
+  const idealMinutes = speedPcsPerMinute > 0 ? actualOutput / speedPcsPerMinute : 0;
+  const performance = normalMinutes > 0 && speedPcsPerMinute > 0 ? idealMinutes / normalMinutes : 0;
+  const goodIdealMinutes = speedPcsPerMinute > 0 ? goodQty / speedPcsPerMinute : 0;
 
   return {
     id: normalizeKpiText(raw.id),
@@ -5261,7 +5266,12 @@ function normalizeKpiLog(raw, capacityLookup) {
     kpi: kpi,
     availability: availability,
     quality: quality,
-    oee: kpi * availability * quality,
+    performance: performance,
+    idealMinutes: idealMinutes,
+    speedNormalMinutes: speedPcsPerMinute > 0 ? normalMinutes : 0,
+    goodIdealMinutes: goodIdealMinutes,
+    speedWorkMinutes: speedPcsPerMinute > 0 ? workMinutes : 0,
+    oee: availability * performance * quality,
     speedSource: capacity ? capacity.source : (machineSpeed >= 1000 ? "machineSpeed / 480" : "machineSpeed x cavityQty"),
     createdAt: normalizeKpiText(raw.createdAt),
     updatedAt: normalizeKpiText(raw.updatedAt),
@@ -5466,6 +5476,10 @@ function aggregateKpiRows(rows) {
     ngQty: 0,
     testQty: 0,
     actualOutput: 0,
+    idealMinutes: 0,
+    speedNormalMinutes: 0,
+    goodIdealMinutes: 0,
+    speedWorkMinutes: 0,
   };
   rows.forEach(function(row) {
     metrics.workMinutes += row.workMinutes;
@@ -5476,6 +5490,10 @@ function aggregateKpiRows(rows) {
     metrics.ngQty += row.ngQty;
     metrics.testQty += row.testQty;
     metrics.actualOutput += row.actualOutput;
+    metrics.idealMinutes += row.idealMinutes || 0;
+    metrics.speedNormalMinutes += row.speedNormalMinutes || 0;
+    metrics.goodIdealMinutes += row.goodIdealMinutes || 0;
+    metrics.speedWorkMinutes += row.speedWorkMinutes || 0;
     if (!metrics.firstDate || row.date < metrics.firstDate) metrics.firstDate = row.date;
     if (!metrics.lastDate || row.date > metrics.lastDate) metrics.lastDate = row.date;
   });
@@ -5485,7 +5503,9 @@ function aggregateKpiRows(rows) {
   metrics.kpi = metrics.targetQty > 0 ? metrics.actualOutput / metrics.targetQty : 0;
   metrics.availability = metrics.workMinutes > 0 ? metrics.normalMinutes / metrics.workMinutes : 0;
   metrics.quality = metrics.goodQty + metrics.ngQty > 0 ? metrics.goodQty / (metrics.goodQty + metrics.ngQty) : 0;
-  metrics.oee = metrics.kpi * metrics.availability * metrics.quality;
+  metrics.performance = metrics.speedNormalMinutes > 0 ? metrics.idealMinutes / metrics.speedNormalMinutes : 0;
+  // Mixed Part No.: OEE = Σ(ICT × Good) ÷ Σ PPT (procedure section 8); for one part this equals A × P × Q.
+  metrics.oee = metrics.speedWorkMinutes > 0 ? metrics.goodIdealMinutes / metrics.speedWorkMinutes : 0;
   return metrics;
 }
 
