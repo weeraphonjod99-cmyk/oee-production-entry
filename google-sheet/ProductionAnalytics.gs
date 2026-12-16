@@ -9,7 +9,7 @@
 // Response: { ok, generatedAt, machines: [name], parts: [[partNo, productName]],
 //   rows: [[date, shift ("d"|"n"), machineIndex, partIndex, good, ng, test, workMin, runMin, targetQty]] }
 
-const PRODUCTION_DAILY_CACHE_KEY_ = "productionDaily:v3-cap630";
+const PRODUCTION_DAILY_CACHE_KEY_ = "productionDaily:v4-ppt-max";
 const PRODUCTION_DAILY_CACHE_SECONDS_ = 30 * 60;
 const PRODUCTION_DAILY_CHUNK_ = 90000;
 
@@ -47,7 +47,8 @@ function buildProductionDaily_(rawLogs) {
     row[4] += Number(log.goodQty) || 0;
     row[5] += Number(log.ngQty) || 0;
     row[6] += Number(log.testQty) || 0;
-    row[7] += Number(log.plannedMinutes != null ? log.plannedMinutes : log.workMinutes) || 0; // planned time (work − planned stop)
+    // planned time (work − planned stop, capped per shift); run time above it counts in full: PPT = max(plan, run)
+    row[7] += Number(log.pptMinutes != null ? log.pptMinutes : (log.plannedMinutes != null ? log.plannedMinutes : log.workMinutes)) || 0;
     row[8] += Number(log.normalMinutes) || 0;
     row[9] += Math.round(Number(log.targetQty) || 0);
   });
