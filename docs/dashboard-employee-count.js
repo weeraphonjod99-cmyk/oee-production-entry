@@ -146,11 +146,14 @@
         fetchJson(URLS.formerHistory).catch(() => ({})),
       ]);
       const deleted = new Set((Array.isArray(rawDeleted) ? rawDeleted : Object.values(rawDeleted || {})).map(String));
+      const formerById = new Set(toRows(rawFormer).filter(row => row?.archived === true || String(row?.archived) === "true" || /resign/i.test(String(row?.employmentStatus || row?.archiveReason || ""))).map(employeeId));
       const seen = new Set();
       const next = [];
       toRows(rawEmployees).forEach(employee => {
         const id = employeeId(employee);
         if (!id || deleted.has(id) || seen.has(id)) return;
+        // Resigned in the main app (formerEmployees) but the employee row was written back: count as former.
+        if (formerById.has(id)) return;
         seen.add(id);
         if (EXCLUDED_DEPARTMENTS.test(department(employee))) return;
         next.push({ id, department: department(employee), start: isoDay(employee.startDate), end: "" });
