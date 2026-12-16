@@ -141,3 +141,14 @@ select.auto-filled{animation:auto-filled-flash 1.6s ease-out}
 .shift-bar-btns .button small{font-size:11px;font-weight:500;opacity:.85}
 .shift-bar-past{background:#fff8e6;border-color:#f3d27a}
 .shift-bar-warn{background:#fff3f0;border-color:#f0b4a8}
+
+/* quantity entry mode */
+.qty-mode{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px;padding:10px 12px;border:1px solid #9fd3c1;border-radius:10px;background:#f1fbf6}
+.qty-mode-label{font-weight:700;font-size:13px}
+.qty-mode .hint{flex-basis:100%;margin:0}
+.qty-seg{display:inline-flex;border:1px solid #9fd3c1;border-radius:8px;overflow:hidden}
+.qty-seg button{border:0;background:#fff;padding:7px 12px;font-weight:600;cursor:pointer;font-size:13px}
+.qty-seg button+button{border-left:1px solid #9fd3c1}
+.qty-seg button.on{background:var(--good);color:#fff}
+.cum-calc{grid-column:1/-1;margin:0;font-size:12px;color:#05603a;min-height:0}
+.cum-calc:empty{display:none}
