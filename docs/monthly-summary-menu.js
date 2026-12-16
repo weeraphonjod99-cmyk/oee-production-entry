@@ -114,7 +114,8 @@
       if (key === "meetingMinutes" && !manualMeeting) value = Math.max(value - 130, 0);
       return sum + value;
     }, 0);
-    const minutes = Number(log.workMinutes || 0) || Number(log.normalMinutes || 0) + downtime;
+    // Target time = planned production time: working time − planned stop (X).
+    const minutes = Math.max((Number(log.workMinutes || 0) || Number(log.normalMinutes || 0) + downtime) - Number(log.plannedStopMinutes || 0), 0);
     return minutes > 0 ? rates[0] * minutes : null;
   };
   const format = value => Math.round(value).toLocaleString("en-US");
@@ -165,7 +166,8 @@
       if(!row?.date || row.date>cutoff || (machine && row.machineName!==machine)) continue;
       const bucket=buckets.get(row.date.slice(0,7)); if(!bucket) continue;
       const good=Number(row.goodQty)||0, ng=Number(row.ngQty)||0, test=Number(row.testQty)||0;
-      const downtimeKeys=["changeoverMinutes","inspectionMinutes","equipmentRepairMinutes","moldRepairMinutes","materialChangeMinutes","emergencyStopMinutes","meetingMinutes","plannedStopMinutes","newModelMinutes"];
+      // Loss within planned production time: planned stop (X) is outside the plan, so it is not counted for A or PPT.
+      const downtimeKeys=["changeoverMinutes","inspectionMinutes","equipmentRepairMinutes","moldRepairMinutes","materialChangeMinutes","emergencyStopMinutes","meetingMinutes","newModelMinutes"];
       const manualMeeting=String(row.buttonDetails||"").includes("H ")||String(row.buttonDetails||"").includes("ประชุม/5S")||String(row.buttonDetails||"").includes("Meeting");
       const downtime=downtimeKeys.reduce((sum,key)=>{let value=Number(row[key]||0);if(key==="meetingMinutes"&&!manualMeeting)value=Math.max(value-130,0);return sum+value;},0);
       const run=Number(row.normalMinutes)||0;

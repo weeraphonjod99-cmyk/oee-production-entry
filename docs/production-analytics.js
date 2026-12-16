@@ -194,7 +194,7 @@
     return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(",")})`;
   };
   function effTip(name, period, s) {
-    return `<b>${esc(name)}${period ? ` · ${esc(period)}` : ""}</b>OEE <b style="display:inline">${pctTxt(EFF.oee.f(s))}</b><br>เดินเครื่อง / Availability ${pctTxt(EFF.a.f(s))}<br>ความเร็ว / Performance ${pctTxt(EFF.p.f(s))}<br>คุณภาพ / Quality ${pctTxt(EFF.q.f(s), 2)}<div class="f">เวลาทำงาน / Working ${fmt(s.work / 60, 1)} ชม. / h · เดินเครื่อง / Running ${fmt(s.run / 60, 1)} ชม. / h<br>ผลิตจริง / Actual ${fmt(s.act)} · เป้า / Target ${fmt(s.tgt)} ชิ้น / pcs<br>FG ${fmt(s.good)} · NG ${fmt(s.ng)}</div>`;
+    return `<b>${esc(name)}${period ? ` · ${esc(period)}` : ""}</b>OEE <b style="display:inline">${pctTxt(EFF.oee.f(s))}</b><br>เดินเครื่อง / Availability ${pctTxt(EFF.a.f(s))}<br>ความเร็ว / Performance ${pctTxt(EFF.p.f(s))}<br>คุณภาพ / Quality ${pctTxt(EFF.q.f(s), 2)}<div class="f">เวลาตามแผน / Planned (ไม่รวมหยุดตามแผน / excl. planned stop) ${fmt(s.work / 60, 1)} ชม. / h · เดินเครื่อง / Running ${fmt(s.run / 60, 1)} ชม. / h<br>ผลิตจริง / Actual ${fmt(s.act)} · เป้า / Target ${fmt(s.tgt)} ชิ้น / pcs<br>FG ${fmt(s.good)} · NG ${fmt(s.ng)}</div>`;
   }
   function renderEff(rows, keys, P, cats) {
     const m = EFF[state.eff] || EFF.oee;
@@ -249,7 +249,7 @@
     }).join("")}</tbody></table>` : `<div class="pa-empty" style="height:80px">ไม่มีข้อมูลในช่วงที่เลือก / No data in this range</div>`;
     if (machines.length) heat.insertAdjacentHTML("beforeend", `<div class="pa-heat-legend" style="padding:0 8px 8px"><span>0%</span><span class="ramp"></span><span>100%</span><span class="ov"></span><span>เกิน 100% / Over 100%</span><span>— ไม่มีการผลิต / No production</span></div>`);
 
-    $("t-eff").innerHTML = `<table><thead><tr><th>เครื่อง / Machine</th><th>ชม. ทำงาน / Working h</th><th>ชม. เดินเครื่อง / Running h</th><th>เดินเครื่อง / A %</th><th>ความเร็ว / P %</th><th>คุณภาพ / Q %</th><th>OEE %</th><th>ผลิตจริง / Actual</th><th>เป้า / Target</th></tr></thead><tbody>${machines.map((name) => { const s = byM.get(name).s; return `<tr><td>${esc(name)}</td><td>${fmt(s.work / 60, 1)}</td><td>${fmt(s.run / 60, 1)}</td><td>${fmt(EFF.a.f(s), 1)}</td><td>${fmt(EFF.p.f(s), 1)}</td><td>${fmt(EFF.q.f(s), 2)}</td><td>${fmt(EFF.oee.f(s), 1)}</td><td>${fmt(s.act)}</td><td>${fmt(s.tgt)}</td></tr>`; }).join("")}</tbody></table>`;
+    $("t-eff").innerHTML = `<table><thead><tr><th>เครื่อง / Machine</th><th>ชม. ตามแผน / Planned h</th><th>ชม. เดินเครื่อง / Running h</th><th>เดินเครื่อง / A %</th><th>ความเร็ว / P %</th><th>คุณภาพ / Q %</th><th>OEE %</th><th>ผลิตจริง / Actual</th><th>เป้า / Target</th></tr></thead><tbody>${machines.map((name) => { const s = byM.get(name).s; return `<tr><td>${esc(name)}</td><td>${fmt(s.work / 60, 1)}</td><td>${fmt(s.run / 60, 1)}</td><td>${fmt(EFF.a.f(s), 1)}</td><td>${fmt(EFF.p.f(s), 1)}</td><td>${fmt(EFF.q.f(s), 2)}</td><td>${fmt(EFF.oee.f(s), 1)}</td><td>${fmt(s.act)}</td><td>${fmt(s.tgt)}</td></tr>`; }).join("")}</tbody></table>`;
     return { all, list, machines, byM, label };
   }
 
@@ -408,7 +408,7 @@
         s = pres.addSlide(); slideTitle(s, `${E.label.split(" / ")[0]} แยกเครื่อง`, `${E.label.split(" / ")[1]} by machine`);
         s.addChart(pres.ChartType.bar, [{ name: E.label, labels: E.list.map((x) => x[0]), values: E.list.map((x) => +x[2].toFixed(1)) }],
           { ...base, barDir: "col", chartColors: [hex(css("--fg"))], showValue: E.list.length <= 20, dataLabelPosition: "outEnd", dataLabelFormatCode: "0", dataLabelFontSize: 10, valAxisMinVal: 0, showLegend: false, valAxisLabelFormatCode: "0" });
-        const eh = ["เครื่อง / Machine", "เดินเครื่อง / A %", "ความเร็ว / P %", "คุณภาพ / Q %", "OEE %", "ชม. ทำงาน / Working h"].map((t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: NAVY } } }));
+        const eh = ["เครื่อง / Machine", "เดินเครื่อง / A %", "ความเร็ว / P %", "คุณภาพ / Q %", "OEE %", "ชม. ตามแผน / Planned h"].map((t) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: NAVY } } }));
         const eb = E.machines.map((k, i) => { const v = E.byM.get(k).s; return [k, fmt(EFF.a.f(v), 1), fmt(EFF.p.f(v), 1), fmt(EFF.q.f(v), 2), fmt(EFF.oee.f(v), 1), fmt(v.work / 60, 1)].map((t, j) => ({ text: t, options: { align: j ? "right" : "left", fill: { color: i % 2 ? "F5F9FD" : "FFFFFF" } } })); });
         for (let i = 0; i < eb.length; i += 14) {
           s = pres.addSlide(); slideTitle(s, "ประสิทธิภาพเครื่องแยกเครื่อง", "Machine efficiency by machine");
