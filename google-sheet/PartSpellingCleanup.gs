@@ -6,7 +6,7 @@
 //    Tooling No. (TM-860 with Q24.TS.020, where TM-860A-1 is the usual part) becomes that Part No.
 //  - a Part No. that the Production Capacity master does not list for that machine becomes the master's Part No.
 //    when exactly one master Part No. of the machine starts with it (TM-860 -> TM-860A-1) or differs from it by
-//    one character (0135-080005 -> 0135-0800005), so the record gets its target. A product name that is just the
+//    one missing character (0135-080005 -> 0135-0800005), so the record gets its target. A product name that is just the
 //    old Part No. becomes the machine's usual name for the new part (else the master's name).
 // GET ?action=cleanupPartSpellings lists what would change; &apply=1 writes it to the machine sheets,
 // production_logs, time_sheet_entries, the shift block sheet and tooling_shots.
@@ -116,8 +116,10 @@ function capacityPartsByMachine_() {
   }
 }
 
+// One character missing or extra (0135-080005 / 0135-0800005). A changed character is a different part or
+// revision (SB-092B-1-1 / SB-092B-1-2, 5038788-AB / 5038788-AC), so it never matches.
 function partEditDistanceIsOne_(a, b) {
-  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  if (Math.abs(a.length - b.length) !== 1) return false;
   let i = 0, j = 0, edits = 0;
   while (i < a.length && j < b.length) {
     if (a[i] === b[j]) { i++; j++; continue; }
