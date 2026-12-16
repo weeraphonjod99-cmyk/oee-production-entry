@@ -206,3 +206,13 @@ body.sp-is-app .sp-back { display: none; }
 .sp-seg[hidden] { display: none; }
 .sp-seg.sp-views { display: flex; flex-wrap: wrap; overflow: visible; border: 0; gap: 6px; }
 .sp-seg.sp-views button { border: 1px solid #b9d1e9; border-radius: 9px; }
+
+/* Part photos */
+.sp-thumb { float: left; width: 38px; height: 38px; margin: 0 8px 2px 0; border-radius: 6px; object-fit: cover; border: 1px solid var(--sp-line); background: #f4f7fa; }
+.sp-thumb.lg { width: 64px; height: 64px; }
+.sp-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.sp-photos a, .sp-photos span { position: relative; display: block; }
+.sp-photos img { display: block; width: 110px; height: 110px; object-fit: cover; border-radius: 9px; border: 1px solid #d6e3f0; background: #f4f7fa; }
+.sp-photos span.new img { outline: 3px solid #84cc16; outline-offset: -3px; }
+.sp-photos button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(180,35,24,.9); color: #fff; font-size: 14px; cursor: pointer; }
+@media (max-width: 720px) { .sp-table td .sp-thumb { float: none; display: inline-block; vertical-align: middle; } }

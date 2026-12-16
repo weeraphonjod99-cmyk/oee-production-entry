@@ -138,3 +138,39 @@ test("history import applies moves in order, fixes short stock and skips ids sen
   data = app.getSpareParts_({ days: 3660 });
   assert.equal(data.parts.find((p) => p.code === "M1 / 23").stock, 3);
 });
+
+test("photos are added to Drive, kept when the part is edited, and removed to the trash", () => {
+  const app = backend();
+  const files = [], trashed = [];
+  app.PropertiesService = { getScriptProperties: () => ({ getProperty: () => "folder", setProperty() {} }) };
+  app.DriveApp = {
+    Access: { ANYONE_WITH_LINK: 1 }, Permission: { VIEW: 1 },
+    getFolderById: () => ({ createFile: (blob) => { const id = "f" + (files.length + 1); files.push(blob); return { getId: () => id, setSharing() {} }; } }),
+    getFileById: (id) => ({ setTrashed: () => trashed.push(id) }),
+  };
+  app.Utilities.base64Decode = () => [1];
+  app.Utilities.newBlob = (b, t, n) => ({ t, n });
+  const part = app.saveSparePart_({ part: punch, by: "A" });
+  const jpg = { name: "a.jpg", data: "data:image/jpeg;base64,/9j/AAAA" };
+  let p = app.saveSparePartPhotos_({ partId: part.id, add: [jpg, jpg], by: "A" });
+  assert.deepEqual([...p.photoIds], ["f1", "f2"]);
+  p = app.saveSparePart_({ part: { ...punch, id: part.id, name: "renamed" }, by: "B" });
+  assert.deepEqual([...p.photoIds], ["f1", "f2"]);
+  app.moveSparePart_({ move: { type: "in", partId: part.id, qty: 1, by: "A" } });
+  p = app.saveSparePartPhotos_({ partId: part.id, remove: ["f1"], by: "A" });
+  assert.deepEqual([...p.photoIds], ["f2"]);
+  assert.deepEqual(trashed, ["f1"]);
+  assert.throws(() => app.saveSparePartPhotos_({ partId: part.id, add: Array(6).fill(jpg), by: "A" }), /At most 6/);
+  assert.throws(() => app.saveSparePartPhotos_({ partId: part.id, add: [{ data: "data:image/png;base64,AAAA" }], by: "A" }), /Invalid photo/);
+});
+
+test("an older sheet without the photo column gets the new header", () => {
+  const app = backend();
+  app.saveSparePart_({ part: punch, by: "A" });
+  const sheet = app.sheets["อะไหล่ / Spare parts"];
+  sheet.rows[0] = sheet.rows[0].slice(0, -1);
+  sheet.rows[1] = sheet.rows[1].slice(0, -1);
+  const parts = app.getSpareParts_({}).parts;
+  assert.equal(sheet.rows[0].at(-1), "photoIds");
+  assert.deepEqual([...parts[0].photoIds], []);
+});
