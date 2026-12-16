@@ -45,7 +45,7 @@
   const reorderQty = (p) => Math.max(0, (p.maxStock || p.minStock * 2) - p.stock);
 
   const S = { parts: [], moves: [], loaded: false, loading: false, error: "", notReady: false, savedAt: "", tab: "overview",
-    q: "", cat: "", st: "", showInactive: false, hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [] };
+    q: "", cat: "", st: "", showInactive: false, limit: 300, hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [] };
   let root = null;
 
   // ---------- data ----------
@@ -184,8 +184,8 @@
       <div class="sp-tiles">${tiles.map(([l, v, k, filter]) => `<${filter ? `button type="button" data-act="filter" data-st="${filter}"` : "div"} class="sp-tile ${k}"><span>${l}</span><b>${v}</b></${filter ? "button" : "div"}>`).join("")}</div>
       <section class="sp-card"><div class="sp-card-head"><h3>ต้องสั่งซื้อ / To reorder <small>${low.length} รายการ / items</small></h3>${low.length ? `<button type="button" class="sp-btn" data-act="export-reorder">⬇ CSV ใบขอซื้อ / Purchase list CSV</button>` : ""}</div>
         ${low.length ? `<div class="sp-scroll"><table class="sp-table"><thead><tr><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">คงเหลือ / Stock</th><th class="n">จุดสั่งซื้อ / Min</th><th class="n">ควรสั่ง / Order qty</th><th>ผู้ขาย / Supplier</th><th class="n">รอของ / Lead</th><th></th></tr></thead><tbody>
-        ${low.map((p) => `<tr class="st-${status(p)}"><td data-l="รหัส / Code"><b>${esc(p.code)}</b></td><td data-l="ชื่อ / Name">${esc(p.name)}<small>${esc(p.usedFor)}</small></td><td class="n" data-l="คงเหลือ / Stock">${chip(p)} ${fmt(p.stock, 3)}</td><td class="n" data-l="จุดสั่งซื้อ / Min">${fmt(p.minStock, 3)}</td><td class="n" data-l="ควรสั่ง / Order qty"><b>${fmt(reorderQty(p), 3)}</b> ${esc(p.unit)}</td><td data-l="ผู้ขาย / Supplier">${esc(p.supplier) || "–"}</td><td class="n" data-l="รอของ / Lead">${p.leadDays ? `${fmt(p.leadDays)} วัน / d` : "–"}</td><td class="act"><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button></td></tr>`).join("")}
-        </tbody></table></div>` : `<p class="sp-ok">✓ ทุกรายการมีสต็อกเพียงพอ / Every part is above its minimum</p>`}
+        ${low.slice(0, 50).map((p) => `<tr class="st-${status(p)}"><td data-l="รหัส / Code"><b>${esc(p.code)}</b></td><td data-l="ชื่อ / Name">${esc(p.name)}<small>${esc(p.usedFor)}</small></td><td class="n" data-l="คงเหลือ / Stock">${chip(p)} ${fmt(p.stock, 3)}</td><td class="n" data-l="จุดสั่งซื้อ / Min">${fmt(p.minStock, 3)}</td><td class="n" data-l="ควรสั่ง / Order qty"><b>${fmt(reorderQty(p), 3)}</b> ${esc(p.unit)}</td><td data-l="ผู้ขาย / Supplier">${esc(p.supplier) || "–"}</td><td class="n" data-l="รอของ / Lead">${p.leadDays ? `${fmt(p.leadDays)} วัน / d` : "–"}</td><td class="act"><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button></td></tr>`).join("")}
+        </tbody></table></div>${low.length > 50 ? `<p class="sp-more">แสดง 50 จาก / Showing 50 of ${fmt(low.length)} <button type="button" class="sp-btn" data-act="filter" data-st="low">ดูทั้งหมดในคลังอะไหล่ / See all in Stock</button></p>` : ""}` : `<p class="sp-ok">✓ ทุกรายการมีสต็อกเพียงพอ / Every part is above its minimum</p>`}
       </section>
       <div class="sp-two">
         <section class="sp-card"><h3>ใช้อะไหล่ตามแม่พิมพ์ / เครื่อง (90 วัน) / Parts cost by die or machine (90 d)</h3>
@@ -225,7 +225,7 @@
       </div>
       <p class="sp-count">${rows.length} รายการ · มูลค่า / value ${baht(rows.reduce((s, p) => s + p.stock * p.unitCost, 0))}</p>
       ${rows.length ? `<div class="sp-scroll"><table class="sp-table sp-stock"><thead><tr><th>รหัส / Code</th><th>ชื่อ · สเปค / Name · Spec</th><th>หมวด / Category</th><th>ที่เก็บ / Location</th><th class="n">คงเหลือ / Stock</th><th class="n">ต่ำสุด–สูงสุด / Min–Max</th><th class="n">ราคา / Unit cost</th><th>ใช้กับ / Used for</th><th></th></tr></thead><tbody>
-      ${rows.map((p) => `<tr class="st-${status(p)}${p.active ? "" : " inactive"}">
+      ${rows.slice(0, S.limit).map((p) => `<tr class="st-${status(p)}${p.active ? "" : " inactive"}">
         <td data-l="รหัส / Code"><b>${esc(p.code)}</b></td>
         <td data-l="ชื่อ / Name">${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
         <td data-l="หมวด / Category"><span class="sp-cat c-${esc(p.category)}">${esc(cat(p.category)[0])}<small>${esc(cat(p.category)[1])}</small></span></td>
@@ -235,7 +235,7 @@
         <td class="n" data-l="ราคา / Unit cost">${p.unitCost ? baht(p.unitCost) : "–"}</td>
         <td data-l="ใช้กับ / Used for"><small>${esc(p.usedFor) || "–"}</small></td>
         <td class="act">${p.active ? `<button type="button" class="sp-btn sm sp-primary" data-act="move" data-type="out" data-id="${esc(p.id)}">− เบิก / Out</button><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button><button type="button" class="sp-btn sm" data-act="move" data-type="count" data-id="${esc(p.id)}" title="ตรวจนับ / Count">นับ / Count</button>` : ""}<button type="button" class="sp-btn sm" data-act="edit" data-id="${esc(p.id)}" title="แก้ไข / Edit">✎</button><button type="button" class="sp-btn sm" data-act="card" data-id="${esc(p.id)}" title="ประวัติ / History">🕘</button></td>
-      </tr>`).join("")}</tbody></table></div>` : `<p class="sp-empty">ไม่พบรายการ / No matching parts</p>`}`;
+      </tr>`).join("")}</tbody></table></div>${rows.length > S.limit ? `<p class="sp-more">แสดง / Showing ${fmt(S.limit)} จาก / of ${fmt(rows.length)} <button type="button" class="sp-btn" data-act="more">แสดงเพิ่ม / Show more</button> · ค้นหาเพื่อกรองให้แคบลง / Search to narrow down</p>` : ""}` : `<p class="sp-empty">ไม่พบรายการ / No matching parts</p>`}`;
   }
   function gauge(p) {
     const top = p.maxStock || p.minStock * 2 || p.stock || 1;
@@ -260,7 +260,7 @@
         <button type="button" class="sp-btn" data-act="export-moves">⬇ CSV</button>
       </div>
       <p class="sp-count">${rows.length} รายการ · เบิก / issued ${outs.length} (${baht(outs.reduce((s, m) => s + m.qty * m.unitCost, 0))}) · รับเข้า / received ${ins.length} (${baht(ins.reduce((s, m) => s + m.qty * m.unitCost, 0))})</p>
-      ${movesTable(rows)}`;
+      ${movesTable(rows.slice(0, 1000))}${rows.length > 1000 ? `<p class="sp-more">แสดง 1,000 รายการล่าสุด ดาวน์โหลด CSV เพื่อดูทั้งหมด / Showing the latest 1,000; download the CSV for all</p>` : ""}`;
   }
   function movesTable(rows) {
     if (!rows.length) return `<p class="sp-empty">ไม่มีรายการ / No moves</p>`;
@@ -348,7 +348,7 @@
     const p = id ? partById(id) : null;
     const v = (k, d = "") => esc(p ? p[k] ?? d : d);
     openDialog(`<h3>${p ? `แก้ไขอะไหล่ / Edit part · ${esc(p.code)}` : "เพิ่มอะไหล่ / Add part"}</h3><div class="sp-fgrid">
-      ${field("รหัสอะไหล่ / Part code *", `<input name="code" required maxlength="60" value="${v("code")}" ${p ? "" : "autofocus"} placeholder="เช่น / e.g. PN-0640">`)}
+      ${field("รหัสอะไหล่ / Part code *", `<input name="code" required maxlength="120" value="${v("code")}" ${p ? "" : "autofocus"} placeholder="เช่น / e.g. PN-0640">`)}
       ${field("ชื่ออะไหล่ / Part name *", `<input name="name" required maxlength="200" value="${v("name")}" placeholder="เช่น Punch Ø6.4 / e.g. Punch Ø6.4">`, true)}
       ${field("หมวด / Category", `<select name="category">${Object.keys(CATS).map((k) => `<option value="${k}" ${(p?.category || "die") === k ? "selected" : ""}>${catLabel(k)}</option>`).join("")}</select>`)}
       ${field("สเปค · วัสดุ · ขนาด / Spec · material · size", `<input name="spec" maxlength="300" value="${v("spec")}" placeholder="SKD11, HRC 58-60, Ø6.4 x 60L">`, true)}
@@ -433,6 +433,7 @@
     const id = b.dataset.id;
     switch (b.dataset.act) {
       case "reload": load(); break;
+      case "more": S.limit += 300; render(); break;
       case "move": if (!active().length) { partDialog(); break; } moveDialog(b.dataset.type, id); break;
       case "edit": partDialog(id); break;
       case "card": cardDialog(id); break;
@@ -453,7 +454,7 @@
   function onInput(e) {
     const t = e.target, id = t.id;
     const map = { "sp-q": "q", "sp-cat": "cat", "sp-hq": "hq", "sp-htype": "htype", "sp-hfrom": "hfrom", "sp-hto": "hto" };
-    if (map[id]) { if (S[map[id]] === t.value) return; S[map[id]] = t.value; render(); return; }
+    if (map[id]) { if (S[map[id]] === t.value) return; S[map[id]] = t.value; S.limit = 300; render(); return; }
     if (id === "sp-inactive") { S.showInactive = t.checked; render(); return; }
     if (id === "sp-file" && e.type === "change" && t.files[0]) {
       const reader = new FileReader();

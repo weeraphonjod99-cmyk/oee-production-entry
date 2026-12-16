@@ -97,3 +97,44 @@ test("import adds new codes, updates existing ones and reports bad rows", () => 
   assert.equal(parts.find((p) => p.code === "PN-6X40").name, "Punch renamed");
   assert.equal(parts.find((p) => p.code === "SP-01").stock, 4);
 });
+
+test("bulk import writes many parts at once and keeps codes unique within the file", () => {
+  const app = backend();
+  const rows = Array.from({ length: 2500 }, (_, i) => ({ code: `D21.TL.61 / ${i}`, name: String(i), category: "die", stock: i % 3, minStock: 1 }));
+  rows.push({ code: "d21.tl.61 / 5", name: "again", stock: 9 });
+  const r = app.importSpareParts_({ by: "A", rows });
+  assert.equal(r.added, 2500);
+  assert.equal(r.updated, 1);
+  const data = app.getSpareParts_({});
+  assert.equal(data.parts.length, 2500);
+  assert.equal(data.parts.find((p) => p.code === "D21.TL.61 / 5").name, "again");
+  assert.equal(data.moves.filter((m) => m.type === "count").length, rows.filter((p, i) => i < 2500 && p.stock > 0).length);
+});
+
+test("history import applies moves in order, fixes short stock and skips ids sent before", () => {
+  const app = backend();
+  app.importSpareParts_({ by: "A", openingDate: "2026-11-30", rows: [{ code: "M1 / 22", name: "22", stock: 2 }, { code: "M1 / 23", name: "23", stock: 0 }] });
+  const moves = [
+    { id: "xl-r5", type: "in", code: "M1 / 23", qty: 4, date: "2026-12-08", unitCost: 50, by: "JILADA" },
+    { id: "xl-i5", type: "out", code: "m1 / 22", qty: 3, date: "2026-12-01", refType: "die", refNo: "M1", by: "B" },
+    { id: "xl-i6", type: "out", code: "M1 / 23", qty: 1, date: "2026-12-09", refType: "die", refNo: "M1" },
+    { id: "xl-x", type: "out", code: "NOPE", qty: 1 },
+  ];
+  let r = app.importSpareMoves_({ by: "Import", moves });
+  assert.equal(r.imported, 3);
+  assert.equal(r.corrections, 1);
+  assert.deepEqual([...r.shortParts], ["M1 / 22"]);
+  assert.equal(r.errorCount, 1);
+  let data = app.getSpareParts_({ days: 3660 });
+  assert.equal(data.parts.find((p) => p.code === "M1 / 22").stock, 0);
+  assert.equal(data.parts.find((p) => p.code === "M1 / 23").stock, 3);
+  assert.equal(data.parts.find((p) => p.code === "M1 / 23").unitCost, 50);
+  assert.equal(data.moves.find((m) => m.type === "count" && m.code === "M1 / 22").date, "2026-11-30");
+  const fix = data.moves.find((m) => m.id === "xl-i5-fix");
+  assert.equal(fix.stockAfter, 3);
+  r = app.importSpareMoves_({ by: "Import", moves });
+  assert.equal(r.imported, 0);
+  assert.equal(r.skipped, 3);
+  data = app.getSpareParts_({ days: 3660 });
+  assert.equal(data.parts.find((p) => p.code === "M1 / 23").stock, 3);
+});

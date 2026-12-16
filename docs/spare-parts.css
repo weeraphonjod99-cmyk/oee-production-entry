@@ -157,3 +157,4 @@ button.sp-tile:hover { background: #fafdf5; }
 .sp .sp-head h2 { color: #fff; }
 .sp .sp-table th { text-transform: none; letter-spacing: 0; }
 .sp .sp-card p.sp-ok { color: var(--sp-good); }
+.sp-more { margin: 10px 2px; font-size: 13px; color: var(--sp-muted); text-align: center; }
