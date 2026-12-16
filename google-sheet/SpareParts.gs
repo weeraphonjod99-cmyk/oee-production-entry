@@ -1,0 +1,352 @@
+// Spare parts store (docs/spare-parts.js): spare parts for dies, presses and other equipment.
+//
+// Two tabs in the main workbook:
+//   "อะไหล่ / Spare parts"            one row per part (code, name, stock, min/max, cost, location…)
+//   "อะไหล่เข้า-ออก / Spare part moves" one row per receive / issue / stock count
+// Stock is only changed by a move, so every change has a date, a person and a reason. Editing a
+// part changes its details, never its stock (except the opening stock of a new part, which is
+// written as a count move).
+//
+// GET  ?action=spareParts[&days=]                       parts + moves of the last `days` (default 365)
+// POST {action:"saveSparePart",   payload:{part, by}}   create, or update by id
+// POST {action:"moveSparePart",   payload:{move}}       move.type in | out | count
+// POST {action:"importSpareParts", payload:{rows, by[, openingDate]}}  add or update many parts by code
+// POST {action:"importSpareMoves", payload:{moves, by}} past receives / issues, skipping ids already in
+
+const SPARE_PART_SHEET_ = "อะไหล่ / Spare parts";
+const SPARE_MOVE_SHEET_ = "อะไหล่เข้า-ออก / Spare part moves";
+const SPARE_PART_HEADERS_ = [
+  "id", "code", "name", "category", "spec", "unit", "location", "stock", "minStock", "maxStock",
+  "unitCost", "supplier", "leadDays", "usedFor", "note", "active", "createdAt", "updatedAt", "updatedBy",
+];
+const SPARE_MOVE_HEADERS_ = [
+  "id", "at", "date", "type", "partId", "code", "name", "qty", "stockBefore", "stockAfter",
+  "refType", "refNo", "reason", "by", "note", "unitCost",
+];
+const SPARE_CATEGORIES_ = ["die", "machine", "electrical", "fluid", "lube", "consumable", "tool", "safety", "other"];
+const SPARE_MOVE_TYPES_ = ["in", "out", "count"];
+const SPARE_REF_TYPES_ = ["die", "machine", "other", ""];
+
+function spareSheet_(name, headers) {
+  const book = getWorkbook();
+  let sheet = book.getSheetByName(name);
+  if (!sheet) {
+    sheet = book.insertSheet(name);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
+    sheet.getRange(2, 1, sheet.getMaxRows() - 1, headers.length).setNumberFormat("@");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+function sparePartSheet_() { return spareSheet_(SPARE_PART_SHEET_, SPARE_PART_HEADERS_); }
+function spareMoveSheet_() { return spareSheet_(SPARE_MOVE_SHEET_, SPARE_MOVE_HEADERS_); }
+
+function spareRows_(sheet, headers) {
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  return sheet.getRange(2, 1, last - 1, headers.length).getDisplayValues().map(function(row, i) {
+    const o = { _row: i + 2 };
+    headers.forEach(function(h, j) { o[h] = row[j]; });
+    return o;
+  }).filter(function(o) { return o.id; });
+}
+
+function spareText_(value, max) {
+  return String(value == null ? "" : value).replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+function spareNum_(value, label, opts) {
+  const text = String(value == null ? "" : value).replace(/,/g, "").trim();
+  if (!text) return opts && opts.blank !== undefined ? opts.blank : 0;
+  const n = Number(text);
+  if (!isFinite(n)) throw new Error(label + " ต้องเป็นตัวเลข / must be a number");
+  if (n < 0) throw new Error(label + " ต้องไม่ติดลบ / must not be negative");
+  return Math.round(n * 1000) / 1000;
+}
+function spareNow_() { return Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd'T'HH:mm:ss"); }
+function spareId_() { return Utilities.getUuid().slice(0, 13); }
+function spareCode_(code) { return spareText_(code, 120).toUpperCase(); }
+
+function sparePartOut_(r) {
+  return {
+    id: r.id, code: r.code, name: r.name, category: r.category, spec: r.spec, unit: r.unit, location: r.location,
+    stock: Number(r.stock || 0), minStock: Number(r.minStock || 0), maxStock: Number(r.maxStock || 0),
+    unitCost: Number(r.unitCost || 0), supplier: r.supplier, leadDays: Number(r.leadDays || 0), usedFor: r.usedFor,
+    note: r.note, active: r.active !== "false", createdAt: r.createdAt, updatedAt: r.updatedAt, updatedBy: r.updatedBy,
+  };
+}
+function spareMoveOut_(r) {
+  return {
+    id: r.id, at: r.at, date: r.date, type: r.type, partId: r.partId, code: r.code, name: r.name,
+    qty: Number(r.qty || 0), stockBefore: Number(r.stockBefore || 0), stockAfter: Number(r.stockAfter || 0),
+    refType: r.refType, refNo: r.refNo, reason: r.reason, by: r.by, note: r.note, unitCost: Number(r.unitCost || 0),
+  };
+}
+
+function getSpareParts_(params) {
+  const days = Math.max(1, Math.min(3660, Number(params && params.days) || 365));
+  const from = Utilities.formatDate(new Date(Date.now() - days * 86400000), "Asia/Bangkok", "yyyy-MM-dd");
+  const parts = spareRows_(sparePartSheet_(), SPARE_PART_HEADERS_).map(sparePartOut_);
+  const moves = spareRows_(spareMoveSheet_(), SPARE_MOVE_HEADERS_)
+    .filter(function(m) { return String(m.date) >= from; })
+    .map(spareMoveOut_);
+  return { parts: parts, moves: moves, categories: SPARE_CATEGORIES_, from: from };
+}
+
+// Cleans a part sent by the page. `old` is the stored part when updating.
+function spareCleanPart_(p, old) {
+  p = p || {};
+  const code = spareCode_(p.code);
+  const name = spareText_(p.name, 200);
+  if (!code) throw new Error("กรุณาใส่รหัสอะไหล่ / Part code is required");
+  if (!name) throw new Error("กรุณาใส่ชื่ออะไหล่ / Part name is required");
+  const category = SPARE_CATEGORIES_.indexOf(String(p.category)) >= 0 ? String(p.category) : "other";
+  const minStock = spareNum_(p.minStock, "จุดสั่งซื้อ / Min stock");
+  const maxStock = spareNum_(p.maxStock, "สต็อกสูงสุด / Max stock");
+  if (maxStock && maxStock < minStock) throw new Error("สต็อกสูงสุดต้องไม่น้อยกว่าจุดสั่งซื้อ / Max stock must be at least min stock");
+  return {
+    code: code, name: name, category: category,
+    spec: spareText_(p.spec, 300), unit: spareText_(p.unit, 20) || "ชิ้น / pcs", location: spareText_(p.location, 80),
+    minStock: minStock, maxStock: maxStock,
+    unitCost: spareNum_(p.unitCost, "ราคาต่อหน่วย / Unit cost"), supplier: spareText_(p.supplier, 120),
+    leadDays: spareNum_(p.leadDays, "ระยะเวลาสั่งซื้อ / Lead time"), usedFor: spareText_(p.usedFor, 500),
+    note: spareText_(p.note, 1000), active: p.active === false || p.active === "false" ? "false" : "true",
+    stock: old ? Number(old.stock || 0) : spareNum_(p.stock, "สต็อกเริ่มต้น / Opening stock"),
+  };
+}
+
+function spareWritePart_(sheet, row, part) {
+  sheet.getRange(row, 1, 1, SPARE_PART_HEADERS_.length).setValues([SPARE_PART_HEADERS_.map(function(h) {
+    return part[h] == null ? "" : String(part[h]);
+  })]);
+}
+function spareAppendMove_(sheet, move) {
+  const row = sheet.getLastRow() + 1;
+  ensureSheetSize(sheet, row, SPARE_MOVE_HEADERS_.length);
+  sheet.getRange(row, 1, 1, SPARE_MOVE_HEADERS_.length).setValues([SPARE_MOVE_HEADERS_.map(function(h) {
+    return move[h] == null ? "" : String(move[h]);
+  })]);
+}
+
+function spareWithLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+// Adds a part or updates one, under the lock. Returns the stored part. Used by save and import.
+// With `batch`, new rows and moves are collected in batch.parts / batch.moves and written at the end
+// in one call each (an import of thousands of parts would be too slow row by row).
+function spareUpsert_(sheet, moves, rows, input, by, now, batch) {
+  const id = spareText_(input.id, 40);
+  const old = id ? (batch ? batch.byId[id] : rows.filter(function(r) { return r.id === id; })[0]) : null;
+  if (id && !old) throw new Error("ไม่พบอะไหล่นี้ / Part not found: " + id);
+  const clean = spareCleanPart_(input, old);
+  const clash = batch ? batch.byCode[clean.code] : rows.filter(function(r) { return r.code.toUpperCase() === clean.code; })[0];
+  if (clash && (!old || clash.id !== old.id)) throw new Error("รหัสอะไหล่ซ้ำ / Part code already used: " + clean.code);
+  const part = Object.assign({}, clean, {
+    id: old ? old.id : spareId_(), createdAt: old ? old.createdAt : now, updatedAt: now, updatedBy: by,
+  });
+  if (old) {
+    part._row = old._row;
+    if (batch && old._new) batch.parts[old._index] = part; else spareWritePart_(sheet, old._row, part);
+    if (batch) delete batch.byCode[String(old.code).toUpperCase()];
+    Object.assign(old, part);
+  } else if (batch) {
+    part._new = true;
+    part._index = batch.parts.length;
+    batch.parts.push(part);
+    rows.push(part);
+  } else {
+    part._row = sheet.getLastRow() + 1;
+    ensureSheetSize(sheet, part._row, SPARE_PART_HEADERS_.length);
+    spareWritePart_(sheet, part._row, part);
+    rows.push(part);
+  }
+  const stored = old || part;
+  if (batch) { batch.byId[stored.id] = stored; batch.byCode[stored.code] = stored; }
+  if (!old && part.stock > 0) {
+    const move = {
+      id: spareId_(), at: now, date: (batch && batch.openingDate) || now.slice(0, 10), type: "count", partId: part.id, code: part.code, name: part.name,
+      qty: part.stock, stockBefore: 0, stockAfter: part.stock, refType: "", refNo: "",
+      reason: "สต็อกเริ่มต้น / Opening stock", by: by, note: "", unitCost: part.unitCost,
+    };
+    if (batch) batch.moves.push(move); else spareAppendMove_(moves, move);
+  }
+  return stored;
+}
+
+function spareRowsOf_(list, headers) {
+  return list.map(function(o) { return headers.map(function(h) { return o[h] == null ? "" : String(o[h]); }); });
+}
+function spareAppendRows_(sheet, headers, list) {
+  if (!list.length) return;
+  const first = sheet.getLastRow() + 1;
+  ensureSheetSize(sheet, first + list.length - 1, headers.length);
+  sheet.getRange(first, 1, list.length, headers.length).setValues(spareRowsOf_(list, headers));
+}
+function spareBatch_(rows) {
+  const batch = { parts: [], moves: [], byId: {}, byCode: {} };
+  rows.forEach(function(r) { batch.byId[r.id] = r; batch.byCode[String(r.code).toUpperCase()] = r; });
+  return batch;
+}
+
+function saveSparePart_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  return spareWithLock_(function() {
+    const sheet = sparePartSheet_();
+    const rows = spareRows_(sheet, SPARE_PART_HEADERS_);
+    return sparePartOut_(spareUpsert_(sheet, spareMoveSheet_(), rows, payload.part || {}, by, spareNow_()));
+  });
+}
+
+function importSpareParts_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const input = Array.isArray(payload.rows) ? payload.rows : [];
+  if (!input.length) throw new Error("ไม่มีรายการให้นำเข้า / Nothing to import");
+  if (input.length > 5000) throw new Error("นำเข้าได้ครั้งละไม่เกิน 5000 รายการ / At most 5000 rows per import");
+  return spareWithLock_(function() {
+    const sheet = sparePartSheet_(), moves = spareMoveSheet_();
+    const rows = spareRows_(sheet, SPARE_PART_HEADERS_);
+    const batch = spareBatch_(rows);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(payload.openingDate || ""))) batch.openingDate = String(payload.openingDate);
+    const now = spareNow_();
+    let added = 0, updated = 0;
+    const errors = [];
+    input.forEach(function(p, i) {
+      try {
+        const old = batch.byCode[spareCode_(p && p.code)];
+        spareUpsert_(sheet, moves, rows, Object.assign({}, p, { id: old ? old.id : "" }), by, now, batch);
+        if (old) updated++; else added++;
+      } catch (e) {
+        errors.push({ row: i + 1, code: p && p.code, error: String(e && e.message || e) });
+      }
+    });
+    spareAppendRows_(sheet, SPARE_PART_HEADERS_, batch.parts);
+    spareAppendRows_(moves, SPARE_MOVE_HEADERS_, batch.moves);
+    return { added: added, updated: updated, errors: errors.slice(0, 50), errorCount: errors.length };
+  });
+}
+
+// Past receives and issues from another record (e.g. the old Excel stock book), in date order.
+// Each move names its part by code and has its own id; ids already in the moves tab are skipped, so
+// the same file can be sent again. An issue larger than the stock first writes a count move that
+// raises the stock to the issued qty (the old record was short), so the stock never goes below 0.
+function importSpareMoves_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const input = (Array.isArray(payload.moves) ? payload.moves : []).map(function(m, i) { return { m: m || {}, i: i }; })
+    .sort(function(a, b) {
+      const da = String(a.m.date || ""), db = String(b.m.date || "");
+      if (da !== db) return da < db ? -1 : 1;
+      const ta = a.m.type === "in" ? 0 : 1, tb = b.m.type === "in" ? 0 : 1;
+      return ta - tb || a.i - b.i;
+    });
+  if (input.length > 10000) throw new Error("นำเข้าได้ครั้งละไม่เกิน 10000 รายการ / At most 10000 moves per import");
+  return spareWithLock_(function() {
+    const sheet = sparePartSheet_(), moveSheet = spareMoveSheet_();
+    const rows = spareRows_(sheet, SPARE_PART_HEADERS_);
+    const byCode = {};
+    rows.forEach(function(r) { byCode[String(r.code).toUpperCase()] = r; });
+    const seen = {};
+    spareRows_(moveSheet, SPARE_MOVE_HEADERS_).forEach(function(m) { seen[m.id] = true; });
+    const now = spareNow_();
+    const out = [], touched = {}, errors = [], shortParts = [];
+    let skipped = 0;
+    input.forEach(function(item) {
+      const m = item.m, i = item.i;
+      try {
+        const id = spareText_(m.id, 40);
+        if (!id) throw new Error("ไม่มีรหัสรายการ / Move id is required");
+        if (seen[id]) { skipped++; return; }
+        const type = String(m.type || "");
+        if (type !== "in" && type !== "out") throw new Error("ประเภทรายการไม่ถูกต้อง / Unknown move type");
+        const part = byCode[spareCode_(m.code)];
+        if (!part) throw new Error("ไม่พบรหัสอะไหล่ / Unknown part code: " + m.code);
+        const qty = spareNum_(m.qty, "จำนวน / Quantity");
+        if (!(qty > 0)) throw new Error("จำนวนต้องมากกว่า 0 / Quantity must be more than 0");
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(String(m.date || "")) ? String(m.date) : now.slice(0, 10);
+        const who = spareText_(m.by, 120) || by;
+        let stock = Number(part.stock || 0);
+        let unitCost = Number(part.unitCost || 0);
+        if (type === "out" && qty > stock) {
+          out.push({ id: id + "-fix", at: now, date: date, type: "count", partId: part.id, code: part.code, name: part.name,
+            qty: Math.round((qty - stock) * 1000) / 1000, stockBefore: stock, stockAfter: qty, refType: "", refNo: "",
+            reason: "ปรับยอด: ข้อมูลเดิมเบิกเกินยอด / Correction: old record issued more than its stock", by: by,
+            note: "ควรตรวจนับใหม่ / Please recount", unitCost: unitCost });
+          shortParts.push(part.code);
+          stock = qty;
+        }
+        if (type === "in" && String(m.unitCost == null ? "" : m.unitCost).trim() !== "") unitCost = spareNum_(m.unitCost, "ราคาต่อหน่วย / Unit cost");
+        const after = Math.round((type === "in" ? stock + qty : stock - qty) * 1000) / 1000;
+        out.push({ id: id, at: now, date: date, type: type, partId: part.id, code: part.code, name: part.name, qty: qty,
+          stockBefore: stock, stockAfter: after, refType: type === "out" ? (SPARE_REF_TYPES_.indexOf(String(m.refType || "")) >= 0 ? String(m.refType || "") : "other") : "",
+          refNo: spareText_(m.refNo, 120), reason: spareText_(m.reason, 200), by: who, note: spareText_(m.note, 1000), unitCost: unitCost });
+        seen[id] = true;
+        part.stock = after;
+        part.unitCost = unitCost;
+        part.updatedAt = now;
+        part.updatedBy = by;
+        touched[part.id] = part;
+      } catch (e) {
+        errors.push({ row: i + 1, code: m && m.code, error: String(e && e.message || e) });
+      }
+    });
+    Object.keys(touched).forEach(function(k) { spareWritePart_(sheet, touched[k]._row, touched[k]); });
+    spareAppendRows_(moveSheet, SPARE_MOVE_HEADERS_, out);
+    return { imported: out.length - shortParts.length, corrections: shortParts.length, shortParts: shortParts.slice(0, 200),
+      skipped: skipped, errors: errors.slice(0, 50), errorCount: errors.length };
+  });
+}
+
+function moveSparePart_(payload) {
+  const m = (payload && payload.move) || {};
+  const type = String(m.type || "");
+  if (SPARE_MOVE_TYPES_.indexOf(type) < 0) throw new Error("ประเภทรายการไม่ถูกต้อง / Unknown move type");
+  const by = spareText_(m.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const qty = spareNum_(m.qty, "จำนวน / Quantity");
+  if (type !== "count" && !(qty > 0)) throw new Error("จำนวนต้องมากกว่า 0 / Quantity must be more than 0");
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(m.date || "")) ? String(m.date) : "";
+  const refType = SPARE_REF_TYPES_.indexOf(String(m.refType || "")) >= 0 ? String(m.refType || "") : "other";
+  const refNo = spareText_(m.refNo, 120);
+  if (type === "out" && !refNo) throw new Error("กรุณาระบุแม่พิมพ์/เครื่องที่ใช้ / Say which die or machine it is for");
+  return spareWithLock_(function() {
+    const sheet = sparePartSheet_();
+    const rows = spareRows_(sheet, SPARE_PART_HEADERS_);
+    const part = rows.filter(function(r) { return r.id === String(m.partId || ""); })[0];
+    if (!part) throw new Error("ไม่พบอะไหล่นี้ / Part not found");
+    if (part.active === "false") throw new Error("อะไหล่นี้ถูกปิดใช้งาน / This part is inactive");
+    const before = Number(part.stock || 0);
+    let after = before;
+    if (type === "in") after = before + qty;
+    if (type === "out") {
+      if (qty > before) throw new Error("สต็อกไม่พอ มีอยู่ " + before + " / Not enough stock, only " + before + " left");
+      after = before - qty;
+    }
+    if (type === "count") after = qty;
+    after = Math.round(after * 1000) / 1000;
+    const now = spareNow_();
+    let unitCost = Number(part.unitCost || 0);
+    if (type === "in" && String(m.unitCost == null ? "" : m.unitCost).trim() !== "") {
+      unitCost = spareNum_(m.unitCost, "ราคาต่อหน่วย / Unit cost");
+      part.unitCost = unitCost;
+    }
+    part.stock = after;
+    part.updatedAt = now;
+    part.updatedBy = by;
+    spareWritePart_(sheet, part._row, part);
+    const move = {
+      id: spareId_(), at: now, date: date || now.slice(0, 10), type: type, partId: part.id, code: part.code, name: part.name,
+      qty: type === "count" ? Math.round((after - before) * 1000) / 1000 : qty, stockBefore: before, stockAfter: after,
+      refType: type === "out" ? refType : "", refNo: type === "out" ? refNo : spareText_(m.refNo, 120),
+      reason: spareText_(m.reason, 200), by: by, note: spareText_(m.note, 1000), unitCost: unitCost,
+    };
+    spareAppendMove_(spareMoveSheet_(), move);
+    return { part: sparePartOut_(part), move: spareMoveOut_(move) };
+  });
+}
