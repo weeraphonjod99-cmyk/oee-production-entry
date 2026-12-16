@@ -8,7 +8,6 @@
 .tools{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;align-items:center;margin:0 auto 18px;max-width:760px}
 .tools button,.tools a{border:0;border-radius:11px;background:#146cb4;color:white;padding:12px 18px;font-size:15px;font-weight:750;cursor:pointer;text-decoration:none}
 .tools .secondary{background:#e7f2fd;color:#124c80;border:1px solid #c8def5}
-.tools input{min-height:44px;border:1px solid #c8def5;border-radius:11px;padding:8px 12px;font:inherit;font-size:15px}
 .sheet{width:min(100%,760px);margin:0 auto 24px;padding:40px;border:2px solid #a8cdef;border-radius:24px;background:white;text-align:center;box-shadow:0 10px 32px #12345a16;break-after:page}
 .brand{font-size:14px;color:#52718f;font-weight:700}.group{font-size:clamp(30px,6vw,52px);line-height:1.15;color:#0d5fa8;margin:14px 0 6px;font-weight:850}
 .lead{font-size:17px;color:#344f6c;margin:4px 0}.qr-wrap{width:340px;height:340px;max-width:100%;margin:22px auto 16px;padding:12px;border:1px solid #d6e5f3;border-radius:16px;display:grid;place-items:center}
@@ -19,39 +18,22 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
-<div class="tools"><input id="add-name" placeholder="เพิ่มกลุ่ม เช่น Sorting 3 / Add group"><button class="secondary" id="add" type="button">+ เพิ่ม / Add</button><button type="button" onclick="window.print()">พิมพ์ทั้งหมด / Print all</button><a class="secondary" href="./index.html">← กลับ / Back</a></div>
-<div id="sheets"></div>
+<div class="tools"><button type="button" onclick="window.print()">พิมพ์ / Print</button><a class="secondary" href="./index.html">← กลับ / Back</a></div>
+<main class="sheet"><div class="brand">JRTL Production System · แผนกคัดงาน / Sorting Section</div>
+  <div>สแกน QR เพื่อรายงานยอดคัดงานทุก 2 ชั่วโมง / Scan to report sorting every 2 hours</div>
+  <h1 class="group">แผนกคัดงาน / Sorting</h1>
+  <p class="lead">QR เดียวทุกกลุ่ม ระบบเลือกกลุ่มตามพนักงานที่ลงชื่อ / One QR for every group; the group follows the employee who signs in</p>
+  <div class="qr-wrap"><div class="qr" id="qr"></div></div>
+  <div class="steps">1. สแกน QR ด้วยโทรศัพท์ / Scan the QR with your phone<br>2. เลือกชื่อตัวเอง แล้วพิมพ์รหัสพนักงาน (กลุ่มขึ้นตามชื่อพนักงาน) / Pick your name and type your employee ID (your group is set from your name)<br>3. ทุก 2 ชั่วโมง กรอก Part No. จำนวนคัด NG สาเหตุ แล้วกด “ส่งช่วงนี้” / Every 2 hours enter Part No., quantity sorted, NG and reason, then tap “Send block”</div>
+  <div class="link" id="link"></div><a class="open" id="open">เปิดหน้ารายงาน / Open report page ↗</a> <a class="open" id="view">👁 ดูยอดที่กรอก / View entries ↗</a></main>
 <script>
 (() => {
-  const API = "https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec";
-  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const asked = new URLSearchParams(location.search).getAll("group").map((g) => g.trim()).filter(Boolean);
-  let groups = asked.length ? asked : ["Sorting 1", "Sorting 2"];
-  const draw = () => {
-    document.getElementById("sheets").innerHTML = groups.map((g, i) => {
-      const url = new URL("sorting-entry.html", location.href); url.searchParams.set("group", g);
-      return `<main class="sheet"><div class="brand">JRTL Production System · แผนกคัดงาน / Sorting Section</div>
-        <div>สแกน QR เพื่อรายงานยอดคัดงานทุก 2 ชั่วโมง / Scan to report sorting every 2 hours</div>
-        <h1 class="group">${esc(g)}</h1>
-        <p class="lead">ลงชื่อด้วยชื่อและรหัสพนักงานก่อนรายงาน / Sign in with your name and employee ID before reporting</p>
-        <div class="qr-wrap"><div class="qr" id="qr-${i}"></div></div>
-        <div class="steps">1. สแกน QR ด้วยโทรศัพท์ / Scan the QR with your phone<br>2. เลือกชื่อตัวเอง แล้วพิมพ์รหัสพนักงาน / Pick your name and type your employee ID<br>3. ทุก 2 ชั่วโมง กรอก Part No. จำนวนคัด NG สาเหตุ แล้วกด “ส่งช่วงนี้” / Every 2 hours enter Part No., quantity sorted, NG and reason, then tap “Send block”</div>
-        <div class="link">${esc(url.href)}</div><a class="open" href="${esc(url.href)}">เปิดหน้ารายงาน / Open report page ↗</a> <a class="open" href="${esc(url.href)}&view=1">👁 ดูยอดที่กรอก / View entries ↗</a></main>`;
-    }).join("");
-    const make = () => {
-      if (!window.QRCode) return false;
-      groups.forEach((g, i) => { const url = new URL("sorting-entry.html", location.href); url.searchParams.set("group", g); new QRCode(document.getElementById("qr-" + i), { text: url.href, width: 320, height: 320, colorDark: "#12345a", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M }); });
-      return true;
-    };
-    if (!make()) { let n = 0; const t = setInterval(() => { n++; if (make() || n > 25) clearInterval(t); }, 200); }
-  };
-  draw();
-  document.getElementById("add").addEventListener("click", () => { const v = document.getElementById("add-name").value.trim(); if (v && !groups.includes(v)) { groups = groups.concat(v); draw(); } });
-  // Groups from the people system's roster (sortingGroup), when no group was asked for in the link.
-  if (!asked.length) fetch(API + "?action=sortingRoster", { cache: "no-store" }).then((r) => r.json()).then((a) => {
-    const found = [...new Set((a.people || []).map((p) => p.group).filter(Boolean))].sort();
-    if (found.length && found.join() !== groups.join()) { groups = found; draw(); }
-  }).catch(() => {});
+  const url = new URL("sorting-entry.html", location.href);
+  document.getElementById("link").textContent = url.href;
+  document.getElementById("open").href = url.href;
+  document.getElementById("view").href = url.href + "?view=1";
+  const make = () => { if (!window.QRCode) return false; new QRCode(document.getElementById("qr"), { text: url.href, width: 320, height: 320, colorDark: "#12345a", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M }); return true; };
+  if (!make()) { let n = 0; const t = setInterval(() => { n++; if (make() || n > 25) clearInterval(t); }, 200); }
 })();
 </script>
 </body></html>
