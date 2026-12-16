@@ -32,3 +32,25 @@ test("mixed Part No. periods weight P by each part's ideal time, not by an avera
   const crossCheck = (5300 / 20 + 800 / 10) / 600;
   assert.ok(Math.abs(m.oee - crossCheck) < 1e-9, `${m.oee} vs ${crossCheck}`);
 });
+
+test("planned stop (X) is outside planned time: not in the target, PPT or availability", () => {
+  // 10.5 h shift = 630 min: 400 run, 60 inspection, 50 repair, 120 planned stop → PPT 510 min.
+  const row = context.normalizeKpiLog({ ...example, workMinutes: 630, normalMinutes: 400, inspectionMinutes: 60,
+    equipmentRepairMinutes: 50, plannedStopMinutes: 120, goodQty: 7000, ngQty: 0 }, {});
+  assert.equal(row.plannedMinutes, 510);
+  assert.equal(row.targetQty, 20 * 510);
+  assert.ok(Math.abs(row.availability - 400 / 510) < 1e-9);
+  assert.equal(row.downtimeMinutes, 110);
+  assert.ok(Math.abs(row.oee - (7000 / 20) / 510) < 1e-9);
+  const m = context.aggregateKpiRows([row]);
+  assert.ok(Math.abs(m.availability - 400 / 510) < 1e-9);
+  assert.ok(Math.abs(m.oee - row.oee) < 1e-9);
+});
+
+test("machine sheet formulas: total time excludes planned stop, OEE = P × Q × A", () => {
+  const fake = { normalMinutes: 21, theoreticalEffectiveTime: 36, totalProductionTime: 37, equipmentUtilizationRate: 38, passRate: 39, timeUtilizationRate: 40, oeeRate: 41, totalQty: 33, theoreticalImpulse: 34, cavityQty: 35, goodQty: 30, ngQty: 31 };
+  const total = context.buildTotalProductionTimeFormula(4, fake);
+  assert.ok(!total.includes("AC4"), total); // U..AB, without planned stop AC
+  assert.ok(total.includes("AB4"), total);
+  assert.equal(context.buildOeeRateFormula(4, fake), "=IFERROR(AL4*AM4*AN4,0)");
+});

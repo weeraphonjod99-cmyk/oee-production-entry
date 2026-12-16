@@ -62,14 +62,14 @@
       const date = l.date.slice(0, 10);
       if (date > limit) continue;
       const t = h.targetOf(l), o = h.outputOf(l), loss = h.DOWNTIME.map(([k]) => h.lossOf(l, k));
-      out.push({ date, machine: String(l.machineName || l.machineId || "ไม่ระบุเครื่อง").trim(), shift: h.shiftOf(l.shift), out: o, good: h.num(l.goodQty), ng: h.num(l.ngQty), run: h.num(l.normalMinutes), down: loss.reduce((a, b) => a + b, 0), loss, part: String(l.partNo || "").trim(), product: String(l.productName || "").trim(), ...(() => { const q = h.idealRateOf ? h.idealRateOf(l) : 0, r = h.num(l.normalMinutes); return q > 0 ? { ideal: o / q, gIdeal: h.num(l.goodQty) / q, runP: r, pptP: r + loss.reduce((a, b) => a + b, 0) } : { ideal: 0, gIdeal: 0, runP: 0, pptP: 0 }; })(), target: t ?? 0, tOut: t === null ? 0 : o, matched: t === null ? 0 : 1 });
+      out.push({ date, machine: String(l.machineName || l.machineId || "ไม่ระบุเครื่อง").trim(), shift: h.shiftOf(l.shift), out: o, good: h.num(l.goodQty), ng: h.num(l.ngQty), run: h.num(l.normalMinutes), down: loss.reduce((a, b) => a + b, 0), loss, part: String(l.partNo || "").trim(), product: String(l.productName || "").trim(), ...(() => { const q = h.idealRateOf ? h.idealRateOf(l) : 0, r = h.num(l.normalMinutes); return q > 0 ? { ideal: o / q, gIdeal: h.num(l.goodQty) / q, runP: r, pptP: r + (h.planLossOf ? h.planLossOf(l) : loss.reduce((a, b) => a + b, 0)) } : { ideal: 0, gIdeal: 0, runP: 0, pptP: 0 }; })(), planLoss: h.planLossOf ? h.planLossOf(l) : loss.reduce((a, b) => a + b, 0), target: t ?? 0, tOut: t === null ? 0 : o, matched: t === null ? 0 : 1 });
     }
     prepared = { src, rev, rows: out };
     return out;
   };
-  const SUMS = ["out", "good", "ng", "run", "down", "target", "tOut", "count", "matched", "ideal", "gIdeal", "runP", "pptP"];
-  const empty = () => ({ out: 0, good: 0, ng: 0, run: 0, down: 0, target: 0, tOut: 0, count: 0, matched: 0, ideal: 0, gIdeal: 0, runP: 0, pptP: 0 });
-  const add = (a, r) => { a.out += r.out; a.good += r.good; a.ng += r.ng; a.run += r.run; a.down += r.down; a.target += r.target; a.tOut += r.tOut; a.count++; a.matched += r.matched; a.ideal += r.ideal; a.gIdeal += r.gIdeal; a.runP += r.runP; a.pptP += r.pptP; };
+  const SUMS = ["out", "good", "ng", "run", "down", "target", "tOut", "count", "matched", "ideal", "gIdeal", "runP", "pptP", "planLoss"];
+  const empty = () => ({ out: 0, good: 0, ng: 0, run: 0, down: 0, target: 0, tOut: 0, count: 0, matched: 0, ideal: 0, gIdeal: 0, runP: 0, pptP: 0, planLoss: 0 });
+  const add = (a, r) => { a.out += r.out; a.good += r.good; a.ng += r.ng; a.run += r.run; a.down += r.down; a.target += r.target; a.tOut += r.tOut; a.count++; a.matched += r.matched; a.ideal += r.ideal; a.gIdeal += r.gIdeal; a.runP += r.runP; a.pptP += r.pptP; a.planLoss += r.planLoss; };
   // What each machine produced in a bucket: one entry per machine + Part No.
   const addJob = (a, r) => {
     const jobs = a.jobs || (a.jobs = new Map()), key = r.machine + "\u0000" + (r.part || r.product).toLowerCase();
@@ -84,7 +84,8 @@
     a.gap = a.target > 0 ? a.tOut - a.target : null;
     a.quality = a.good + a.ng > 0 ? a.good / (a.good + a.ng) : null;
     a.ngRate = a.good + a.ng > 0 ? a.ng / (a.good + a.ng) : null;
-    a.avail = a.run + a.down > 0 ? a.run / (a.run + a.down) : null;
+    // Planned stop (X) is outside planned production time, so it is not an availability loss.
+    a.avail = a.run + a.planLoss > 0 ? a.run / (a.run + a.planLoss) : null;
     a.perf = a.runP > 0 ? a.ideal / a.runP : null;
     // OEE = A × P × Q (JRTL-PRD-PRO-OEE-001)
     // Mixed Part No.: Σ(ICT × Good) ÷ Σ PPT (procedure section 8) = A × P × Q for one part.

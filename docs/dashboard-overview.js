@@ -38,6 +38,8 @@
   const manualMeeting = (log) => { const t = String(log.buttonDetails || ""); return t.includes("H ") || t.includes("ประชุม/5S") || t.includes("Meeting"); };
   const lossOf = (log, key) => { const v = num(log[key]); return key !== "meetingMinutes" || manualMeeting(log) ? v : Math.max(v - 130, 0); };
   const downtimeOf = (log) => DOWNTIME.reduce((sum, [key]) => sum + lossOf(log, key), 0);
+  // Loss inside planned production time: every stop except planned stop (X), which is outside the plan (not in target, PPT or A).
+  const planLossOf = (log) => Math.max(downtimeOf(log) - lossOf(log, "plannedStopMinutes"), 0);
   const outputOf = (log) => num(log.goodQty) + num(log.ngQty) + num(log.testQty);
   // Ideal rate (pcs/min) for Performance: the 100% speed from the capacity master, else the entered speed × cavity (set by the bundle patch).
   const idealRateOf = (log) => { const f = globalThis.__JRTL_IDEAL_RATE__; const v = f ? Number(f(log)) : 0; return Number.isFinite(v) && v > 0 ? v : 0; };
@@ -77,17 +79,17 @@
   const addDays = (date, n) => { const d = new Date(date + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
   const summarize = (logs) => {
-    const s = { output: 0, good: 0, ng: 0, run: 0, down: 0, target: 0, matchedOutput: 0, count: logs.length, matched: 0, ideal: 0, gIdeal: 0, runP: 0, pptP: 0 };
+    const s = { output: 0, good: 0, ng: 0, run: 0, down: 0, target: 0, matchedOutput: 0, count: logs.length, matched: 0, ideal: 0, gIdeal: 0, runP: 0, pptP: 0, planLoss: 0 };
     for (const l of logs) {
       const out = outputOf(l), t = targetOf(l);
-      s.output += out; s.good += num(l.goodQty); s.ng += num(l.ngQty); s.run += num(l.normalMinutes); s.down += downtimeOf(l);
+      s.output += out; s.good += num(l.goodQty); s.ng += num(l.ngQty); s.run += num(l.normalMinutes); s.down += downtimeOf(l); s.planLoss += planLossOf(l);
       if (t !== null) { s.target += t; s.matchedOutput += out; s.matched++; }
       const rate = idealRateOf(l), r = num(l.normalMinutes);
-      if (rate > 0) { s.ideal += out / rate; s.gIdeal += num(l.goodQty) / rate; s.runP += r; s.pptP += r + downtimeOf(l); }
+      if (rate > 0) { s.ideal += out / rate; s.gIdeal += num(l.goodQty) / rate; s.runP += r; s.pptP += r + planLossOf(l); }
     }
     s.attain = s.target > 0 ? s.matchedOutput / s.target : null;
     s.quality = s.good + s.ng > 0 ? s.good / (s.good + s.ng) : null;
-    s.avail = s.run + s.down > 0 ? s.run / (s.run + s.down) : null;
+    s.avail = s.run + s.planLoss > 0 ? s.run / (s.run + s.planLoss) : null;
     s.perf = s.runP > 0 ? s.ideal / s.runP : null;
     // OEE = A × P × Q (JRTL-PRD-PRO-OEE-001)
     // Mixed Part No.: Σ(ICT × Good) ÷ Σ PPT (procedure section 8) = A × P × Q for one part.
@@ -200,7 +202,7 @@
     root._dates = dates;
   };
 
-  globalThis.__PD__ = { DOWNTIME, num, fmt, compact, pct, apct, esc, shiftOf, lossOf, downtimeOf, outputOf, targetOf, idealRateOf, allLogs, sourceLogs, today, addDays, status };
+  globalThis.__PD__ = { DOWNTIME, num, fmt, compact, pct, apct, esc, shiftOf, lossOf, downtimeOf, planLossOf, outputOf, targetOf, idealRateOf, allLogs, sourceLogs, today, addDays, status };
 
   const build = () => {
     const root = document.createElement("section");
