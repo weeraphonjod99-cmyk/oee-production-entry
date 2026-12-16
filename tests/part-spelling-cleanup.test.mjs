@@ -39,3 +39,20 @@ test("a new submission takes the machine's usual spelling", () => {
   const fresh = plain(app.canonicalizeSubmissionPartsFromRows_({ partNo: "NEW-1", productName: "New", toolingNo: "Z-9" }, history));
   assert.deepEqual(fresh, { partNo: "NEW-1", productName: "New", toolingNo: "Z-9" });
 });
+
+test("Part Nos. the capacity master lists differently for the machine get the master's Part No.", () => {
+  const capacity = [{ partNo: "TM-860A-1", productName: "OUTER" }, { partNo: "TM-867A-1", productName: "ACTUATOR CUP" },
+    { partNo: "0135-0800005", productName: "3DU RESOLVER COVER" }, { partNo: "TH-538A-2-1", productName: "BRKT" }, { partNo: "TH-538A-2-2", productName: "BRKT" }];
+  assert.equal(app.capacityPartFor_(capacity, "TM-860"), "TM-860A-1");
+  assert.equal(app.capacityPartFor_(capacity, "0135-080005"), "0135-0800005");
+  assert.equal(app.capacityPartFor_(capacity, "TM-867A-1"), ""); // already listed
+  assert.equal(app.capacityPartFor_(capacity, "TH-538A-2"), ""); // two master parts fit
+  assert.equal(app.capacityPartFor_(capacity, "5037025-AA"), ""); // not in the master at all
+  const history = [{ partNo: "TM-860A-1", productName: "OUTER", toolingNo: "" }, { partNo: "TM-860A-1", productName: "OUTER", toolingNo: "" }];
+  const out = plain(app.canonicalizeSubmissionPartsFromRows_({ partNo: "TM-860", productName: "TM-860", toolingNo: "" }, history, capacity));
+  assert.equal(out.partNo, "TM-860A-1");
+  assert.equal(out.productName, "OUTER");
+  const plans = plain(app.planPartSpellingFixes_([{ id: "8", capacity, rows: [...history, { partNo: "TM-860", productName: "TM-860", toolingNo: "" }] }]));
+  assert.equal(plans["8"].part["TM-860"], "TM-860A-1");
+  assert.equal(plans["8"].name["TM-860A-1\u0001TM-860"], "OUTER");
+});
