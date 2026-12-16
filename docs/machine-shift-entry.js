@@ -62,7 +62,20 @@
     speed: clean($("speed").value), cavity: clean($("cavity").value), material: clean($("material").value),
   });
   const productForPart = (part) => products.find((p) => p.partNo.toLowerCase() === clean(part).toLowerCase());
-  const newRow = (b, from, to) => { const h = header(); return { id: uid(), start: clockOf(from ?? b.from), end: clockOf(to ?? b.to), code: "A", partNo: h.partNo, speed: h.speed, good: "", ng: "", test: "", detail: "" }; };
+  // Product name, Step, Tooling No. and cavity of a part: its last run on this machine (partSpecs), else defaults.
+  const jobSpec = (part) => {
+    const p = productForPart(part);
+    return { productName: clean(p?.productName) || clean(part), step: clean(p?.step) || "-", toolingNo: clean(p?.toolingNo), cavity: num(p?.cavityQty) || 1 };
+  };
+  // The shift has no "main job" box any more: a new row takes the Part No. and speed of the latest
+  // production row (draft or sent), so a running job carries on from slot to slot.
+  const lastJob = () => {
+    const draft = (blocks || []).flatMap((b) => b.rows).filter((r) => r.code === "A" && clean(r.partNo) && (r.good !== "" || r.ng !== "" || r.test !== "")).pop();
+    if (draft) return { partNo: clean(draft.partNo), speed: clean(draft.speed) };
+    const s = [...(sent || [])].reverse().find((r) => r.activityCode === "A" && clean(r.partNo));
+    return s ? { partNo: clean(s.partNo), speed: clean(s.machineSpeed) } : { partNo: "", speed: "" };
+  };
+  const newRow = (b, from, to) => { const j = lastJob(); return { id: uid(), start: clockOf(from ?? b.from), end: clockOf(to ?? b.to), code: "A", partNo: j.partNo, speed: j.speed, good: "", ng: "", test: "", detail: "" }; };
   const isDirty = (blk) => blk.rows.some((r) => r.good !== "" || r.ng !== "" || r.test !== "" || r.detail || r.code !== "A") || blk.rows.length > 1 || blk.touched;
 
   // ---------- quantities: latest total (cumulative) or this block only ----------
@@ -111,7 +124,7 @@
     if (!d.cum) return "";
     const typed = QTY_KEYS.filter((k) => r[k] !== "" && r[k] != null);
     if (!typed.length) return d.prev.good || d.prev.ng ? `ยอดสะสมก่อนหน้า / Previous total: ดี ${fmt(d.prev.good)} · NG ${fmt(d.prev.ng)}` : "";
-    return typed.map((k) => `${k === "good" ? "ดี / Good" : k === "ng" ? "NG" : "Test"} ${fmt(num(r[k]))} − ${fmt(d.prev[k])} = <b>${fmt(d[k])}</b>`).join(" · ") + " ชิ้นในช่วงนี้ / pcs in this block";
+    return typed.map((k) => `${k === "good" ? "ดี / Good" : k === "ng" ? "NG" : "ทดลอง / Trial"} ${fmt(num(r[k]))} − ${fmt(d.prev[k])} = <b>${fmt(d[k])}</b>`).join(" · ") + " ชิ้นในช่วงนี้ / pcs in this block";
   };
 
   // ---------- drafts ----------
@@ -240,7 +253,9 @@
         rows = entries.map((e) => ({ ...e, version: e.submittedAt })); source = "legacy";
       }
       if (req !== statusRequest || key !== `${$("date").value}|${$("shift").value}`) return;
-      sent = normalizeSent(rows); sentSource = source; renderAll();
+      sent = normalizeSent(rows); sentSource = source;
+      blocks.forEach((b) => { if (!isDirty(b) && !b.editing && b.rows.length === 1 && !clean(b.rows[0].partNo)) b.rows = [newRow(b, toShift(b.rows[0].start), toShiftEnd(b.rows[0].end))]; });
+      renderAll();
     } catch {
       if (req === statusRequest) { sentSource = local.length ? "local" : "offline"; renderSummary(); }
     }
@@ -249,7 +264,7 @@
   // ---------- submit ----------
   function groupsFor(blk) {
     const h = header();
-    const rows = blk.rows.map((r) => ({ ...r, partNo: clean(r.partNo) || h.partNo, speed: num(r.speed) || num(h.speed) }));
+    const rows = blk.rows.map((r) => ({ ...r, partNo: clean(r.partNo) || h.partNo, speed: num(r.speed) || num(productForPart(r.partNo)?.machineSpeed) }));
     const groups = [];
     const keyOf = (r) => `${r.partNo.toLowerCase()}|${r.speed}`;
     rows.filter((r) => r.code === "A").forEach((r) => { let g = groups.find((x) => x.key === keyOf(r)); if (!g) groups.push(g = { key: keyOf(r), partNo: r.partNo, speed: r.speed, rows: [] }); g.rows.push(r); });
@@ -261,11 +276,8 @@
   }
   function payloadFor(blk, g, id) {
     const h = header(), now = new Date(), t = bkk(now);
-    const prod = productForPart(g.partNo);
-    const productName = prod?.productName || (g.partNo.toLowerCase() === h.partNo.toLowerCase() ? h.productName : g.partNo);
-    const isMain = g.partNo.toLowerCase() === h.partNo.toLowerCase();
-    const step = prod?.step && !isMain ? prod.step : h.step;
-    const toolingNo = isMain ? h.toolingNo : clean(prod?.toolingNo);
+    const spec = jobSpec(g.partNo);
+    const { productName, step, toolingNo } = spec;
     const rows = [...g.rows].sort((a, b) => toShift(a.start) - toShift(b.start));
     const mins = (r) => toShiftEnd(r.end) - toShift(r.start);
     const qmap = computeQty(), q = (r, k) => qtyOf(r, k, qmap);
@@ -282,7 +294,7 @@
         `รวม ${total} นาที · A ${totals.A} นาที · หยุด ${total - totals.A} นาที`].join("\n"),
       date: h.date, shift: h.shift, shiftStartAt: `${h.date}T${h.shift === "night" ? "20:00" : "08:00"}:00+07:00`, shiftEndAt: h.shift === "night" ? `${nextDate}T08:00:00+07:00` : `${h.date}T20:00:00+07:00`,
       machineId, machineName, productName, partNo: g.partNo, step, toolingNo, materialOfProduction: h.material,
-      workMinutes: total, timeSlots: Math.round(total / 5), minutesPerSlot: 5, normalMinutes: totals.A, machineSpeed: g.speed, cavityQty: num(h.cavity) || 1,
+      workMinutes: total, timeSlots: Math.round(total / 5), minutesPerSlot: 5, normalMinutes: totals.A, machineSpeed: g.speed, cavityQty: spec.cavity,
       goodQty: rows.reduce((a, r) => a + q(r, "good"), 0), ngQty: rows.reduce((a, r) => a + q(r, "ng"), 0), testQty: rows.reduce((a, r) => a + q(r, "test"), 0),
       note: "", createdAt: now.toISOString(), updatedAt: now.toISOString(), source: "google-sheet",
     };
@@ -294,14 +306,11 @@
     if (!machineName) return "ไม่พบเครื่องจักร กรุณาเปิดจากบัตรเครื่องหรือ QR ประจำเครื่อง";
     if (h.employee.length < 2) return "กรุณาระบุชื่อพนักงานผู้กรอก";
     if (!h.date) return "กรุณาระบุวันที่ผลิต";
-    if (!h.productName || !h.partNo) return "กรุณาระบุรุ่นงานและ Part No. หลักของกะ";
-    if (!(num(h.speed) > 0) || !(num(h.cavity) > 0)) return "กรุณาระบุความเร็วเครื่องและจำนวนคาวิตี้";
-    const lockErr = lockError(); if (lockErr) return lockErr;
     return "";
   }
   async function sendBlock(i, { quiet = false } = {}) {
     const blk = blocks[i];
-    const headErr = validateHeader(); if (headErr) { setStatus(headErr, "error"); $(headErr.includes("พนักงาน") ? "employee" : "product").focus(); return false; }
+    const headErr = validateHeader(); if (headErr) { setStatus(headErr, "error"); $(headErr.includes("พนักงาน") ? "employee" : "date").focus(); return false; }
     const ev = evaluateBlock(blk, i);
     if (ev.errors.length) { setStatus(`ช่วง ${blk.label}: ${ev.errors[0]}`, "error"); blk.open = true; renderBlocks(); return false; }
     const groups = groupsFor(blk);
@@ -395,11 +404,11 @@
       <div class="f f-time"><span>เริ่ม / Start</span>${timePicker("start", r.start, blk, disabled)}</div>
       <div class="f f-time"><span>ถึง / End</span>${timePicker("end", r.end, blk, disabled)}</div>
       <label class="f f-code"><span>รหัส / ทำอะไร</span><select data-k="code" class="code-${r.code}"${disabled}>${codeOptions(r.code)}</select></label>
-      <label class="f f-part"><span>Part No.</span><input data-k="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="${esc(header().partNo || "Part No.")}"${disabled}></label>
+      <label class="f f-part"><span>Part No.</span><input data-k="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="Part No."${disabled}></label>
       <label class="f f-num"><span>ความเร็ว</span><input data-k="speed" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(r.speed)}"${disabled}></label>
       <label class="f f-num f-qty"><span>${tot ? "งานดีสะสม / Total good" : "งานดี / Good"}</span><input data-k="good" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.good)}" placeholder="${isA ? "0" : "–"}"${isA ? disabled : " disabled"}></label>
       <label class="f f-num"><span>${tot ? "NG สะสม / Total" : "NG"}</span><input data-k="ng" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.ng)}" placeholder="${isA ? "0" : "–"}"${isA ? disabled : " disabled"}></label>
-      <label class="f f-num"><span>Test</span><input data-k="test" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.test)}" placeholder="0"${disabled}></label>
+      <label class="f f-num f-trial"><span>งานทดลอง / Trial</span><input data-k="test" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.test)}" placeholder="0"${disabled}></label>
       <label class="f f-detail"><span>${isA ? "หมายเหตุ" : "สาเหตุ / รายละเอียด"}</span><input data-k="detail" value="${esc(r.detail)}" maxlength="200" placeholder="${isA ? "ถ้ามี" : "เช่น ซ่อมเซนเซอร์"}"${disabled}></label>
       <button type="button" class="icon-btn" data-act="remove" aria-label="ลบรายการ ${n + 1}"${disabled}>✕</button>
       <p class="cum-calc" data-calc>${calcText(r, qmap)}</p>
@@ -409,10 +418,10 @@
     if (!rows.length) return "";
     const ids = [...new Set(rows.map((r) => r.submissionId))];
     const legacy = sentSource === "legacy";
-    return `<table class="sent"><thead><tr><th>เวลา</th><th>รหัส</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th>ผู้กรอก / หมายเหตุ</th><th></th></tr></thead><tbody>${rows.map((r) => {
+    return `<table class="sent"><thead><tr><th>เวลา</th><th>รหัส</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th>ผู้กรอก / หมายเหตุ</th><th></th></tr></thead><tbody>${rows.map((r) => {
       const first = rows.find((x) => x.submissionId === r.submissionId) === r;
       const showQty = !legacy || first;
-      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${first && sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข</button>` : ""}</td></tr>`;
+      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${first && sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข</button>` : ""}</td></tr>`;
     }).join("")}</tbody></table>${legacy && ids.length ? `<p class="hint">ยอดแสดงรวมต่อรอบส่ง (อัปเดต Apps Script แล้วจะแยกยอดทุกรายการ)</p>` : ""}`;
   }
   function renderBlocks() {
@@ -455,13 +464,12 @@
     const good = sum("goodQty"), ng = sum("ngQty"), test = sum("testQty");
     const aMin = sum("minutes", (r) => r.activityCode === "A");
     const stopMin = sum("minutes", (r) => r.activityCode !== "A");
-    const cavity = num(h.cavity) || 1;
-    const speedTarget = rows.filter((r) => r.activityCode === "A").reduce((a, r) => a + (num(r.speedTargetQty) || num(r.machineSpeed) * num(r.minutes) * cavity), 0);
+    const speedTarget = rows.filter((r) => r.activityCode === "A").reduce((a, r) => a + (num(r.speedTargetQty) || num(r.machineSpeed) * num(r.minutes) * (num(r.cavityQty) || jobSpec(r.partNo).cavity)), 0);
     const doneBlocks = blocks.filter((b, i) => sentMin(i) >= b.len).length;
     const pct = speedTarget > 0 ? (good + ng) / speedTarget : null;
     const people = [...new Set(rows.map((r) => clean(r.entryUser)).filter(Boolean))];
     $("kpis").innerHTML = [
-      ["งานดี / Good", fmt(good), "ชิ้น", `NG ${fmt(ng)}${test ? ` · Test ${fmt(test)}` : ""}`],
+      ["งานดี / Good", fmt(good), "ชิ้น", `NG ${fmt(ng)} · ทดลอง / Trial ${fmt(test)}`],
       ["เวลาผลิต (A)", fmt(aMin / 60, 1), "ชม.", `หยุด/กิจกรรมอื่น ${fmt(stopMin / 60, 1)} ชม.`],
       ["เทียบความเร็วเครื่อง", pct === null ? "—" : fmt(pct * 100, 0) + "%", "", speedTarget ? `ยอดตามความเร็ว ${fmt(speedTarget)} ชิ้น` : "ยังไม่มีช่วงผลิต"],
       ["ช่วงที่ส่งครบ", `${doneBlocks}/${NB}`, "ช่วง", people.length ? `ผู้กรอก: ${people.join(", ")}` : "ยังไม่มีผู้ส่ง"],
@@ -504,8 +512,7 @@
     if (!rows.length && !confirm("กะนี้ยังไม่มีรายการที่ส่งเข้า Google Sheet ต้องการพิมพ์ใบรายงานเปล่าหรือไม่?")) return;
     setStatus("กำลังรวมบันทึกการซ่อม… / Adding repair records…");
     const repairs = await loadRepairs();
-    const cavity = num(h.cavity) || 1;
-    const target = (r) => r.activityCode === "A" ? (num(r.speedTargetQty) || Math.round(num(r.machineSpeed) * num(r.minutes) * cavity)) : 0;
+    const target = (r) => r.activityCode === "A" ? (num(r.speedTargetQty) || Math.round(num(r.machineSpeed) * num(r.minutes) * (num(r.cavityQty) || jobSpec(r.partNo).cavity))) : 0;
     const aRows = rows.filter((r) => r.activityCode === "A");
     const good = sum(rows, "goodQty"), ng = sum(rows, "ngQty"), test = sum(rows, "testQty");
     const aMin = sum(aRows, "minutes"), allMin = sum(rows, "minutes"), tgt = aRows.reduce((a, r) => a + target(r), 0);
@@ -513,11 +520,11 @@
     const legacy = sentSource === "legacy";
     const body = blocks.map((b, i) => {
       const list = sentRowsOf(i);
-      if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="10">— ไม่มีบันทึก —</td></tr>`;
+      if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="11">— ไม่มีบันทึก / No record —</td></tr>`;
       return list.map((r, n) => {
         const showQty = !legacy || rows.find((x) => x.submissionId === r.submissionId) === r;
         const t = target(r);
-        return `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${b.label}</td>` : ""}<td>${esc(r.startTime)}–${esc(r.endTime)}</td><td class="c"><b>${esc(r.activityCode)}</b> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${t ? fmt(t) : ""}</td><td class="n">${t && showQty && !legacy ? fmt((num(r.goodQty) + num(r.ngQty)) / t * 100, 0) + "%" : ""}</td><td>${esc(r.entryUser || "")}</td><td>${esc(r.detail || "")}</td></tr>`;
+        return `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${b.label}</td>` : ""}<td>${esc(r.startTime)}–${esc(r.endTime)}</td><td class="c"><b>${esc(r.activityCode)}</b> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${t ? fmt(t) : ""}</td><td class="n">${t && showQty && !legacy ? fmt((num(r.goodQty) + num(r.ngQty)) / t * 100, 0) + "%" : ""}</td><td>${esc(r.entryUser || "")}</td><td>${esc(r.detail || "")}</td></tr>`;
       }).join("");
     }).join("");
     const stops = CODES.filter(([c]) => c !== "A").map(([c, th]) => [c, th, sum(rows.filter((r) => r.activityCode === c), "minutes")]).filter((x) => x[2] > 0);
@@ -534,8 +541,8 @@
     </style></head><body>
       <div class="hd"><div><h1>ใบรายงานการผลิตประจำกะ</h1><p>Shift Production Report · JRTL-PS</p></div><div class="r"><b>${esc(machineName)}</b><p>พิมพ์ ${dateLabel(issued.date)} ${issued.time}</p></div></div>
       <div class="meta"><div><span>เครื่องจักร</span><b>${esc(machineName)}</b></div><div><span>วันที่ผลิต</span><b>${dateLabel(h.date)}</b></div><div><span>กะ</span><b>${shiftLabel(h.shift)}</b></div><div><span>ผู้กรอก</span><b>${esc(people.join(", ") || h.employee || "—")}</b></div></div>
-      <div class="kp"><div><span>งานดี</span><b>${fmt(good)}</b></div><div><span>NG</span><b>${fmt(ng)}</b>${test ? ` <small>Test ${fmt(test)}</small>` : ""}</div><div><span>เวลาผลิต (A)</span><b>${fmt(aMin / 60, 1)} ชม.</b></div><div><span>เวลาหยุด/อื่น ๆ</span><b>${fmt((allMin - aMin) / 60, 1)} ชม.</b></div><div><span>เทียบความเร็วเครื่อง</span><b>${tgt ? fmt((good + ng) / tgt * 100, 0) + "%" : "—"}</b></div></div>
-      <table><thead><tr><th>ช่วง</th><th>เวลา</th><th>รหัส / กิจกรรม</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ยอดตามความเร็ว</th><th class="n">%</th><th>ผู้กรอก</th><th>หมายเหตุ / สาเหตุ</th></tr></thead><tbody>${body}</tbody>
+      <div class="kp"><div><span>งานดี</span><b>${fmt(good)}</b></div><div><span>NG</span><b>${fmt(ng)}</b>${test ? ` <small>ทดลอง / Trial ${fmt(test)}</small>` : ""}</div><div><span>เวลาผลิต (A)</span><b>${fmt(aMin / 60, 1)} ชม.</b></div><div><span>เวลาหยุด/อื่น ๆ</span><b>${fmt((allMin - aMin) / 60, 1)} ชม.</b></div><div><span>เทียบความเร็วเครื่อง</span><b>${tgt ? fmt((good + ng) / tgt * 100, 0) + "%" : "—"}</b></div></div>
+      <table><thead><tr><th>ช่วง</th><th>เวลา</th><th>รหัส / กิจกรรม</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th class="n">ยอดตามความเร็ว</th><th class="n">%</th><th>ผู้กรอก</th><th>หมายเหตุ / สาเหตุ</th></tr></thead><tbody>${body}</tbody>
       <tfoot><tr><td colspan="4">รวมทั้งกะ</td><td class="n">${fmt(allMin)}</td><td class="n">${fmt(good)}</td><td class="n">${fmt(ng)}</td><td class="n">${tgt ? fmt(tgt) : ""}</td><td class="n">${tgt ? fmt((good + ng) / tgt * 100, 0) + "%" : ""}</td><td colspan="2"></td></tr></tfoot></table>
       <div class="two"><div><h2>สรุปตามรุ่นงาน</h2><table><thead><tr><th>Part No.</th><th>รุ่น</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">เวลาผลิต</th></tr></thead><tbody>${parts.map(([p, n, g, x, m]) => `<tr><td>${esc(p)}</td><td>${esc(n)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td><td class="n">${dur(m)}</td></tr>`).join("") || `<tr class="empty"><td colspan="5">—</td></tr>`}</tbody></table></div>
       <div><h2>เวลาหยุด / กิจกรรมอื่น</h2><table><thead><tr><th>รหัส</th><th>กิจกรรม</th><th class="n">นาที</th></tr></thead><tbody>${stops.map(([c, th, m]) => `<tr><td><b>${c}</b></td><td>${th}</td><td class="n">${fmt(m)}</td></tr>`).join("") || `<tr class="empty"><td colspan="3">ไม่มีเวลาหยุด</td></tr>`}</tbody></table></div></div>
@@ -611,7 +618,6 @@
         .filter((p) => p.machineId === machineId || clean(p.machineName).toLowerCase() === machineName.toLowerCase());
       $("product-list").innerHTML = [...new Set(products.map((p) => p.productName))].map((n) => `<option value="${esc(n)}"></option>`).join("");
       $("part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
-      $("product-hint").textContent = `พบ ${products.length} รุ่นของเครื่องนี้ · ค่าด้านบนใช้เป็นค่าเริ่มต้นของทุกช่วง เปลี่ยนรุ่นในช่วงไหนให้แก้ Part No. ในช่วงนั้น`;
     } catch {}
     void loadPartSpecs();
   }
@@ -880,7 +886,7 @@
     // Opened from the report archive: ?date=YYYY-MM-DD&shift=day|night[&report=1]
     if (/^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "")) $("date").value = params.get("date");
     if (params.get("shift") === "day" || params.get("shift") === "night") $("shift").value = params.get("shift");
-    try { const f = JSON.parse(localStorage.getItem(`jrtl-shift-blocks-form-v1:${machineName.toLowerCase()}`) || "null"); if (f) { for (const [k, id] of [["employee", "employee"], ["productName", "product"], ["partNo", "part"], ["step", "step"], ["toolingNo", "tooling"], ["speed", "speed"], ["cavity", "cavity"], ["material", "material"]]) if (f[k]) $(id).value = f[k]; lockWant = { step: f.step || "-", tooling: f.toolingNo || "" }; } } catch {}
+    try { const f = JSON.parse(localStorage.getItem(`jrtl-shift-blocks-form-v1:${machineName.toLowerCase()}`) || "null"); if (f) { if (f.employee) $("employee").value = f.employee; } } catch {}
     const qr = sessionStorage.getItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`);
     if (qr) { $("employee").value = clean(qr); sessionStorage.removeItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`); }
     else if (params.get("employee")) $("employee").value = clean(params.get("employee"));

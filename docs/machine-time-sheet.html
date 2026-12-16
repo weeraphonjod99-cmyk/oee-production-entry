@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ใบลงเวลาประจำเครื่อง · JRTL-PS</title><link rel="stylesheet" href="./machine-shift-entry.css?v=slots5-20261216"></head>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ใบลงเวลาประจำเครื่อง · JRTL-PS</title><link rel="stylesheet" href="./machine-shift-entry.css?v=rowjob-20261217"></head>
 <body><main class="page">
   <header class="top">
     <div><p class="eyebrow">JRTL PRODUCTION · ใบลงเวลาประจำเครื่อง</p><h1 id="machine-name">กำลังโหลดชื่อเครื่อง…</h1><p class="top-sub" id="top-sub">บันทึกทีละช่วง (08–10 · 10–12 · 13–15 · 15–17 · 17:30–20) · ใช้รหัส A–N บอกว่าช่วงนั้นทำอะไร / Record slot by slot with codes A–N</p></div>
@@ -7,22 +7,24 @@
   </header>
 
   <section class="panel setup" aria-labelledby="setup-title">
-    <h2 id="setup-title">ข้อมูลกะและงานหลัก</h2>
+    <h2 id="setup-title">ข้อมูลกะ / Shift info</h2>
     <div class="form-grid">
-      <label class="field"><span>ชื่อพนักงานผู้กรอก <b class="required">*</b></span><input id="employee" autocomplete="name" maxlength="80" placeholder="ชื่อ–นามสกุล"></label>
-      <label class="field"><span>วันที่ผลิต <b class="required">*</b></span><input id="date" type="date"></label>
-      <label class="field"><span>กะ <b class="required">*</b></span><select id="shift"><option value="day">กลางวัน 08:00–20:00</option><option value="night">กลางคืน 20:00–08:00</option></select></label>
-      <label class="field"><span>เครื่องจักร</span><input id="machine" readonly></label>
-      <label class="field wide2"><span>รุ่น / Product (งานหลักของกะ) <b class="required">*</b></span><input id="product" list="product-list" placeholder="เลือกหรือพิมพ์รุ่นงาน"><datalist id="product-list"></datalist></label>
-      <label class="field"><span>Part No. <b class="required">*</b></span><input id="part" list="part-list" placeholder="รหัสชิ้นงาน"><datalist id="part-list"></datalist></label>
-      <label class="field"><span>Step <b class="required">*</b></span><select id="step-select" hidden></select><input id="step" placeholder="เช่น 1/2 หรือ - / e.g. 1/2 or -"></label>
-      <label class="field"><span>หมายเลขแม่พิมพ์ / Tooling No.</span><select id="tooling-select" hidden></select><input id="tooling" placeholder="ถ้ามี / Optional"></label>
-      <label class="field"><span>ความเร็ว (ชิ้น/นาที) <b class="required">*</b></span><input id="speed" type="number" min="0.01" step="0.01" inputmode="decimal"></label>
-      <label class="field"><span>คาวิตี้ <b class="required">*</b></span><input id="cavity" type="number" min="1" step="1" inputmode="numeric"></label>
-      <label class="field wide2"><span>วัตถุดิบ / Material</span><input id="material" placeholder="ถ้ามี"></label>
+      <label class="field"><span>ชื่อพนักงานผู้กรอก / Name <b class="required">*</b></span><input id="employee" autocomplete="name" maxlength="80" placeholder="ชื่อ–นามสกุล / Full name"></label>
+      <label class="field"><span>วันที่ผลิต / Date <b class="required">*</b></span><input id="date" type="date"></label>
+      <label class="field"><span>กะ / Shift <b class="required">*</b></span><select id="shift"><option value="day">กลางวัน / Day 08:00–20:00</option><option value="night">กลางคืน / Night 20:00–08:00</option></select></label>
+      <label class="field"><span>เครื่องจักร / Machine</span><input id="machine" readonly></label>
     </div>
-    <p class="hint lock-hint" id="lock-hint" hidden></p>
-    <p class="hint" id="product-hint">ค่าด้านบนจะใช้เป็นค่าเริ่มต้นของทุกช่วง เปลี่ยนรุ่นในช่วงไหนก็แก้ Part No. ในช่วงนั้นได้</p>
+    <!-- The shift's job (part, step, tooling, speed, cavity) now comes from each slot's rows and this machine's history. -->
+    <div hidden aria-hidden="true">
+      <input id="product" tabindex="-1">
+      <input id="part" tabindex="-1">
+      <select id="step-select" hidden tabindex="-1"></select><input id="step" tabindex="-1">
+      <select id="tooling-select" hidden tabindex="-1"></select><input id="tooling" tabindex="-1">
+      <input id="speed" tabindex="-1"><input id="cavity" tabindex="-1"><input id="material" tabindex="-1">
+      <p id="lock-hint"></p>
+    </div>
+    <datalist id="product-list"></datalist><datalist id="part-list"></datalist>
+    <p class="hint" id="product-hint">กรอก Part No. ความเร็ว ยอดงาน และงานทดลองในแต่ละช่วงด้านล่าง · Step แม่พิมพ์ และคาวิตี้ใช้ค่าล่าสุดของ Part นั้นบนเครื่องนี้ / Enter Part No., speed, output and trial pieces in each slot below · step, tooling and cavity come from this part's last run on this machine</p>
   </section>
 
   <section class="panel summary-panel" aria-labelledby="sum-title">
@@ -48,4 +50,4 @@
 <iframe id="print-frame" title="ใบรายงานกะ" aria-hidden="true" tabindex="-1"></iframe>
 <script src="./shift-slots.js?v=slots5-20261216" defer></script>
 <script src="./pdf-export.js?v=pdf-20261216" defer></script>
-<script src="./machine-shift-entry.js?v=pdf-20261216" defer></script></body></html>
+<script src="./machine-shift-entry.js?v=rowjob-20261217" defer></script></body></html>
