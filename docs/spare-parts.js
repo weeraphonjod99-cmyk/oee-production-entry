@@ -45,7 +45,7 @@
   const reorderQty = (p) => Math.max(0, (p.maxStock || p.minStock * 2) - p.stock);
 
   const S = { parts: [], moves: [], loaded: false, loading: false, error: "", notReady: false, savedAt: "", tab: "overview",
-    q: "", cat: "", st: "", showInactive: false, limit: 300, trackDays: 90, hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [] };
+    q: "", cat: "", st: "", showInactive: false, limit: 300, trackDays: 90, trackView: (() => { try { return localStorage.getItem("jrtl-sp-track-view") || "least"; } catch { return "least"; } })(), hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [] };
   let root = null;
 
   // ---------- data ----------
@@ -237,18 +237,24 @@
     const refRows = [...byRef.entries()].map(([k, list]) => ({ refType: k.split("|")[0], refNo: k.split("|").slice(1).join("|"), qty: list.reduce((a, m) => a + m.qty, 0), times: list.length, cost: list.reduce((a, m) => a + m.qty * m.unitCost, 0) }))
       .sort((a, b) => b.cost - a.cost || b.qty - a.qty).slice(0, 10)
       .map((r) => ({ label: r.refNo || "–", sub: REF[r.refType] ? `${REF[r.refType][0]} / ${REF[r.refType][1]}` : "", value: r.cost || r.qty, text: r.cost ? `${baht(r.cost)} · ${r.times}×` : `${fmt(r.qty, 3)} ชิ้น / pcs · ${r.times}×`, tip: `${r.refNo} · เบิก ${r.times} ครั้ง / ${r.times} issues · ${fmt(r.qty, 3)} ชิ้น / pcs${r.cost ? ` · ${baht(r.cost)}` : ""}` }));
+    // All six lists in one chart: buttons pick which one is shown (remembered on this device).
+    const views = [
+      ["least", "คงเหลือน้อย / Least in stock", "เทียบกับจุดสั่งซื้อ (ขีดดำ) เรียงตัวที่ใช้บ่อยก่อน / Against the reorder point (black tick), most used first", least, "ทุกรายการมีของพอ / Every part is stocked"],
+      ["most", "คงเหลือมาก / Most in stock", "10 อันดับยอดคงเหลือสูงสุด / Top 10 by stock on hand", most, "ไม่มีของในสต็อก / Nothing in stock"],
+      ["used", `ใช้มาก / Most used`, `จำนวนที่เบิกออกใน ${days} วัน / Quantity issued in ${days} days`, usedRows, `ไม่มีการเบิกใน ${days} วัน / No issues in ${days} days`],
+      ["die", "ตามแม่พิมพ์ / By die", `ค่าอะไหล่ หรือจำนวนชิ้นถ้ายังไม่มีราคา ใน ${days} วัน / Parts cost, or pieces when there is no price, in ${days} days`, refRows, `ไม่มีการเบิกใน ${days} วัน / No issues in ${days} days`],
+      ["idle", "ไม่เคลื่อนไหว / Idle", "วันนับจากรับหรือเบิกครั้งล่าสุด เฉพาะที่ยังมีของ / Days since the last receive or issue, parts still in stock", idle, "ไม่มีข้อมูล / No data"],
+      ["pricey", "ราคาแพง / Most expensive", "ราคาต่อหน่วย / Unit cost", pricey, "ยังไม่มีราคา ใส่ราคาได้ในฟอร์มแก้ไข (✎) / No prices yet: add them in the edit form (✎)"],
+    ];
+    const v = views.find((x) => x[0] === S.trackView) || views[0];
+    const usesDays = v[0] === "used" || v[0] === "die";
     return `<section class="sp-track">
       <div class="sp-track-head"><h3>ติดตามอะไหล่ / Parts tracking</h3>
-        <div class="sp-seg" role="group" aria-label="ช่วงเวลา / Period">${[30, 90, 180, 365].map((d) => `<button type="button" data-act="track-days" data-days="${d}" aria-pressed="${d === days}">${d} วัน / d</button>`).join("")}</div>
-        <span class="sp-note">กดที่แถวเพื่อดูประวัติ / Click a row for its history · ช่วงเวลาใช้กับ "ใช้มากที่สุด" และ "ตามแม่พิมพ์" / The period applies to "Most used" and "By die"</span></div>
-      <div class="sp-charts">
-        ${rankChart("คงเหลือมากที่สุด / Most in stock", "10 อันดับยอดคงเหลือสูงสุด / Top 10 by stock on hand", most, "ไม่มีของในสต็อก / Nothing in stock")}
-        ${rankChart("คงเหลือน้อยที่สุด / Least in stock", "เทียบกับจุดสั่งซื้อ (ขีดดำ) เรียงตัวที่ใช้บ่อยก่อน / Against the reorder point (black tick), most used first", least, "ทุกรายการมีของพอ / Every part is stocked")}
-        ${rankChart(`ใช้มากที่สุด (${days} วัน) / Most used (${days} d)`, "จำนวนที่เบิกออก / Quantity issued", usedRows, `ไม่มีการเบิกใน ${days} วัน / No issues in ${days} days`)}
-        ${rankChart("ราคาแพงที่สุด / Most expensive", "ราคาต่อหน่วย / Unit cost", pricey, "ยังไม่มีราคา ใส่ราคาได้ในฟอร์มแก้ไข (✎) / No prices yet: add them in the edit form (✎)")}
-        ${rankChart("ไม่เคลื่อนไหวนานที่สุด / Longest without movement", "วันนับจากรับหรือเบิกครั้งล่าสุด เฉพาะที่ยังมีของ / Days since the last receive or issue, parts still in stock", idle, "ไม่มีข้อมูล / No data")}
-        ${rankChart(`ใช้ตามแม่พิมพ์ / เครื่อง (${days} วัน) / By die or machine (${days} d)`, "ค่าอะไหล่ หรือจำนวนชิ้นถ้ายังไม่มีราคา / Parts cost, or pieces when there is no price", refRows, `ไม่มีการเบิกใน ${days} วัน / No issues in ${days} days`)}
-      </div></section>`;
+        <div class="sp-seg sp-views" role="group" aria-label="แสดง / Show">${views.map(([k, label]) => `<button type="button" data-act="track-view" data-view="${k}" aria-pressed="${k === v[0]}">${label}</button>`).join("")}</div>
+        <div class="sp-seg" role="group" aria-label="ช่วงเวลา / Period"${usesDays ? "" : " hidden"}>${[30, 90, 180, 365].map((d) => `<button type="button" data-act="track-days" data-days="${d}" aria-pressed="${d === days}">${d} วัน / d</button>`).join("")}</div>
+        <span class="sp-note">กดที่แถวเพื่อดูประวัติ / Click a row for its history</span></div>
+      ${rankChart(v[1], v[2], v[3], v[4])}
+      </section>`;
   }
   function emptyStart() {
     return `<section class="sp-card sp-start"><h3>เริ่มต้นใช้งาน / Get started</h3>
@@ -518,6 +524,7 @@
       case "more": S.limit += 300; render(); break;
       case "install": install(); break;
       case "track-days": S.trackDays = Number(b.dataset.days) || 90; render(); break;
+      case "track-view": S.trackView = b.dataset.view || "least"; try { localStorage.setItem("jrtl-sp-track-view", S.trackView); } catch {} render(); break;
       case "move": if (!active().length) { partDialog(); break; } moveDialog(b.dataset.type, id); break;
       case "edit": partDialog(id); break;
       case "card": cardDialog(id); break;
