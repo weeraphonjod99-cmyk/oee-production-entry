@@ -106,3 +106,8 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
 .close-shift .cs-actions{display:flex;gap:8px;flex-wrap:wrap}
 .button.good{background:var(--good);border-color:var(--good);color:#fff}
 .shift-btns .button{padding:8px 10px;font-size:13px}
+.shift-btns{flex-wrap:nowrap}.shift-btns .button{flex:1;white-space:nowrap}
+.blocks.locked [data-add],.blocks.locked [data-del],.blocks.locked [data-send]{display:none}
+.blocks.locked input:disabled,.blocks.locked textarea:disabled{background:#f7fafc;color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1}
+.close-shift.stale{border-color:#f0c36b;background:#fff8e6}.close-shift.stale .cs-head b{color:#8a5a00}
+.blocks.locked input::placeholder,.blocks.locked textarea::placeholder{color:transparent}
