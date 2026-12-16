@@ -129,3 +129,13 @@ test("a block's time can be edited; minutes follow it; note and kept photo ids a
   const seven = Array.from({ length: 7 }, (_, i) => "1AbCdEfGhIjKlMn" + i);
   assert.throws(() => context.validateSortingBlock_(block({ keepPhotoIds: seven })), /At most 6/);
 });
+
+test("each part row keeps its own time inside the block, and minutes follow it", () => {
+  const { context } = backend();
+  context.saveSortingBlock_(block({ block: "22:00–00:00", shift: "night", rows: [
+    { start: "22:00", end: "23:15", partNo: "A", sortedQty: 10 }, { start: "23:15", end: "00:00", partNo: "B", sortedQty: 5 }] }));
+  const rows = context.getSortingBlocks_({ date: "2026-12-16", shift: "night" });
+  assert.deepEqual(rows.map((r) => [r.startTime, r.endTime, r.minutes, r.block]), [["22:00", "23:15", 75, "22:00–00:00"], ["23:15", "00:00", 45, "22:00–00:00"]]);
+  assert.throws(() => context.saveSortingBlock_(block({ rows: [{ start: "09:00", end: "10:30", partNo: "A", sortedQty: 1 }] })), /inside the block/);
+  assert.throws(() => context.saveSortingBlock_(block({ rows: [{ start: "09:30", end: "09:00", partNo: "A", sortedQty: 1 }] })), /inside the block/);
+});
