@@ -173,18 +173,13 @@
         ${tile("เวลาหยุด / Downtime", fmt(s.down / 60, 1) + " <small>ชม.</small>", reasons[0] ? `มากสุด: ${esc(reasons[0].label)}` : "ไม่มีเวลาหยุด", deltaHtml(s.down, prev?.down ?? null, false, false))}
         ${tile("เครื่องที่ผลิต / Machines", `${byMachine.size} <small>/ ${activeMachines.size}</small>`, `${below.length} เครื่องต่ำกว่าเป้า${noTarget ? ` · ${noTarget} ไม่มีเป้า` : ""}`)}
       </div>
-      <div class="pd-grid">
+      <div class="pd-grid pd-grid-one">
         <section class="pd-card">
           <header><h4>เครื่องที่ต้องติดตาม / Machines below target</h4><span>เรียงตามยอดที่ขาดจากเป้า</span></header>
           ${below.length ? `<table class="pd-table"><thead><tr><th>เครื่อง</th><th class="num">ผลผลิต</th><th class="num">เป้า</th><th class="num">ขาด</th><th>ถึงเป้า</th><th class="num">หยุด (นาที)</th><th>สาเหตุหยุดหลัก</th></tr></thead><tbody>
             ${below.slice(0, 8).map((m) => { const ms = status(m.attain); return `<tr><th scope="row">${esc(m.name)}</th><td class="num">${fmt(m.matchedOutput)}</td><td class="num">${fmt(m.target)}</td><td class="num">${fmt(m.target - m.matchedOutput)}</td><td><div class="pd-mini"><span class="pd-mini-bar"><span class="pd-${ms.cls}" style="width:${Math.min(100, m.attain * 100)}%"></span></span><span class="pd-status pd-${ms.cls}"><b>${ms.icon}</b> ${apct(m.attain)}</span></div></td><td class="num">${fmt(m.down)}</td><td>${m.topReason ? esc(m.topReason[0]) : "—"}</td></tr>`; }).join("")}
           </tbody></table>${below.length > 8 ? `<p class="pd-note">และอีก / plus ${below.length - 8} เครื่อง / machines · ดูทั้งหมดในกราฟ “ยอดผลิตรายวันทุกเครื่อง” ด้านล่าง / see all in the All Machines Daily chart below</p>` : ""}`
           : `<p class="pd-ok"><b>✓</b> ${machines.length ? "ทุกเครื่องที่มีเป้าถึงเป้าแล้ว" : "ยังไม่มีการบันทึกยอดในวันที่เลือก"}</p>`}
-        </section>
-        <section class="pd-card">
-          <header><h4>สาเหตุเวลาหยุด / Downtime by reason</h4><span>นาที · ${esc(state.date)}</span></header>
-          ${reasons.length ? `<ul class="pd-reasons">${reasons.map((r) => `<li title="${esc(r.label)}: ${fmt(r.min)} นาที (${pct(r.min / Math.max(1, s.down), 0)})"><span class="pd-reason-name">${esc(r.label)}</span><span class="pd-reason-bar"><span style="width:${r.min / maxReason * 100}%"></span></span><span class="pd-reason-val">${fmt(r.min)}</span></li>`).join("")}</ul>`
-          : `<p class="pd-ok"><b>✓</b> ไม่มีเวลาหยุดที่บันทึกไว้</p>`}
         </section>
       </div>
       <section class="pd-card pd-trend">

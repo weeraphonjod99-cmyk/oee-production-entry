@@ -187,7 +187,9 @@
       panel.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".mco-bar[data-month]")) { e.preventDefault(); e.target.click(); } });
       tooltip(panel, period => panel._items?.[period]);
     }
-    if (pie && panel.previousElementSibling !== pie) pie.after(panel);
+    void pie;
+    const report = document.querySelector(reportSelector);
+    if (report && panel.parentElement !== report.parentElement) report.after(panel);
     panel.querySelectorAll("[data-metric]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.metric === metric)));
     const picker = panel.querySelector('input[type="month"]');
     if (!picker.value) picker.value = String(selectedDate || today()).slice(0, 7);
@@ -279,11 +281,12 @@
     panel.querySelector(".mco-note").textContent = "นับรายการผลิตที่มีเวลาเปลี่ยนรุ่นมากกว่า 0 นาที · " + shiftLabel(shift) + " · เส้นประ = ค่าเฉลี่ยต่อวันถึงวันนี้ / Counts records with changeover time over 0 min · dashed line = daily average to date";
   }
 
+  let dailySection = null; // the per-day card, kept detached (see below)
   function update() {
     const report = document.querySelector(reportSelector);
     if (!report) return;
     ensureStyles();
-    let section = document.getElementById("mr-daily-model-changeover");
+    let section = dailySection;
     if (!section) {
       section = document.createElement("section");
       section.id = "mr-daily-model-changeover";
@@ -292,7 +295,10 @@
       section.querySelector("input").value = report.querySelector('input[type="date"]')?.value || today();
       section.querySelector("input").addEventListener("change", () => { section.dataset.picked = "1"; section.dataset.signature = ""; update(); });
     }
-    if (section.previousElementSibling !== report) report.after(section);
+    // The per-day card is no longer shown (the Mold Changeover Summary below has daily, weekly and monthly
+    // changeovers and the top machines); it stays detached and only keeps the selected date.
+    dailySection = section;
+    if (section.isConnected) section.remove();
     const selected = section.querySelector("input").value;
     const logs = logsSource();
     const shift = report.querySelector(".mr-all-machine-shift-select")?.value || "all";
