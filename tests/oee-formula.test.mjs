@@ -48,10 +48,13 @@ test("planned stop (X) is outside planned time: not in the target, PPT or availa
 });
 
 test("machine sheet formulas: total time excludes planned stop, OEE = P × Q × A", () => {
-  const fake = { normalMinutes: 21, theoreticalEffectiveTime: 36, totalProductionTime: 37, equipmentUtilizationRate: 38, passRate: 39, timeUtilizationRate: 40, oeeRate: 41, totalQty: 33, theoreticalImpulse: 34, cavityQty: 35, goodQty: 30, ngQty: 31 };
+  const fake = { date: 8, shift: 9, normalMinutes: 21, theoreticalEffectiveTime: 36, totalProductionTime: 37, equipmentUtilizationRate: 38, passRate: 39, timeUtilizationRate: 40, oeeRate: 41, totalQty: 33, theoreticalImpulse: 34, cavityQty: 35, goodQty: 30, ngQty: 31 };
   const total = context.buildTotalProductionTimeFormula(4, fake);
   assert.ok(!/\+MAX\(AC4/.test(total), total); // planned stop AC is not added
-  assert.ok(total.includes("630-MAX(AC4,0)"), total); // capped at 630 − X
+  // capped at 630 − ΣX of the same date + shift, rows scaled together by the shift's entered total
+  assert.ok(total.includes("630-MAX(SUMIFS($AC$4:$AC,$H$4:$H,H4,$I$4:$I,I4),0)"), total);
+  assert.ok(total.includes("SUMIFS($U$4:$U,$H$4:$H,H4,$I$4:$I,I4)"), total);
+  assert.equal(context.buildTimeUtilizationRateFormula(4, fake), "=IFERROR(MIN(1,MAX(U4,0)/AK4),0)"); // A ≤ 100%
   assert.ok(total.includes("AB4"), total);
   assert.equal(context.buildOeeRateFormula(4, fake), "=IFERROR(AL4*AM4*AN4,0)");
 });

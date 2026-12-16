@@ -4,7 +4,9 @@
   "use strict";
   const API = "https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec";
   const SIGN_HOURS = 12;
-  const BLOCK_MIN = 120;
+  // Report slots (shift-slots.js), the same as the press time sheet: 08:00–10:00, 10:00–12:00, 13:00–15:00,
+  // 15:00–17:00, 17:30–20:00; night 20:00–22:00, 22:00–00:00, 01:00–03:00, 03:00–05:00, 05:30–08:00.
+  const SLOTS = window.JRTL_SHIFT_SLOTS, NB = SLOTS.COUNT;
 
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
@@ -14,9 +16,17 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const pad = (v) => String(v).padStart(2, "0");
   const clock = (m) => `${pad(Math.floor((m % 1440) / 60))}:${pad(m % 60)}`;
-  const group = clean(params.get("group")) || "Sorting";
-  const slug = (group.replace(/[^A-Za-z0-9]+/g, "").slice(0, 20) || "grp") + [...group].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
-  const signKey = `jrtl-sorting-signer:${group.toLowerCase()}`;
+  // One QR for the whole section: the group comes from the employee who signs in. Old QRs with ?group= still pin a group.
+  const fixedGroup = clean(params.get("group"));
+  const slugOf = (g) => (g.replace(/[^A-Za-z0-9]+/g, "").slice(0, 20) || "grp") + [...g].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+  let group = fixedGroup || "Sorting 1", slug = slugOf(group);
+  const signKey = fixedGroup ? `jrtl-sorting-signer:${fixedGroup.toLowerCase()}` : "jrtl-sorting-signer";
+  const setGroup = (g) => {
+    group = clean(g) || fixedGroup || "Sorting 1"; slug = slugOf(group);
+    document.title = `รายงานคัดงาน / Sorting report · ${group}`;
+    $("group-name").textContent = `คัดงาน / Sorting · ${group}`;
+    $("group").value = group;
+  };
 
   let unlocked = false, roster = [], picked = null, signer = null, products = [], sent = [], report = null, viewOnly = params.get("view") === "1";
   const MAX_PHOTOS = 6;
@@ -34,7 +44,9 @@
     return { date: n.minute < 480 ? addDays(n.date, -1) : n.date, shift: "night" };
   };
   const base = (shift) => (shift === "night" ? 1200 : 480);
-  const blocksOf = (shift) => Array.from({ length: 6 }, (_, i) => { const from = base(shift) + i * BLOCK_MIN; return { i, label: `${clock(from)}–${clock(from + BLOCK_MIN)}` }; });
+  const blocksOf = (shift) => SLOTS.slots(shift);
+  // Minutes on the shift line now (night times after midnight + 1440).
+  const nowOnShift = (shift) => { const m = bkk().minute; return shift === "night" && m < 480 ? m + 1440 : m; };
   const shiftLabel = (s) => (s === "night" ? "กลางคืน / Night 20:00–08:00" : "กลางวัน / Day 08:00–20:00");
   const dateLabel = (d) => { const [y, m, day] = String(d).split("-"); return y ? `${day}/${m}/${y}` : d; };
   const setStatus = (text, kind = "") => { const el = $("status"); el.textContent = text; el.className = `status ${kind}`; };
@@ -56,24 +68,36 @@
 
   // ---------- sign in ----------
   const loadSigner = () => { try { const s = JSON.parse(localStorage.getItem(signKey) || "null"); return s && Date.now() - s.at < SIGN_HOURS * 3600000 ? s : null; } catch { return null; } };
-  const saveSigner = (s) => { signer = { ...s, at: Date.now() }; try { localStorage.setItem(signKey, JSON.stringify(signer)); } catch {} showWork(); };
+  const saveSigner = (s) => {
+    signer = { ...s, group: fixedGroup || clean(s.group) || group, at: Date.now() };
+    try { localStorage.setItem(signKey, JSON.stringify(signer)); } catch {}
+    if (signer.group !== group) { setGroup(signer.group); unlocked = false; report = null; sent = []; photoState.clear(); loadSent(); if (!params.get("date")) checkPrevious(); }
+    showWork();
+  };
+  const groupChoices = () => [...new Set([fixedGroup, "Sorting 1", "Sorting 2", ...roster.map((p) => p.group)].map(clean))].filter(Boolean);
+  function fillManualGroups() {
+    const sel = $("manual-group"), cur = sel.value || group;
+    sel.innerHTML = groupChoices().map((g) => `<option value="${esc(g)}"${g === cur ? " selected" : ""}>${esc(g)}</option>`).join("");
+    sel.disabled = !!fixedGroup;
+  }
   const initials = (name) => [...clean(name).replace(/^(นาย|นางสาว|นาง|น\.ส\.|MR\.|MS\.|MRS\.)\s*/i, "")].slice(0, 2).join("") || "?";
 
   function renderPeople() {
     const q = clean($("search").value).toLowerCase(), all = $("all-groups").checked;
-    const list = roster.filter((p) => (all || p.group.toLowerCase() === group.toLowerCase() || !roster.some((x) => x.group.toLowerCase() === group.toLowerCase()))
+    const list = roster.filter((p) => (all || !fixedGroup || p.group.toLowerCase() === group.toLowerCase() || !roster.some((x) => x.group.toLowerCase() === group.toLowerCase()))
       && (!q || [p.name, p.englishName, p.nickname, p.id].some((v) => String(v || "").toLowerCase().includes(q))));
     $("people").innerHTML = list.map((p) => `<button type="button" class="person${picked?.id === p.id ? " on" : ""}" data-id="${esc(p.id)}"><span class="av">${p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initials(p.name))}</span><span><b>${esc(p.name)}${p.nickname ? ` (${esc(p.nickname)})` : ""}</b><small>${esc(p.position)} · ${esc(p.group)}</small></span></button>`).join("")
       || `<p class="hint">ไม่พบชื่อ / No matching name</p>`;
     $("people").querySelectorAll(".av img").forEach((img) => img.addEventListener("error", () => { img.replaceWith(document.createTextNode(initials(img.closest(".person").querySelector("b").textContent))); }, { once: true }));
   }
   async function loadRoster() {
-    try { roster = (await get("sortingRoster")).people || []; renderPeople(); }
+    try { roster = (await get("sortingRoster")).people || []; renderPeople(); fillManualGroups(); }
     catch (e) { $("people").innerHTML = `<p class="status error">โหลดรายชื่อไม่สำเร็จ / Could not load names (${esc(e.message)}) — ใช้ “ไม่พบชื่อ” ด้านล่าง / use “Name not listed” below</p>`; $("manual").open = true; }
   }
   function showSignin() {
     viewOnly = false; document.body.classList.remove("view-only");
     $("signin").hidden = false; $("work").hidden = true; $("signer").hidden = true; $("switch").hidden = true;
+    fillManualGroups();
     if (!roster.length) loadRoster();
   }
   function showWork() {
@@ -92,54 +116,93 @@
     if (!roster.length) loadRoster().then(renderViewGroups);
   }
   function renderViewGroups() {
-    const groups = [...new Set(["Sorting 1", "Sorting 2", group, ...roster.map((p) => p.group)])].filter(Boolean);
+    const groups = [...new Set([...groupChoices(), group])];
     $("view-groups").innerHTML = groups.map((g) => { const u = new URL(location.href); u.searchParams.set("group", g); u.searchParams.set("view", "1"); return `<a href="${esc(u.href)}" class="${g.toLowerCase() === group.toLowerCase() ? "on" : ""}">${esc(g)}</a>`; }).join("");
   }
 
   // ---------- blocks ----------
-  const subId = (date, shift, i) => `srt-${date.replace(/-/g, "")}-${shift}-${slug}-${i}`;
+  // "-s<i>" = a report slot; ids ending in a bare number were the older six 2-hour blocks.
+  const subId = (date, shift, i) => `srt-${date.replace(/-/g, "")}-${shift}-${slug}-s${i}`;
+  // Slot of a submission sent from another link or with the older blocks: the middle of its time range.
+  const slotOfRow = (r, shift) => {
+    const lbl = /^(\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2})$/.exec(String(r.block || ""));
+    const f = SLOTS.onShift(lbl ? lbl[1] : r.startTime, shift); let t = SLOTS.onShiftEnd(lbl ? lbl[2] : r.endTime, shift);
+    if (f === null) return -1; if (t === null || t <= f) t = t === null ? f : t + 1440;
+    return SLOTS.indexAt(Math.floor((f + t) / 2), shift);
+  };
+  const foreignOf = (i) => { const date = $("date").value, shift = $("shift").value, ours = new Set(blocksOf(shift).map((b) => subId(date, shift, b.i)));
+    const bySub = new Map(); sent.filter((r) => !ours.has(r.submissionId)).forEach((r) => { if (!bySub.has(r.submissionId)) bySub.set(r.submissionId, []); bySub.get(r.submissionId).push(r); });
+    return [...bySub.values()].filter((list) => slotOfRow(list[0], shift) === i); };
   const draftKey = (date, shift) => `jrtl-sorting-draft:${group.toLowerCase()}:${date}:${shift}`;
   const readDrafts = () => { try { return JSON.parse(localStorage.getItem(draftKey($("date").value, $("shift").value)) || "{}"); } catch { return {}; } };
   const writeDraft = (i, data) => { const all = readDrafts(); if (data) all[i] = data; else delete all[i]; try { localStorage.setItem(draftKey($("date").value, $("shift").value), JSON.stringify(all)); } catch {} };
   // A block's sent rows: by its id, or by its time label (rows sent from another link or device still count).
   const sentOf = (i) => {
-    const date = $("date").value, shift = $("shift").value, id = subId(date, shift, i), label = blocksOf(shift)[i]?.label;
+    const date = $("date").value, shift = $("shift").value, id = subId(date, shift, i);
     const own = sent.filter((r) => r.submissionId === id);
     if (own.length) return own;
-    // Rows sent from another link (another id): same time label, or a start time inside this block (time edited).
-    const ours = new Set(blocksOf(shift).map((b) => subId(date, shift, b.i))), from = base(shift) + i * BLOCK_MIN;
-    const inBlock = (t) => { const m = /^(\d{2}):(\d{2})/.exec(String(t || "")); return !!m && (+m[1] * 60 + +m[2] - from + 1440) % 1440 < BLOCK_MIN; };
-    const others = sent.filter((r) => !ours.has(r.submissionId));
-    const byLabel = others.filter((r) => String(r.block || "").replace("-", "–") === label);
-    return byLabel.length ? byLabel : others.filter((r) => inBlock(r.startTime));
+    // Rows sent from another link or with the older 2-hour blocks: the slot holding the middle of their time.
+    return foreignOf(i).flat();
   };
-  const emptyRow = () => ({ partNo: "", sortedQty: "", ngQty: "", goodQty: "", ngReason: "", workers: "" });
+  // The id a slot is sent with: its own, or the one older/other submission shown in it (so a resend replaces it).
+  const sendIdOf = (i) => { const date = $("date").value, shift = $("shift").value, id = subId(date, shift, i);
+    if (sent.some((r) => r.submissionId === id)) return id;
+    const f = foreignOf(i); return f.length === 1 ? f[0][0].submissionId : f.length ? null : id; };
+  const emptyRow = (start = "", end = "") => ({ start, end, partNo: "", sortedQty: "", ngQty: "", goodQty: "", ngReason: "", workers: "" });
+  const clockMin = (t) => { const m = /^(\d{2}):(\d{2})$/.exec(String(t || "")); return m ? +m[1] * 60 + +m[2] : null; };
+  // Minutes from the block's start (across midnight); each part row's time must sit inside the block.
+  const offsetIn = (t, from) => { const m = clockMin(t); return m === null ? null : (m - from + 1440) % 1440; };
 
   function stateOf(i) {
     const cur = currentShift(), date = $("date").value, shift = $("shift").value;
     if (sentOf(i).length) return "sent";
     if (date !== cur.date || shift !== cur.shift) return `${date}${shift === "night" ? 2 : 1}` < `${cur.date}${cur.shift === "night" ? 2 : 1}` ? "missing" : "future";
-    const off = (bkk().minute - base(shift) + 1440) % 1440, start = i * BLOCK_MIN;
-    return off < start ? "future" : off < start + BLOCK_MIN ? "now" : "missing";
+    const m = nowOnShift(shift), b = blocksOf(shift)[i];
+    return m < b.binFrom ? "future" : m < b.to ? "now" : "missing";
   }
   const CHIP = { sent: ["sent", "ส่งแล้ว / Sent"], now: ["now", "ช่วงนี้ / Now"], missing: ["missing", "ยังไม่ส่ง / Not sent"], future: ["", "ยังไม่ถึง / Upcoming"] };
 
   function formOf(i) {
     const draft = viewOnly ? null : readDrafts()[i];
     const list = sentOf(i), [ds, de] = blocksOf($("shift").value)[i].label.split("–");
-    const saved = list.length ? { rows: list.map((r) => ({ partNo: r.partNo, sortedQty: r.sortedQty, ngQty: r.ngQty, goodQty: r.goodQty, ngReason: r.ngReason, workers: r.workers || "" })),
-      problem: list[0].problem || "", note: list[0].note || "", start: list[0].startTime || ds, end: list[0].endTime || de } : { rows: [emptyRow()], problem: "", note: "", start: ds, end: de };
-    return draft ? { ...saved, ...draft, start: draft.start || saved.start, end: draft.end || saved.end } : saved;
+    const lbl = /^(\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2})$/.exec(String(list[0]?.block || ""));
+    const bs = lbl ? lbl[1] : list[0]?.startTime || ds, be = lbl ? lbl[2] : list[0]?.endTime || de;
+    const saved = list.length ? { rows: list.map((r) => ({ start: r.startTime || bs, end: r.endTime || be, partNo: r.partNo, sortedQty: r.sortedQty, ngQty: r.ngQty, goodQty: r.goodQty, ngReason: r.ngReason, workers: r.workers || "" })),
+      problem: list[0].problem || "", note: list[0].note || "", start: bs, end: be } : { rows: [emptyRow(ds, de)], problem: "", note: "", start: ds, end: de };
+    const f = draft ? { ...saved, ...draft, start: draft.start || saved.start, end: draft.end || saved.end } : saved;
+    // Drafts from before part rows had times take the block's time.
+    f.rows = (f.rows || []).map((r) => ({ ...r, start: r.start || f.start, end: r.end || f.end }));
+    return f;
   }
   // ---------- photos ----------
   const photoKey = (i) => `${$("date").value}|${$("shift").value}|${i}`;
   const sentPhotoIds = (i) => { const l = sentOf(i); return l.length ? String(l[0].photoIds || "").split(/\n+/).map((x) => x.trim()).filter(Boolean) : []; };
   const photosOf = (i) => { const k = photoKey(i); if (!photoState.has(k)) photoState.set(k, { keep: sentPhotoIds(i), add: [] }); return photoState.get(k); };
   const thumb = (id, w = 320) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
+  // Photos kept in Google Sheets ("sp-…") are read back from the API; older ones are Drive files.
+  const isSheetPhoto = (id) => /^sp-/.test(id);
+  const photoCache = new Map();
+  async function loadPhotos(ids) {
+    const need = [...new Set(ids)].filter((id) => isSheetPhoto(id) && !photoCache.has(id));
+    for (let k = 0; k < need.length; k += 6) {
+      try { const ans = await get("sortingPhoto", { ids: need.slice(k, k + 6).join(",") }); Object.entries(ans.photos || {}).forEach(([id, data]) => photoCache.set(id, data)); } catch {}
+    }
+  }
+  const photoSrc = (id, w) => (isSheetPhoto(id) ? photoCache.get(id) || "" : thumb(id, w));
+  function fillPhotos(root) {
+    const imgs = [...root.querySelectorAll("img[data-sp]")].filter((img) => !img.getAttribute("src"));
+    if (!imgs.length) return;
+    loadPhotos(imgs.map((img) => img.dataset.sp)).then(() => imgs.forEach((img) => { const d = photoCache.get(img.dataset.sp); if (d) img.src = d; else img.alt = "โหลดรูปไม่ได้ / Photo not loaded"; }));
+  }
+  function showPhoto(src) {
+    const box = document.createElement("div"); box.className = "ph-view"; box.setAttribute("role", "dialog");
+    box.innerHTML = `<img src="${esc(src)}" alt="รูปงาน / Work photo"><button type="button" aria-label="ปิด / Close">✕</button>`;
+    box.addEventListener("click", () => box.remove()); document.body.append(box);
+  }
   const viewUrl = (id) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
   function photosHtml(i) {
     const ph = photosOf(i), n = ph.keep.length + ph.add.length;
-    const old = ph.keep.map((id, k) => `<figure><a href="${viewUrl(id)}" target="_blank" rel="noopener"><img src="${thumb(id)}" alt="รูปงาน / Work photo" loading="lazy"></a><button type="button" class="ph-del" data-del-keep="${k}" aria-label="ลบรูป / Remove photo">✕</button></figure>`);
+    const old = ph.keep.map((id, k) => `<figure>${isSheetPhoto(id) ? `<img data-sp="${esc(id)}"${photoCache.has(id) ? ` src="${esc(photoCache.get(id))}"` : ""} alt="รูปงาน / Work photo" data-zoom>` : `<a href="${viewUrl(id)}" target="_blank" rel="noopener"><img src="${thumb(id)}" alt="รูปงาน / Work photo" loading="lazy"></a>`}<button type="button" class="ph-del" data-del-keep="${k}" aria-label="ลบรูป / Remove photo">✕</button></figure>`);
     const fresh = ph.add.map((p, k) => `<figure class="new"><img src="${p.data}" alt="${esc(p.name)}"><button type="button" class="ph-del" data-del-add="${k}" aria-label="ลบรูป / Remove photo">✕</button><figcaption>ยังไม่ส่ง / Not sent</figcaption></figure>`);
     return `<span class="ph-title">รูปภาพงาน / Work photos <small>${n}/${MAX_PHOTOS}</small></span><div class="ph-list">${old.concat(fresh).join("")}${n < MAX_PHOTOS ? `<label class="ph-add">📷 เพิ่มรูป / Add photo<input type="file" accept="image/*" multiple data-photo-input hidden></label>` : ""}</div>`;
   }
@@ -147,13 +210,14 @@
     if (!/^image\//.test(file.type)) throw new Error("ไฟล์นี้ไม่ใช่รูป / Not an image");
     const bitmap = await createImageBitmap(file);
     try {
-      let scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-      for (let k = 0; k < 6; k++) {
+      let scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+      for (let k = 0; k < 8; k++) {
         const c = document.createElement("canvas");
         c.width = Math.max(1, Math.round(bitmap.width * scale)); c.height = Math.max(1, Math.round(bitmap.height * scale));
         const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bitmap, 0, 0, c.width, c.height);
         const data = c.toDataURL("image/jpeg", 0.8);
-        if (data.length <= 380000) return { name: file.name || "photo.jpg", data };
+        // Kept in Google Sheets: about 1,280 px and at most ~160,000 characters a photo.
+        if (data.length <= 160000) return { name: file.name || "photo.jpg", data };
         scale *= 0.75;
       }
       throw new Error("รูปใหญ่เกินไป / Photo too large");
@@ -163,7 +227,7 @@
     const i = +el.dataset.i, ph = photosOf(i), room = MAX_PHOTOS - ph.keep.length - ph.add.length;
     if (files.length > room) setStatus(`แนบได้อีก ${Math.max(0, room)} รูป / ${Math.max(0, room)} more photos allowed`, "error");
     for (const f of [...files].slice(0, Math.max(0, room))) { try { ph.add.push(await compress(f)); } catch (e) { setStatus(e.message, "error"); } }
-    el.querySelector("[data-photos]").innerHTML = photosHtml(i);
+    el.querySelector("[data-photos]").innerHTML = photosHtml(i); fillPhotos(el);
     if (ph.add.length) setStatus("เพิ่มรูปแล้ว กด “ส่งช่วงนี้” เพื่อบันทึก / Photo added; tap “Send block” to save it", "success");
   }
 
@@ -173,6 +237,7 @@
     const good = r.goodQty === "" || r.goodQty == null ? "" : r.goodQty;
     const auto = num(r.sortedQty) ? Math.max(0, num(r.sortedQty) - num(r.ngQty)) : "";
     return `<tr data-n="${n}">
+      <td class="time" data-l="เวลา / Time"><span class="row-times"><input type="time" data-f="start" value="${esc(r.start || "")}" step="300" aria-label="เริ่ม / Start"><span>–</span><input type="time" data-f="end" value="${esc(r.end || "")}" step="300" aria-label="ถึง / End"></span></td>
       <td class="part" data-l="Part No."><input data-f="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="Part No." autocomplete="off"><span class="prod">${esc(productName(r.partNo))}</span></td>
       <td class="n" data-l="คัด / Sorted"><input data-f="sortedQty" type="number" min="0" inputmode="numeric" value="${esc(r.sortedQty)}"></td>
       <td class="n" data-l="NG"><input data-f="ngQty" type="number" min="0" inputmode="numeric" value="${esc(r.ngQty)}"></td>
@@ -188,8 +253,8 @@
       const st = stateOf(b.i), f = formOf(b.i), list = sentOf(b.i), [cls, text] = CHIP[st];
       const by = list[0] ? `${list[0].employeeName}${list[0].employeeId ? ` (${list[0].employeeId})` : ""} · ${stamp(list[0].updatedAt || list[0].submittedAt)}` : "";
       return `<article class="block state-${st}" data-i="${b.i}">
-        <header><span class="times"><input type="time" data-t="start" value="${esc(f.start)}" step="300" aria-label="เวลาเริ่ม / Start time"><span>–</span><input type="time" data-t="end" value="${esc(f.end)}" step="300" aria-label="เวลาจบ / End time"><small class="time-hint">${f.start + "–" + f.end !== b.label ? `เดิม / Was ${b.label}` : "แก้เวลาได้ / Time editable"}</small></span><span class="chip ${cls}">${text}</span></header>
-        <table class="parts"><thead><tr><th>Part No.</th><th>คัด / Sorted</th><th>NG</th><th>ดี / Good</th><th>สาเหตุ NG / NG reason</th><th>คน / People</th><th></th></tr></thead>
+        <header><span class="times"><input type="time" data-t="start" data-prev="${esc(f.start)}" value="${esc(f.start)}" step="300" aria-label="เวลาเริ่ม / Start time"><span>–</span><input type="time" data-t="end" data-prev="${esc(f.end)}" value="${esc(f.end)}" step="300" aria-label="เวลาจบ / End time"><small class="time-hint">${f.start + "–" + f.end !== b.label ? `เดิม / Was ${b.label}` : "แก้เวลาได้ / Time editable"}</small></span><span class="chip ${cls}">${text}</span></header>
+        <table class="parts"><thead><tr><th>เวลา / Time</th><th>Part No.</th><th>คัด / Sorted</th><th>NG</th><th>ดี / Good</th><th>สาเหตุ NG / NG reason</th><th>คน / People</th><th></th></tr></thead>
         <tbody>${f.rows.map(rowHtml).join("")}</tbody></table>
         <button type="button" class="link-btn" data-add>+ เพิ่มงาน / Add part</button>
         <label class="problem">ปัญหาในช่วงนี้ / Problems in this block<textarea data-f="problem" maxlength="500" placeholder="เช่น รองานจากเครื่องปั๊ม ขาดคน / e.g. waiting for parts, short of people">${esc(f.problem)}</textarea></label>
@@ -199,6 +264,7 @@
       </article>`;
     }).join("");
     $("blocks").querySelectorAll(".block").forEach(updateTotal);
+    fillPhotos($("blocks"));
     const locked = viewOnly || (report && !unlocked);
     $("blocks").classList.toggle("locked", !!locked);
     if (locked) $("blocks").querySelectorAll("input,textarea").forEach((i) => { i.disabled = true; });
@@ -217,12 +283,12 @@
   }
   function renderKpis() {
     const sorted = sent.reduce((a, r) => a + num(r.sortedQty), 0), ng = sent.reduce((a, r) => a + num(r.ngQty), 0), good = sent.reduce((a, r) => a + num(r.goodQty), 0);
-    const blocksSent = new Set(sent.map((r) => r.submissionId)).size;
+    const blocksSent = blocksOf($("shift").value).filter((b) => sentOf(b.i).length).length;
     $("kpis").innerHTML = [
       ["คัดแล้ว / Sorted", fmt(sorted), "ชิ้น / pcs"],
       ["งานดี / Good", fmt(good), "ชิ้น / pcs"],
       ["NG", fmt(ng), sorted ? `${fmt(ng / sorted * 100, 1)}% ของที่คัด / of sorted` : "—"],
-      ["ช่วงที่ส่งแล้ว / Blocks sent", `${blocksSent}/6`, shiftLabel($("shift").value)],
+      ["ช่วงที่ส่งแล้ว / Blocks sent", `${blocksSent}/${NB}`, shiftLabel($("shift").value)],
     ].map(([l, v, s]) => `<div class="kpi"><span>${l}</span><strong>${v}</strong><small>${s}</small></div>`).join("");
   }
 
@@ -241,6 +307,8 @@
   async function sendBlock(el) {
     const i = +el.dataset.i, data = readBlock(el), btn = el.querySelector("[data-send]");
     if (!signer) return showSignin();
+    const sendId = sendIdOf(i);
+    if (!sendId) return setStatus("ช่วงนี้มีรายงานรูปแบบเดิม 2 รอบ แก้ไขที่นี่ไม่ได้ / This slot holds two reports from the older 2-hour blocks and cannot be resent here", "error");
     const rows = data.rows.filter((r) => r.partNo || num(r.sortedQty) || num(r.ngQty));
     if (!rows.length) return setStatus("กรุณากรอกอย่างน้อย 1 งาน / Enter at least one part", "error");
     for (const r of rows) {
@@ -251,11 +319,17 @@
       if (num(r.ngQty) > 0 && !r.ngReason) return setStatus(`${r.partNo}: กรุณาระบุสาเหตุ NG / enter the NG reason`, "error");
     }
     if (!/^\d{2}:\d{2}$/.test(data.start) || !/^\d{2}:\d{2}$/.test(data.end) || data.start === data.end) return setStatus("กรุณาระบุเวลาเริ่มและเวลาจบของช่วงให้ถูกต้อง / Enter a valid start and end time", "error");
+    const from = clockMin(data.start), span = offsetIn(data.end, from);
+    for (const r of rows) {
+      const a = offsetIn(r.start, from), z = offsetIn(r.end, from);
+      if (a === null || z === null || r.start === r.end) return setStatus(`${r.partNo}: กรุณาระบุเวลาเริ่มและเวลาจบของงาน / enter the start and end time of this part`, "error");
+      if (!(a < span && z > a && z <= span)) return setStatus(`${r.partNo}: เวลา ${r.start}–${r.end} ต้องอยู่ในช่วง ${data.start}–${data.end} / time must be inside the block`, "error");
+    }
     const b = { label: `${data.start}–${data.end}` }, ph = photosOf(i);
     btn.disabled = true; setStatus(`กำลังส่ง ${b.label}${ph.add.length ? ` พร้อมรูป ${ph.add.length} รูป` : ""}… / Sending…`);
     try {
       await post({ action: "saveSortingBlock", payload: {
-        submissionId: subId($("date").value, $("shift").value, i), date: $("date").value, shift: $("shift").value, group, block: b.label,
+        submissionId: sendId, date: $("date").value, shift: $("shift").value, group, block: b.label,
         employeeId: signer.id, employeeName: signer.name, problem: data.problem, note: data.note,
         keepPhotoIds: ph.keep, photos: ph.add,
         rows: rows.map((r) => ({ ...r, productName: productName(r.partNo) })),
@@ -288,7 +362,7 @@
   const shiftStarted = () => stateOf(0) !== "future" || sent.length > 0;
   const lastBlockReached = () => { const cur = currentShift(), date = $("date").value, shift = $("shift").value;
     if (date !== cur.date || shift !== cur.shift) return `${date}${shift === "night" ? 2 : 1}` < `${cur.date}${cur.shift === "night" ? 2 : 1}`;
-    return (bkk().minute - base(shift) + 1440) % 1440 >= 5 * BLOCK_MIN; };
+    return nowOnShift(shift) >= blocksOf(shift)[NB - 1].binFrom; };
   const stamp = (iso) => { if (!iso) return ""; const d = new Date(iso); if (isNaN(d)) return String(iso); const b = bkk(d); return `${dateLabel(b.date)} ${b.time}`; };
   function renderClose() {
     const el = $("close-shift"); if (!el) return;
@@ -298,7 +372,7 @@
       el.className = `close-shift done${stale ? " stale" : ""}`;
       el.innerHTML = `<div class="cs-head"><b>${stale ? "⚠ มีการแก้ไขหลังปิดกะ กด “บันทึกใหม่” / Edited after closing, tap “Save again”" : "✔ บันทึกใบรายงานกะแล้ว / Shift report saved"}</b><div class="cs-actions"><button type="button" class="button small" data-open-report>⤓ เปิดใบรายงาน / Open report</button>${viewOnly ? "" : `${unlocked ? "" : `<button type="button" class="button small" data-unlock>🔓 เปิดแก้ไข / Reopen to edit</button>`}<button type="button" class="button small${stale ? " good" : ""}" data-close>บันทึกใหม่ / Save again</button>`}</div></div>
         ${!viewOnly && !unlocked ? `<div class="cs-msg">🔒 กะนี้ปิดแล้ว แก้ไขไม่ได้จนกว่าจะกด “เปิดแก้ไข” / This shift is closed; tap “Reopen to edit” to change it</div>` : ""}
-        <div class="cs-msg">ปิดกะโดย / Closed by ${esc(report.closedByName)}${report.closedById ? ` (${esc(report.closedById)})` : ""} · ${esc(stamp(report.closedAt))} · ส่งแล้ว / Sent ${esc(report.blocksSent)}/6${report.missingBlocks ? ` · ไม่ได้ส่ง / Not sent: ${esc(report.missingBlocks)}` : ""}${report.note ? `<br>หมายเหตุ / Note: ${esc(report.note)}` : ""}</div>`;
+        <div class="cs-msg">ปิดกะโดย / Closed by ${esc(report.closedByName)}${report.closedById ? ` (${esc(report.closedById)})` : ""} · ${esc(stamp(report.closedAt))} · ส่งแล้ว / Sent ${esc(report.blocksSent)}/${NB}${report.missingBlocks ? ` · ไม่ได้ส่ง / Not sent: ${esc(report.missingBlocks)}` : ""}${report.note ? `<br>หมายเหตุ / Note: ${esc(report.note)}` : ""}</div>`;
       return;
     }
     el.className = "close-shift";
@@ -319,7 +393,6 @@
     if (!lastBlockReached()) ask = `ยังไม่ถึงช่วงสุดท้ายของกะ ต้องการปิดกะเลยหรือไม่? / The shift is not at its last block yet. End it now?\n\n` + ask;
     if (missing.length) ask += `\n\nช่วงที่ยังไม่ได้ส่ง / Blocks not sent: ${missing.join(", ")}`;
     if (!confirm(ask)) return;
-    const win = window.open("", "_blank");
     const btn = $("close-shift").querySelector("[data-close]"); if (btn) btn.disabled = true;
     setStatus("กำลังบันทึกใบรายงานกะ… / Saving the shift report…");
     try {
@@ -327,20 +400,22 @@
       report = ans.report || null; unlocked = false;
       setStatus("บันทึกใบรายงานกะแล้ว ✔ / Shift report saved ✔", "success");
       await loadSent();
-      printReport(win);
-    } catch (e) { if (win) win.close(); setStatus(`บันทึกไม่สำเร็จ / Save failed: ${e.message}`, "error"); renderClose(); }
+      printReport(true);
+    } catch (e) { setStatus(`บันทึกไม่สำเร็จ / Save failed: ${e.message}`, "error"); renderClose(); }
   }
 
-  function printReport(win) {
+  async function printReport(win) {
     const date = $("date").value, shift = $("shift").value, issued = bkk();
     if (!win && !sent.length && !confirm("กะนี้ยังไม่มีรายการที่ส่ง ต้องการพิมพ์ใบเปล่าหรือไม่? / Nothing sent in this shift yet. Print an empty sheet?")) return;
+    setStatus("กำลังสร้างไฟล์ PDF… / Making the PDF…");
+    await loadPhotos(sent.flatMap((r) => String(r.photoIds || "").split(/\n+/).filter(Boolean)));
     const sum = (l, k) => l.reduce((a, r) => a + num(r[k]), 0);
     const body = blocksOf(shift).map((b) => {
       const list = sentOf(b.i);
-      if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="8">— ไม่มีรายงาน / No report —</td></tr>`;
+      if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="9">— ไม่มีรายงาน / No report —</td></tr>`;
       const lbl = list[0].block ? String(list[0].block).replace("-", "–") : b.label, pics = String(list[0].photoIds || "").split(/\n+/).filter(Boolean);
-      const extra = `${list[0].note ? `<div class="nt">หมายเหตุ / Note: ${esc(list[0].note)}</div>` : ""}${pics.length ? `<div class="pics">${pics.map((id) => `<img src="${thumb(id, 200)}" alt="">`).join("")}</div>` : ""}`;
-      return list.map((r, n) => `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${lbl}</td>` : ""}<td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}${extra}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
+      const extra = `${list[0].note ? `<div class="nt">หมายเหตุ / Note: ${esc(list[0].note)}</div>` : ""}${pics.length ? `<div class="pics">${pics.map((id) => `<img src="${esc(photoSrc(id, 200))}" alt="">`).join("")}</div>` : ""}`;
+      return list.map((r, n) => `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${lbl}</td>` : ""}<td>${esc(r.startTime || "")}–${esc(r.endTime || "")}</td><td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}${extra}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
     }).join("");
     const parts = [...new Set(sent.map((r) => r.partNo))].map((p) => { const l = sent.filter((r) => r.partNo === p); return [p, l[0].productName || "", sum(l, "sortedQty"), sum(l, "goodQty"), sum(l, "ngQty")]; });
     const reasons = {}; sent.filter((r) => num(r.ngQty) > 0).forEach((r) => { const k = clean(r.ngReason) || "ไม่ระบุ / Not given"; reasons[k] = (reasons[k] || 0) + num(r.ngQty); });
@@ -356,21 +431,24 @@
       <div class="hd"><div><h1>ใบรายงานคัดงานประจำกะ / Sorting Shift Report</h1><p>แผนกคัดงาน / Sorting Section · JRTL-PS</p></div><div class="r"><b>${esc(group)}</b><p>พิมพ์ / Printed ${dateLabel(issued.date)} ${issued.time}</p></div></div>
       <div class="meta"><div><span>กลุ่ม / Group</span><b>${esc(group)}</b></div><div><span>วันที่ผลิต / Date</span><b>${dateLabel(date)}</b></div><div><span>กะ / Shift</span><b>${shiftLabel(shift)}</b></div><div><span>ผู้รายงาน / Reported by</span><b>${esc(people.join(", ") || "—")}</b></div></div>
       <div class="kp"><div><span>คัดแล้ว / Sorted</span><b>${fmt(S)}</b></div><div><span>งานดี / Good</span><b>${fmt(G)}</b></div><div><span>NG</span><b>${fmt(N)}</b></div><div><span>% NG</span><b>${S ? fmt(N / S * 100, 1) + "%" : "—"}</b></div></div>
-      <table><thead><tr><th>ช่วง / Block</th><th>Part No.</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th class="n">คน / People</th><th>ปัญหา / หมายเหตุ / รูป · Problems / Notes / Photos</th><th>ผู้รายงาน / Reported by</th></tr></thead><tbody>${body}</tbody>
-      <tfoot><tr><td colspan="2">รวมทั้งกะ / Shift total</td><td class="n">${fmt(S)}</td><td class="n">${fmt(G)}</td><td class="n">${fmt(N)}</td><td colspan="4"></td></tr></tfoot></table>
+      <table><thead><tr><th>ช่วง / Block</th><th>เวลา / Time</th><th>Part No.</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th class="n">คน / People</th><th>ปัญหา / หมายเหตุ / รูป · Problems / Notes / Photos</th><th>ผู้รายงาน / Reported by</th></tr></thead><tbody>${body}</tbody>
+      <tfoot><tr><td colspan="3">รวมทั้งกะ / Shift total</td><td class="n">${fmt(S)}</td><td class="n">${fmt(G)}</td><td class="n">${fmt(N)}</td><td colspan="4"></td></tr></tfoot></table>
       <div class="two"><div><h2>สรุปตามงาน / By part</h2><table><thead><tr><th>Part No.</th><th>รุ่น / Product</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th></tr></thead><tbody>${parts.map(([p, n, s, g, x]) => `<tr><td>${esc(p)}</td><td>${esc(n)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td></tr>`).join("") || `<tr class="empty"><td colspan="5">—</td></tr>`}</tbody></table></div>
       <div><h2>สาเหตุ NG / NG reasons</h2><table><thead><tr><th>สาเหตุ / Reason</th><th class="n">ชิ้น / pcs</th></tr></thead><tbody>${Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${fmt(v)}</td></tr>`).join("") || `<tr class="empty"><td colspan="2">ไม่มี NG / No NG</td></tr>`}</tbody></table></div></div>
       ${report ? `<p class="closed">✔ ปิดกะและบันทึกโดย / Closed and saved by <b>${esc(report.closedByName)}${report.closedById ? ` (${esc(report.closedById)})` : ""}</b> · ${esc(stamp(report.closedAt))}${report.note ? ` · หมายเหตุ / Note: ${esc(report.note)}` : ""}</p>` : `<p class="closed open">ยังไม่ได้ปิดกะ / Shift not closed yet</p>`}
       <div class="sign"><div>ผู้รายงาน / Reporter</div><div>หัวหน้างาน / Leader</div><div>QC / ผู้ตรวจสอบ / Checker</div></div>
       <p class="ft">ดี = คัด − NG เมื่อไม่ได้กรอก / Good = sorted − NG when not entered</p>
     </div></body></html>`;
-    // A new tab works on phones too (printing a hidden frame often does nothing there).
-    const w = win || window.open("", "_blank");
-    if (w) { w.document.open(); w.document.write(doc); w.document.close(); if (!win) setStatus("เปิดใบรายงานในแท็บใหม่แล้ว กด “พิมพ์ / บันทึกเป็น PDF” / The report opened in a new tab; tap “Print / Save as PDF”", "success"); return; }
+    // Download a PDF file straight away; the print window is only the fallback.
+    try {
+      const name = await window.JRTL_PDF.download(doc, `ใบรายงานคัดงาน-${group}-${date}-${shift === "night" ? "กลางคืน" : "กลางวัน"}`);
+      setStatus(`ดาวน์โหลด PDF แล้ว / PDF downloaded: ${name}`, "success");
+      return;
+    } catch (e) { console.warn(e); }
     const frame = $("print-frame");
     frame.onload = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { setStatus("เปิดหน้าพิมพ์ไม่ได้ / Could not open print", "error"); } };
     frame.srcdoc = doc;
-    setStatus("เลือก “บันทึกเป็น PDF / Save as PDF” ในหน้าต่างพิมพ์ / Choose “Save as PDF” in the print window", "success");
+    setStatus("สร้าง PDF ไม่ได้ — เลือก “บันทึกเป็น PDF / Save as PDF” ในหน้าต่างพิมพ์แทน / Could not make the PDF; choose Save as PDF in the print window", "success");
   }
 
   // ---------- products ----------
@@ -395,9 +473,9 @@
 
   // ---------- events ----------
   function init() {
-    document.title = `รายงานคัดงาน / Sorting report · ${group}`;
-    $("group-name").textContent = `คัดงาน / Sorting · ${group}`;
-    $("group").value = group;
+    signer = loadSigner();
+    setGroup(signer?.group || group);
+    $("all-groups").closest("label").hidden = !fixedGroup;
     const cur = currentShift(); $("date").value = clean(params.get("date")) || cur.date; $("shift").value = params.get("shift") === "night" || params.get("shift") === "day" ? params.get("shift") : cur.shift;
     $("search").addEventListener("input", renderPeople);
     $("all-groups").addEventListener("change", renderPeople);
@@ -411,7 +489,7 @@
     const confirmPick = () => {
       if (!picked) return;
       if (clean($("confirm-id").value).toLowerCase() !== picked.id.toLowerCase()) { $("confirm-error").textContent = "รหัสพนักงานไม่ตรงกับชื่อที่เลือก / The employee ID does not match the name"; return; }
-      saveSigner({ id: picked.id, name: picked.name });
+      saveSigner({ id: picked.id, name: picked.name, group: picked.group });
     };
     $("confirm-ok").addEventListener("click", confirmPick);
     $("confirm-id").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmPick(); });
@@ -419,7 +497,7 @@
     $("manual-ok").addEventListener("click", () => {
       const name = clean($("manual-name").value), id = clean($("manual-id").value);
       if (name.length < 2 || id.length < 2) { alert("กรุณากรอกชื่อและรหัสพนักงาน / Enter your name and employee ID"); return; }
-      saveSigner({ id, name, manual: true });
+      saveSigner({ id, name, group: $("manual-group").value, manual: true });
     });
     $("switch").addEventListener("click", () => { try { localStorage.removeItem(signKey); } catch {} signer = null; showSignin(); });
     $("print").addEventListener("click", () => printReport());
@@ -432,7 +510,11 @@
     $("blocks").addEventListener("change", (e) => {
       const el = e.target.closest(".block"); if (!el) return;
       if (e.target.matches("[data-photo-input]")) { const files = e.target.files; if (files?.length) addPhotos(el, files); }
-      else if (e.target.dataset.t) { writeDraft(+el.dataset.i, readBlock(el)); const d = readBlock(el), def = blocksOf($("shift").value)[+el.dataset.i].label; el.querySelector(".time-hint").textContent = `${d.start}–${d.end}` !== def ? `เดิม / Was ${def}` : "แก้เวลาได้ / Time editable"; }
+      else if (e.target.dataset.t) {
+        const t = e.target.dataset.t, prev = e.target.dataset.prev, now = e.target.value;
+        if (prev && now && prev !== now) el.querySelectorAll(`tbody [data-f="${t}"]`).forEach((inp) => { if (inp.value === prev) inp.value = now; });
+        e.target.dataset.prev = now;
+        writeDraft(+el.dataset.i, readBlock(el)); const d = readBlock(el), def = blocksOf($("shift").value)[+el.dataset.i].label; el.querySelector(".time-hint").textContent = `${d.start}–${d.end}` !== def ? `เดิม / Was ${def}` : "แก้เวลาได้ / Time editable"; }
     });
     $("blocks").addEventListener("input", (e) => {
       const el = e.target.closest(".block"); if (!el) return;
@@ -442,17 +524,21 @@
     });
     $("blocks").addEventListener("click", (e) => {
       const el = e.target.closest(".block"); if (!el) return;
-      if (e.target.closest("[data-add]")) { el.querySelector("tbody").insertAdjacentHTML("beforeend", rowHtml(emptyRow(), el.querySelectorAll("tbody tr").length)); writeDraft(+el.dataset.i, readBlock(el)); }
+      if (e.target.closest("[data-add]")) {
+        // A new part starts where the last one ended (or with it, when that one ran to the block end).
+        const d = readBlock(el), last = d.rows[d.rows.length - 1] || {}, start = last.end && last.end !== d.end ? last.end : (last.start || d.start);
+        el.querySelector("tbody").insertAdjacentHTML("beforeend", rowHtml(emptyRow(start, d.end), el.querySelectorAll("tbody tr").length)); writeDraft(+el.dataset.i, readBlock(el));
+      }
       else if (e.target.closest("[data-del]")) { const rows = el.querySelectorAll("tbody tr"); if (rows.length > 1) e.target.closest("tr").remove(); else rows[0].querySelectorAll("input").forEach((i) => { i.value = ""; }); writeDraft(+el.dataset.i, readBlock(el)); updateTotal(el); }
       else if (e.target.closest("[data-send]")) sendBlock(el);
       else if (e.target.closest("[data-del-keep],[data-del-add]")) {
         const b = e.target.closest("[data-del-keep],[data-del-add]"), ph = photosOf(+el.dataset.i);
         if (b.dataset.delKeep != null) { if (!confirm("ลบรูปนี้ออกจากช่วงนี้? (มีผลเมื่อกดส่ง) / Remove this photo from the block? (applies when you send)")) return; ph.keep.splice(+b.dataset.delKeep, 1); ph.dirty = true; setStatus("ลบรูปแล้ว กด “ส่ง” เพื่อบันทึก / Photo removed; tap “Send” to save", "success"); }
         else ph.add.splice(+b.dataset.delAdd, 1);
-        el.querySelector("[data-photos]").innerHTML = photosHtml(+el.dataset.i);
+        el.querySelector("[data-photos]").innerHTML = photosHtml(+el.dataset.i); fillPhotos(el);
       }
+      else if (e.target.closest("[data-zoom]")) { const img = e.target.closest("[data-zoom]"); if (img.src) showPhoto(img.src); }
     });
-    signer = loadSigner();
     if (viewOnly) showView(); else if (signer) showWork(); else showSignin();
     if (!params.get("date")) checkPrevious();
     loadProducts().then(() => { if (!$("work").hidden) renderBlocks(); });

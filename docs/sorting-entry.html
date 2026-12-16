@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>รายงานคัดงาน / Sorting report · JRTL-PS</title><link rel="stylesheet" href="./sorting-entry.css?v=sorting-photo-20261216"></head>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>รายงานคัดงาน / Sorting report · JRTL-PS</title><link rel="stylesheet" href="./sorting-entry.css?v=sorting-sheetphoto-20261216"></head>
 <body><main class="page">
   <header class="top">
-    <div><p class="eyebrow">JRTL PRODUCTION · แผนกคัดงาน / Sorting Section</p><h1 id="group-name">กำลังโหลด… / Loading…</h1><p class="top-sub">รายงานทุก 2 ชั่วโมง เหมือนแผนกปั๊มงาน · ต้องลงชื่อก่อนรายงาน / Report every 2 hours, like the press section · sign in before reporting</p></div>
-    <div class="top-actions"><span class="signer" id="signer" hidden></span><button class="button light" id="switch" type="button" hidden>เปลี่ยนผู้รายงาน / Switch person</button><button class="button light" id="print" type="button">⤓ ใบรายงานกะ / Shift report (PDF)</button><a class="button ghost" href="./sorting-qr-print.html">QR คัดงาน / Sorting QR</a></div>
+    <div><p class="eyebrow">JRTL PRODUCTION · แผนกคัดงาน / Sorting Section</p><h1 id="group-name">กำลังโหลด… / Loading…</h1><p class="top-sub">รายงานทุก 2 ชั่วโมง เหมือนแผนกปั๊มงาน · ต้องลงชื่อก่อนรายงาน กลุ่มตามพนักงานที่ลงชื่อ / Report every 2 hours, like the press section · sign in first; the group follows the employee</p></div>
+    <div class="top-actions"><span class="signer" id="signer" hidden></span><button class="button light" id="switch" type="button" hidden>เปลี่ยนผู้รายงาน / Switch person</button><button class="button light" id="print" type="button">⤓ ดาวน์โหลด PDF ใบรายงานกะ / Shift report PDF</button><a class="button ghost" href="./sorting-qr-print.html">QR คัดงาน / Sorting QR</a></div>
   </header>
 
   <section class="panel signin" id="signin" aria-labelledby="signin-title" hidden>
@@ -18,7 +18,7 @@
       <p class="status error" id="confirm-error" role="alert"></p>
     </div>
     <details class="manual" id="manual"><summary>ไม่พบชื่อ / Name not listed</summary>
-      <div class="form-grid"><label class="field"><span>ชื่อ–นามสกุล / Full name <b class="required">*</b></span><input id="manual-name" maxlength="100" autocomplete="name"></label><label class="field"><span>รหัสพนักงาน / Employee ID <b class="required">*</b></span><input id="manual-id" maxlength="20"></label></div>
+      <div class="form-grid"><label class="field"><span>ชื่อ–นามสกุล / Full name <b class="required">*</b></span><input id="manual-name" maxlength="100" autocomplete="name"></label><label class="field"><span>รหัสพนักงาน / Employee ID <b class="required">*</b></span><input id="manual-id" maxlength="20"></label><label class="field"><span>กลุ่มคัดงาน / Sorting group <b class="required">*</b></span><select id="manual-group"></select></label></div>
       <button class="button primary" id="manual-ok" type="button">ลงชื่อ / Sign in</button>
     </details>
   </section>
@@ -49,4 +49,6 @@
   <footer class="footer">ข้อมูลเก็บในชีต “sorting_blocks” ของ Google Sheet หลัก · ส่งช่วงเดิมซ้ำ = แก้ไขช่วงนั้น / Saved in the main Google Sheet, sheet “sorting_blocks” · sending a block again replaces it</footer>
 </main>
 <iframe id="print-frame" title="ใบรายงานกะ / Shift report" aria-hidden="true" tabindex="-1"></iframe>
-<script src="./sorting-entry.js?v=sorting-photo-20261216" defer></script></body></html>
+<script src="./shift-slots.js?v=slots5-20261216" defer></script>
+<script src="./pdf-export.js?v=pdf-20261216" defer></script>
+<script src="./sorting-entry.js?v=sorting-pdf-20261216" defer></script></body></html>

@@ -131,7 +131,7 @@
       return `<article class="jed-card"><div class="jed-avatar">${avatarHtml(employee)}</div><div class="jed-identity"><h3>${escapeHtml(name)}</h3>${englishName ? `<p class="jed-english-name">${escapeHtml(englishName)}</p>` : ""}<p class="jed-employee-id"><span>รหัสพนักงาน</span><b>${escapeHtml(employeeId(employee) || "—")}</b></p><p><span>ตำแหน่ง</span><b>${escapeHtml(employeePosition(employee))}</b></p><p><span>แผนก</span><b>${escapeHtml(employeeDepartment(employee))}</b></p></div></article>`;
     }).join("");
 
-    panel.innerHTML = `<header class="jed-header"><div><span class="jed-eyebrow">PERSONNEL DIRECTORY</span><h1>ข้อมูลพนักงาน / Employee Directory</h1><p>ข้อมูลอ่านจากระบบ Production People Management System โดยตรง · ไม่สามารถแก้ไขข้อมูลต้นทางจากเมนูนี้</p></div><a href="https://wachirawitro070899.github.io/Production-People-Management-System-V5/" target="_blank" rel="noopener noreferrer">เปิดระบบต้นทาง ↗</a></header><div class="jed-toolbar"><label>ค้นหาพนักงาน<input class="jed-search" type="search" placeholder="ชื่อ หรือ รหัสพนักงาน" value="${escapeHtml(searchText)}"></label><label>แผนก<select class="jed-department">${departmentOptions}</select></label><div class="jed-view" role="group" aria-label="รูปแบบการแสดงผล"><button type="button" data-view="list" aria-pressed="${viewMode === "list"}">รายชื่อ / List</button><button type="button" data-view="org" aria-pressed="${viewMode === "org"}">ผังองค์กร / Org chart</button></div><button class="jed-refresh" type="button" ${loading ? "disabled" : ""}>${loading ? "กำลังโหลด…" : "รีเฟรชข้อมูล"}</button><div class="jed-count"><b>${rows.length.toLocaleString("th-TH")}</b><span>จาก ${employees.length.toLocaleString("th-TH")} คน</span></div></div><div class="jed-status${lastError ? " error" : ""}" role="status">${escapeHtml(loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError || (loaded ? `อัปเดตข้อมูล ${new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}` : "กำลังเตรียมโหลดข้อมูล…"))}</div>${rows.length ? (viewMode === "org" ? renderOrgChart(rows) : `<div class="jed-grid">${cards}</div>`) : `<div class="jed-empty">${loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError ? "โหลดข้อมูลไม่สำเร็จ กรุณากดรีเฟรชข้อมูล" : "ไม่พบรายชื่อที่ตรงกับการค้นหา"}</div>`}`;
+    panel.innerHTML = `<header class="jed-header"><div><span class="jed-eyebrow">PERSONNEL DIRECTORY</span><h1>ข้อมูลพนักงาน / Employee Directory</h1><p>ข้อมูลอ่านจากระบบ Production People Management System โดยตรง · ไม่สามารถแก้ไขข้อมูลต้นทางจากเมนูนี้</p></div><a href="https://wachirawitro070899.github.io/Production-People-Management-System-V5/" target="_blank" rel="noopener noreferrer">เปิดระบบต้นทาง ↗</a></header><div class="jed-toolbar"><label>ค้นหาพนักงาน<input class="jed-search" type="search" placeholder="ชื่อ หรือ รหัสพนักงาน" value="${escapeHtml(searchText)}"></label><label>แผนก<select class="jed-department">${departmentOptions}</select></label><div class="jed-view" role="group" aria-label="รูปแบบการแสดงผล"><button type="button" data-view="list" aria-pressed="${viewMode === "list"}">รายชื่อ / List</button><button type="button" data-view="org" aria-pressed="${viewMode === "org"}">ผังองค์กร / Org chart</button></div><button class="jed-refresh" type="button" ${loading ? "disabled" : ""}>${loading ? "กำลังโหลด… / Loading…" : "รีเฟรชข้อมูล / Refresh"}</button><div class="jed-count"><b>${rows.length.toLocaleString("th-TH")}</b><span>จาก ${employees.length.toLocaleString("th-TH")} คน</span></div></div><div class="jed-status${lastError ? " error" : ""}" role="status">${escapeHtml(loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError || (loaded ? `อัปเดตข้อมูล / Updated ${new Date(loadedAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })} · อัปเดตอัตโนมัติทุก 5 นาที / Auto-refresh every 5 min` : "กำลังเตรียมโหลดข้อมูล… / Preparing…"))}</div>${rows.length ? (viewMode === "org" ? renderOrgChart(rows) : `<div class="jed-grid">${cards}</div>`) : `<div class="jed-empty">${loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError ? "โหลดข้อมูลไม่สำเร็จ กรุณากดรีเฟรชข้อมูล" : "ไม่พบรายชื่อที่ตรงกับการค้นหา"}</div>`}`;
 
     panel.querySelector(".jed-search")?.addEventListener("input", event => {
       searchText = event.target.value;
@@ -165,11 +165,12 @@
     return response.json();
   }
 
-  async function loadEmployees(force = false) {
+  async function loadEmployees(force = false, quiet = false) {
     if (loading || (loaded && !force)) return;
     loading = true;
     lastError = "";
-    renderDirectory();
+    // A background refresh keeps the list on screen instead of flashing "Loading".
+    if (!quiet) renderDirectory();
     try {
       const [rawEmployees, deletedIds, rawFormer] = await Promise.all([
         fetchJson(ACTIVE_ROWS_URL),
@@ -201,7 +202,13 @@
       lastError = `อ่านข้อมูลจากระบบพนักงานไม่ได้ (${error?.message || "เชื่อมต่อไม่สำเร็จ"})`;
     } finally {
       loading = false;
+      // Keep the cursor in the search box and the scroll position through a background refresh.
+      const search = document.activeElement?.classList?.contains("jed-search") ? document.activeElement : null;
+      const caret = search ? [search.selectionStart, search.selectionEnd] : null;
+      const panel = document.querySelector(".jrtl-employee-directory"), top = panel?.scrollTop;
       renderDirectory();
+      if (panel && top != null) panel.scrollTop = top;
+      if (caret) { const next = document.querySelector(".jed-search"); next?.focus(); next?.setSelectionRange(caret[0], caret[1]); }
     }
   }
 
@@ -215,6 +222,13 @@
     if (!loaded || Date.now() - loadedAt > RELOAD_AFTER_MS) loadEmployees(true);
     else renderDirectory();
   }
+
+  // Every 5 minutes, re-read the people system while the directory is open and the tab is visible,
+  // so it matches the main app (new hires, resignations, moves between sections).
+  const isOpen = () => document.body.classList.contains("jrtl-directory-open");
+  const keepFresh = () => { if (isOpen() && !document.hidden && Date.now() - loadedAt >= RELOAD_AFTER_MS) loadEmployees(true, loaded); };
+  setInterval(keepFresh, 30 * 1000);
+  document.addEventListener("visibilitychange", keepFresh);
 
   window.__JRTL_OPEN_EMPLOYEE_GROUP__ = key => {
     if (!Object.hasOwn(GROUP_FILTERS, key)) return false;

@@ -93,6 +93,13 @@ function multiBackend() {
   return { context, grids };
 }
 
+test("sorting report slots match the press slots; older 2-hour labels fall in the slot holding their middle", () => {
+  const { context } = multiBackend();
+  assert.deepEqual(JSON.parse(JSON.stringify(context.sortingSlots_("night").map((x) => x.label))), ["20:00–22:00", "22:00–00:00", "01:00–03:00", "03:00–05:00", "05:30–08:00"]);
+  assert.deepEqual(["12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00", "13:00–15:00"].map((b) => context.sortingSlotOf_(b, "day")), [2, 3, 4, 4, 2]);
+  assert.deepEqual(["00:00–02:00", "02:00–04:00", "06:00–08:00", "22:00–00:00"].map((b) => context.sortingSlotOf_(b, "night")), [2, 3, 4, 1]);
+});
+
 test("end of shift saves one report per date, shift and group with totals from the sent blocks", () => {
   const { context, grids } = multiBackend();
   assert.throws(() => context.saveSortingShiftReport_({ date: "2026-12-16", shift: "day", group: "Sorting 1", employeeName: "กนกวรรณ" }), /Nothing has been sent/);
@@ -104,7 +111,7 @@ test("end of shift saves one report per date, shift and group with totals from t
   assert.equal(r.ngQty, 17);
   assert.equal(r.goodQty, 883);
   assert.equal(r.blocksSent, 2);
-  assert.equal(r.missingBlocks, "12:00–14:00, 14:00–16:00, 16:00–18:00, 18:00–20:00");
+  assert.equal(r.missingBlocks, "13:00–15:00, 15:00–17:00, 17:30–20:00");
   assert.equal(r.parts, "BRU53717 800, X1 100");
   context.saveSortingShiftReport_({ date: "2026-12-16", shift: "day", group: "Sorting 1", employeeId: "66054", employeeName: "สุวนันท์" });
   assert.equal(grids.sorting_shift_reports.length, 2, "saving again replaces the report");
@@ -128,4 +135,44 @@ test("a block's time can be edited; minutes follow it; note and kept photo ids a
   assert.throws(() => context.validateSortingBlock_(block({ photos: [{ data: "data:image/png;base64,AAAA" }] })), /Invalid photo/);
   const seven = Array.from({ length: 7 }, (_, i) => "1AbCdEfGhIjKlMn" + i);
   assert.throws(() => context.validateSortingBlock_(block({ keepPhotoIds: seven })), /At most 6/);
+});
+
+test("each part row keeps its own time inside the block, and minutes follow it", () => {
+  const { context } = backend();
+  context.saveSortingBlock_(block({ block: "22:00–00:00", shift: "night", rows: [
+    { start: "22:00", end: "23:15", partNo: "A", sortedQty: 10 }, { start: "23:15", end: "00:00", partNo: "B", sortedQty: 5 }] }));
+  const rows = context.getSortingBlocks_({ date: "2026-12-16", shift: "night" });
+  assert.deepEqual(rows.map((r) => [r.startTime, r.endTime, r.minutes, r.block]), [["22:00", "23:15", 75, "22:00–00:00"], ["23:15", "00:00", 45, "22:00–00:00"]]);
+  assert.throws(() => context.saveSortingBlock_(block({ rows: [{ start: "09:00", end: "10:30", partNo: "A", sortedQty: 1 }] })), /inside the block/);
+  assert.throws(() => context.saveSortingBlock_(block({ rows: [{ start: "09:30", end: "09:00", partNo: "A", sortedQty: 1 }] })), /inside the block/);
+});
+
+test("block photos are stored as data in their own spreadsheet and read back by id", () => {
+  const { context, grid } = backend();
+  const pgrid = [];
+  const psheet = {
+    getLastRow: () => pgrid.length, setName() {}, setFrozenRows() {},
+    getRange: (r, c, nr, nc) => ({
+      setValues(v) { v.forEach((row, i) => { pgrid[r - 1 + i] = pgrid[r - 1 + i] || []; row.forEach((x, j) => { pgrid[r - 1 + i][c - 1 + j] = x; }); }); return this; },
+      setNumberFormat() { return this; }, setFontWeight() { return this; },
+      getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => (pgrid[r - 1 + i] || [])[c - 1 + j] ?? "")),
+      getValue: () => (pgrid[r - 1] || [])[c - 1] ?? "",
+    }),
+  };
+  const props = {};
+  let n = 0;
+  Object.assign(context, {
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    SpreadsheetApp: { create: () => ({ getId: () => "book1", getSheetByName: () => null, getSheets: () => [psheet] }), openById: () => ({ getSheetByName: () => psheet }) },
+    Utilities: { getUuid: () => `${++n}a000000-0000-0000-0000-000000000000` },
+  });
+  const big = "data:image/jpeg;base64," + "A".repeat(100000);
+  const saved = context.saveSortingBlock_(block({ photos: [{ data: big }, { data: "data:image/jpeg;base64,QUJD" }] }));
+  assert.equal(saved.photoIds.length, 2);
+  assert.ok(saved.photoIds.every((id) => /^sp-/.test(id)));
+  assert.equal(grid[1][vm.runInContext("SORTING_HEADERS", context).indexOf("photoIds")], saved.photoIds.join("\n"));
+  assert.equal(pgrid[1][9], 3); // 100,023 characters in 3 cells of ≤ 45,000
+  const back = context.getSortingPhotos_({ ids: saved.photoIds.join(",") }).photos;
+  assert.equal(back[saved.photoIds[0]], big);
+  assert.equal(back[saved.photoIds[1]], "data:image/jpeg;base64,QUJD");
 });

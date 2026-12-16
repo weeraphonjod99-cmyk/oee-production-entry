@@ -60,36 +60,91 @@ function validateSortingBlock_(p) {
     let good = r.goodQty === "" || r.goodQty == null ? Math.max(0, sorted - ng) : sortingNumber_(r.goodQty, "good");
     if (!sorted) sorted = good + ng;
     if (good + ng > sorted) throw new Error("แถว " + (i + 1) + ": ดี + NG มากกว่าจำนวนที่คัด / Row " + (i + 1) + ": good + NG is more than sorted");
+    // Each part row may carry its own time inside the block (like the press report); minutes follow it.
+    let start = m[1], end = m[2], minutes = span;
+    const rs = String(r.start || ""), re = String(r.end || "");
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(rs) && /^([01]\d|2[0-3]):[0-5]\d$/.test(re) && rs !== re) {
+      const a = (toMin(rs) - toMin(m[1]) + 1440) % 1440, z = (toMin(re) - toMin(m[1]) + 1440) % 1440;
+      if (!(a < span && z > a && z <= span)) throw new Error("แถว " + (i + 1) + ": เวลาต้องอยู่ในช่วง " + m[1] + "–" + m[2] + " / Row " + (i + 1) + ": time must be inside the block");
+      start = rs; end = re; minutes = z - a;
+    }
     return {
       submissionId: submissionId, productionDate: date, shift: shift, sortingGroup: group, block: m[1] + "–" + m[2],
-      startTime: m[1], endTime: m[2], partNo: partNo, productName: sortingText_(r.productName, 150),
+      startTime: start, endTime: end, partNo: partNo, productName: sortingText_(r.productName, 150),
       sortedQty: sorted, goodQty: good, ngQty: ng, ngReason: sortingText_(r.ngReason, 200),
-      workers: sortingNumber_(r.workers, "workers"), minutes: Math.min(720, sortingNumber_(r.minutes == null || r.minutes === "" ? span : r.minutes, "minutes")),
+      workers: sortingNumber_(r.workers, "workers"), minutes: Math.min(720, sortingNumber_(r.minutes == null || r.minutes === "" ? minutes : r.minutes, "minutes")),
       problem: problem, note: note, photoIds: keep.join("\n"), employeeId: sortingText_(p.employeeId, 40), employeeName: employeeName,
     };
   });
 }
 
-// New block photos go to the repair photo folder (Drive, anyone with the link can view) as JPEG files.
+// Block photos are kept as data in Google Sheets: a separate spreadsheet "JRTL-PS Sorting Photos"
+// (so the main workbook stays light), sheet "sorting_photos", one row per photo. A JPEG data URL is split over
+// cells of at most 45,000 characters (a cell holds 50,000). Ids start with "sp-"; older photos are Drive file ids.
+const SORTING_PHOTO_BOOK_PROP_ = "SORTING_PHOTO_BOOK_ID";
+const SORTING_PHOTO_SHEET_ = "sorting_photos";
+const SORTING_PHOTO_CHUNK_ = 45000;
+const SORTING_PHOTO_HEADERS_ = ["photoId", "submissionId", "productionDate", "shift", "sortingGroup", "block", "createdAt", "employeeName", "chars", "parts", "data"];
+
+function sortingPhotoSheet_(create) {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(SORTING_PHOTO_BOOK_PROP_);
+  let book = null;
+  if (id) { try { book = SpreadsheetApp.openById(id); } catch (ignore) {} }
+  if (!book) {
+    if (!create) return null;
+    book = SpreadsheetApp.create("JRTL-PS Sorting Photos / รูปงานคัด");
+    props.setProperty(SORTING_PHOTO_BOOK_PROP_, book.getId());
+  }
+  let sheet = book.getSheetByName(SORTING_PHOTO_SHEET_);
+  if (!sheet) {
+    sheet = book.getSheets()[0];
+    sheet.setName(SORTING_PHOTO_SHEET_);
+    sheet.getRange(1, 1, 1, SORTING_PHOTO_HEADERS_.length).setValues([SORTING_PHOTO_HEADERS_]).setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
 function saveSortingPhotos_(payload, first) {
   const photos = Array.isArray(payload.photos) ? payload.photos : [];
   if (!photos.length) return [];
-  if (repairDriveNeedsAuthorization_()) {
-    throw new Error("ยังไม่ได้อนุญาต Google Drive ให้ Apps Script (เรียกใช้ setupRepairPhotos ในตัวแก้ไข Apps Script) / Google Drive is not authorised for Apps Script yet (run setupRepairPhotos in the Apps Script editor)");
-  }
-  const folder = repairPhotoFolder_();
-  return photos.map(function(ph, i) {
-    const bytes = Utilities.base64Decode(ph.data.slice(ph.data.indexOf(",") + 1));
-    const name = ["sorting", first.productionDate, first.shift, first.sortingGroup, first.startTime, Date.now(), i + 1].join("_").replace(/[\\/:*?"<>|#\s]+/g, "-") + ".jpg";
-    const file = folder.createFile(Utilities.newBlob(bytes, "image/jpeg", name));
-    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (ignore) {}
-    return file.getId();
+  const sheet = sortingPhotoSheet_(true);
+  const now = new Date().toISOString();
+  const rows = photos.map(function(ph) {
+    const parts = [];
+    for (let i = 0; i < ph.data.length; i += SORTING_PHOTO_CHUNK_) parts.push(ph.data.slice(i, i + SORTING_PHOTO_CHUNK_));
+    const id = "sp-" + Utilities.getUuid().replace(/-/g, "").slice(0, 20);
+    return [id, first.submissionId, first.productionDate, first.shift, first.sortingGroup, first.block, now, first.employeeName, ph.data.length, parts.length].concat(parts);
   });
+  const width = rows.reduce(function(n, r) { return Math.max(n, r.length); }, 0);
+  const values = rows.map(function(r) { while (r.length < width) r.push(""); return r; });
+  sheet.getRange(sheet.getLastRow() + 1, 1, values.length, width).setNumberFormat("@").setValues(values);
+  return rows.map(function(r) { return r[0]; });
+}
+
+// GET ?action=sortingPhoto&ids=sp-a,sp-b → { photos: { "sp-a": "data:image/jpeg;base64,…" } }
+function getSortingPhotos_(params) {
+  const want = String((params && (params.ids || params.id)) || "").split(",").map(function(x) { return x.trim(); })
+    .filter(function(x) { return /^sp-[A-Za-z0-9]{8,40}$/.test(x); }).slice(0, 12);
+  const out = {};
+  if (!want.length) return { photos: out };
+  const sheet = sortingPhotoSheet_(false);
+  if (!sheet || sheet.getLastRow() < 2) return { photos: out };
+  const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+  const dataCol = SORTING_PHOTO_HEADERS_.indexOf("data") + 1, partsCol = SORTING_PHOTO_HEADERS_.indexOf("parts") + 1;
+  ids.forEach(function(r, i) {
+    const id = String(r[0]);
+    if (want.indexOf(id) < 0 || out[id]) return;
+    const row = i + 2, parts = Number(sheet.getRange(row, partsCol).getValue()) || 1;
+    out[id] = sheet.getRange(row, dataCol, 1, parts).getValues()[0].join("");
+  });
+  return { photos: out };
 }
 
 function saveSortingBlock_(payload) {
   const rows = validateSortingBlock_(payload);
-  // Photos are written before taking the lock (Drive calls are slow).
+  // Photos are written before taking the lock (they go to their own spreadsheet).
   const added = saveSortingPhotos_(payload || {}, rows[0]);
   if (added.length) {
     const ids = (rows[0].photoIds ? rows[0].photoIds.split("\n") : []).concat(added).join("\n");
@@ -147,7 +202,7 @@ function getSortingBlocks_(params) {
 
 // GET ?action=sortingRoster: Sorting Section staff from the Production People Management System (Firebase),
 // without people who resigned there (formerEmployees). The full employee file is ~8 MB, so the small roster
-// is built here and cached for 30 minutes.
+// is built here and cached for 5 minutes, so new hires and resignations show within 5 minutes.
 const SORTING_PEOPLE_DB_ = "https://wachirawit-c8582-default-rtdb.asia-southeast1.firebasedatabase.app/ppms";
 function getSortingRoster_(params) {
   const cache = CacheService.getScriptCache(), key = "sorting_roster_v1";
@@ -166,7 +221,7 @@ function getSortingRoster_(params) {
   };
   const roster = buildSortingRoster_(rows(fetchJson("/employees.json")), rows(fetchJson("/formerEmployees.json")), fetchJson("/deletedEmployeeIds.json"));
   const result = { people: roster, fetchedAt: new Date().toISOString() };
-  try { cache.put(key, JSON.stringify(result), 1800); } catch (ignore) {}
+  try { cache.put(key, JSON.stringify(result), 300); } catch (ignore) {}
   return result;
 }
 
@@ -212,14 +267,10 @@ function saveSortingShiftReport_(p) {
   if (!rows.length) throw new Error("กะนี้ยังไม่มีรายงานที่ส่ง / Nothing has been sent for this shift");
   const sum = function(k) { return rows.reduce(function(a, r) { return a + (Number(r[k]) || 0); }, 0); };
   const sorted = sum("sortedQty"), good = sum("goodQty"), ng = sum("ngQty");
-  const base = shift === "night" ? 20 : 8;
-  const labels = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (base + i * 2) % 24, b = (base + i * 2 + 2) % 24;
-    labels.push((a < 10 ? "0" : "") + a + ":00–" + (b < 10 ? "0" : "") + b + ":00");
-  }
+  const slots = sortingSlots_(shift);
+  const labels = slots.map(function(x) { return x.label; });
   const sentBlocks = {};
-  rows.forEach(function(r) { sentBlocks[String(r.block).replace("-", "–")] = true; });
+  rows.forEach(function(r) { const i = sortingSlotOf_(r.block, shift); if (i >= 0) sentBlocks[labels[i]] = true; });
   const parts = {}, reasons = {}, people = {};
   rows.forEach(function(r) {
     parts[r.partNo] = (parts[r.partNo] || 0) + (Number(r.sortedQty) || 0);
@@ -265,4 +316,28 @@ function getSortingShiftReport_(params) {
   const o = {};
   headers.forEach(function(h, i) { if (h) o[h] = row[i]; });
   return o;
+}
+
+// Report slots, the same as docs/shift-slots.js: day 08:00–10:00, 10:00–12:00, 13:00–15:00, 15:00–17:00, 17:30–20:00;
+// night 20:00–22:00, 22:00–00:00, 01:00–03:00, 03:00–05:00, 05:30–08:00. A slot also owns the break before it.
+function sortingSlots_(shift) {
+  const def = shift === "night" ? [[1200, 1320], [1320, 1440], [1500, 1620], [1620, 1740], [1770, 1920]]
+    : [[480, 600], [600, 720], [780, 900], [900, 1020], [1050, 1200]];
+  const clock = function(m) { const x = m % 1440, h = Math.floor(x / 60), n = x % 60; return (h < 10 ? "0" : "") + h + ":" + (n < 10 ? "0" : "") + n; };
+  return def.map(function(d, i) { return { from: d[0], to: d[1], binFrom: i ? def[i - 1][1] : d[0], label: clock(d[0]) + "–" + clock(d[1]) }; });
+}
+
+// Slot of a block label ("HH:MM–HH:MM", older 2-hour blocks too): the slot holding the middle of its time.
+function sortingSlotOf_(block, shift) {
+  const m = String(block || "").match(/^(\d{2}):(\d{2})\s*[–-]\s*(\d{2}):(\d{2})$/);
+  if (!m) return -1;
+  const night = shift === "night";
+  let f = +m[1] * 60 + +m[2], t = +m[3] * 60 + +m[4];
+  if (night && f < 480) f += 1440;
+  if (night && t <= 480) t += 1440;
+  if (t <= f) t += 1440;
+  const mid = Math.floor((f + t) / 2);
+  const slots = sortingSlots_(shift);
+  for (let i = 0; i < slots.length; i++) if (mid >= slots[i].binFrom && mid < slots[i].to) return i;
+  return -1;
 }
