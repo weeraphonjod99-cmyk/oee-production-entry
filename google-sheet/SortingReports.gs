@@ -60,11 +60,19 @@ function validateSortingBlock_(p) {
     let good = r.goodQty === "" || r.goodQty == null ? Math.max(0, sorted - ng) : sortingNumber_(r.goodQty, "good");
     if (!sorted) sorted = good + ng;
     if (good + ng > sorted) throw new Error("แถว " + (i + 1) + ": ดี + NG มากกว่าจำนวนที่คัด / Row " + (i + 1) + ": good + NG is more than sorted");
+    // Each part row may carry its own time inside the block (like the press report); minutes follow it.
+    let start = m[1], end = m[2], minutes = span;
+    const rs = String(r.start || ""), re = String(r.end || "");
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(rs) && /^([01]\d|2[0-3]):[0-5]\d$/.test(re) && rs !== re) {
+      const a = (toMin(rs) - toMin(m[1]) + 1440) % 1440, z = (toMin(re) - toMin(m[1]) + 1440) % 1440;
+      if (!(a < span && z > a && z <= span)) throw new Error("แถว " + (i + 1) + ": เวลาต้องอยู่ในช่วง " + m[1] + "–" + m[2] + " / Row " + (i + 1) + ": time must be inside the block");
+      start = rs; end = re; minutes = z - a;
+    }
     return {
       submissionId: submissionId, productionDate: date, shift: shift, sortingGroup: group, block: m[1] + "–" + m[2],
-      startTime: m[1], endTime: m[2], partNo: partNo, productName: sortingText_(r.productName, 150),
+      startTime: start, endTime: end, partNo: partNo, productName: sortingText_(r.productName, 150),
       sortedQty: sorted, goodQty: good, ngQty: ng, ngReason: sortingText_(r.ngReason, 200),
-      workers: sortingNumber_(r.workers, "workers"), minutes: Math.min(720, sortingNumber_(r.minutes == null || r.minutes === "" ? span : r.minutes, "minutes")),
+      workers: sortingNumber_(r.workers, "workers"), minutes: Math.min(720, sortingNumber_(r.minutes == null || r.minutes === "" ? minutes : r.minutes, "minutes")),
       problem: problem, note: note, photoIds: keep.join("\n"), employeeId: sortingText_(p.employeeId, 40), employeeName: employeeName,
     };
   });
