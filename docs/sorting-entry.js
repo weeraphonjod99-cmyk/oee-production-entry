@@ -18,7 +18,7 @@
   const slug = (group.replace(/[^A-Za-z0-9]+/g, "").slice(0, 20) || "grp") + [...group].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
   const signKey = `jrtl-sorting-signer:${group.toLowerCase()}`;
 
-  let roster = [], picked = null, signer = null, products = [], sent = [];
+  let roster = [], picked = null, signer = null, products = [], sent = [], report = null, viewOnly = params.get("view") === "1";
 
   const bkk = (d = new Date()) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
@@ -69,14 +69,28 @@
     catch (e) { $("people").innerHTML = `<p class="status error">โหลดรายชื่อไม่สำเร็จ / Could not load names (${esc(e.message)}) — ใช้ “ไม่พบชื่อ” ด้านล่าง / use “Name not listed” below</p>`; $("manual").open = true; }
   }
   function showSignin() {
+    viewOnly = false; document.body.classList.remove("view-only");
     $("signin").hidden = false; $("work").hidden = true; $("signer").hidden = true; $("switch").hidden = true;
     if (!roster.length) loadRoster();
   }
   function showWork() {
     $("signin").hidden = true; $("work").hidden = false; $("confirm").hidden = true; picked = null;
+    viewOnly = false; document.body.classList.remove("view-only"); $("view-bar").hidden = true;
     $("signer").hidden = false; $("switch").hidden = false;
     $("signer").textContent = `✔ ${signer.name} (${signer.id})`;
     renderBlocks();
+  }
+  // Anyone (leaders, office, QC) can look at what was entered without signing in; nothing can be changed.
+  function showView() {
+    viewOnly = true; document.body.classList.add("view-only");
+    $("signin").hidden = true; $("work").hidden = false; $("view-bar").hidden = false;
+    $("signer").hidden = true; $("switch").hidden = true;
+    renderBlocks(); renderViewGroups();
+    if (!roster.length) loadRoster().then(renderViewGroups);
+  }
+  function renderViewGroups() {
+    const groups = [...new Set(["Sorting 1", "Sorting 2", group, ...roster.map((p) => p.group)])].filter(Boolean);
+    $("view-groups").innerHTML = groups.map((g) => { const u = new URL(location.href); u.searchParams.set("group", g); u.searchParams.set("view", "1"); return `<a href="${esc(u.href)}" class="${g.toLowerCase() === group.toLowerCase() ? "on" : ""}">${esc(g)}</a>`; }).join("");
   }
 
   // ---------- blocks ----------
@@ -97,7 +111,7 @@
   const CHIP = { sent: ["sent", "ส่งแล้ว / Sent"], now: ["now", "ช่วงนี้ / Now"], missing: ["missing", "ยังไม่ส่ง / Not sent"], future: ["", "ยังไม่ถึง / Upcoming"] };
 
   function formOf(i) {
-    const draft = readDrafts()[i];
+    const draft = viewOnly ? null : readDrafts()[i];
     if (draft) return draft;
     const list = sentOf(i);
     if (list.length) return { rows: list.map((r) => ({ partNo: r.partNo, sortedQty: r.sortedQty, ngQty: r.ngQty, goodQty: r.goodQty, ngReason: r.ngReason, workers: r.workers || "" })), problem: list[0].problem || "" };
@@ -133,7 +147,8 @@
       </article>`;
     }).join("");
     $("blocks").querySelectorAll(".block").forEach(updateTotal);
-    renderKpis();
+    if (viewOnly) $("blocks").querySelectorAll("input,textarea").forEach((i) => { i.disabled = true; });
+    renderKpis(); renderClose();
   }
 
   function readBlock(el) {
@@ -159,7 +174,8 @@
   async function loadSent() {
     $("sum-note").textContent = "กำลังโหลด… / Loading…";
     try {
-      sent = (await get("sortingBlocks", { date: $("date").value, shift: $("shift").value, group })).rows || [];
+      const ans = await get("sortingBlocks", { date: $("date").value, shift: $("shift").value, group });
+      sent = ans.rows || []; report = ans.report || null;
       $("sum-note").textContent = `อัปเดต / Updated ${bkk().time}`;
     } catch (e) { $("sum-note").textContent = `โหลดไม่สำเร็จ / Could not load (${e.message})`; }
     if (!$("work").hidden) renderBlocks();
@@ -193,9 +209,69 @@
   }
 
   // ---------- shift report ----------
-  function printReport() {
+  const prevShift = (date, shift) => (shift === "night" ? { date, shift: "day" } : { date: addDays(date, -1), shift: "night" });
+  // Early in a shift, remind that the previous shift was reported but not closed.
+  async function checkPrevious() {
+    const cur = currentShift(), off = (bkk().minute - base(cur.shift) + 1440) % 1440;
+    if (off >= 4 * 60) return;
+    const p = prevShift(cur.date, cur.shift);
+    try {
+      const ans = await get("sortingBlocks", { date: p.date, shift: p.shift, group });
+      if (!(ans.rows || []).length || ans.report) return;
+      const el = $("prev-note");
+      el.innerHTML = `<span>กะก่อนหน้า ${esc(dateLabel(p.date))} ${esc(shiftLabel(p.shift))} ยังไม่ได้ปิดกะ / The previous shift has not been closed</span><button type="button" class="button small">เปิดกะก่อนหน้า / Open previous shift</button>`;
+      el.hidden = false;
+      el.querySelector("button").addEventListener("click", () => { $("date").value = p.date; $("shift").value = p.shift; el.hidden = true; renderBlocks(); loadSent(); });
+    } catch {}
+  }
+
+  // ---------- end of shift ----------
+  const shiftStarted = () => stateOf(0) !== "future" || sent.length > 0;
+  const lastBlockReached = () => { const cur = currentShift(), date = $("date").value, shift = $("shift").value;
+    if (date !== cur.date || shift !== cur.shift) return `${date}${shift === "night" ? 2 : 1}` < `${cur.date}${cur.shift === "night" ? 2 : 1}`;
+    return (bkk().minute - base(shift) + 1440) % 1440 >= 5 * BLOCK_MIN; };
+  const stamp = (iso) => { if (!iso) return ""; const d = new Date(iso); if (isNaN(d)) return String(iso); const b = bkk(d); return `${dateLabel(b.date)} ${b.time}`; };
+  function renderClose() {
+    const el = $("close-shift"); if (!el) return;
+    if (report) {
+      el.className = "close-shift done";
+      el.innerHTML = `<div class="cs-head"><b>✔ บันทึกใบรายงานกะแล้ว / Shift report saved</b><div class="cs-actions"><button type="button" class="button small" data-open-report>⤓ เปิดใบรายงาน / Open report</button>${viewOnly ? "" : `<button type="button" class="button small" data-close>บันทึกใหม่ / Save again</button>`}</div></div>
+        <div class="cs-msg">ปิดกะโดย / Closed by ${esc(report.closedByName)}${report.closedById ? ` (${esc(report.closedById)})` : ""} · ${esc(stamp(report.closedAt))} · ส่งแล้ว / Sent ${esc(report.blocksSent)}/6${report.missingBlocks ? ` · ไม่ได้ส่ง / Not sent: ${esc(report.missingBlocks)}` : ""}${report.note ? `<br>หมายเหตุ / Note: ${esc(report.note)}` : ""}</div>`;
+      return;
+    }
+    el.className = "close-shift";
+    if (viewOnly) { el.innerHTML = `<div class="cs-msg">ยังไม่ได้ปิดกะ / Shift not closed yet${sent.length ? "" : " · ยังไม่มีรายงาน / nothing sent"}</div>`; return; }
+    const ready = lastBlockReached();
+    el.innerHTML = `<div class="cs-head"><b>จบกะ / End of shift</b><span class="cs-msg">${ready ? "ส่งช่วงสุดท้ายแล้วกดปิดกะ เพื่อบันทึกใบรายงานลงระบบ / Send the last block, then end the shift to save the report" : "ปิดกะได้ตั้งแต่ช่วงสุดท้ายของกะ / You can end the shift from its last block"}</span></div>
+      <textarea id="close-note" maxlength="500" placeholder="หมายเหตุท้ายกะ (ถ้ามี) / End-of-shift note (optional)"></textarea>
+      <div class="cs-actions"><button type="button" class="button good" data-close${shiftStarted() ? "" : " disabled"}>✔ ปิดกะและบันทึกใบรายงาน / End shift &amp; save report</button></div>`;
+  }
+  async function closeShift() {
+    if (!signer) return showSignin();
+    const date = $("date").value, shift = $("shift").value;
+    const drafts = Object.entries(readDrafts()).filter(([, d]) => d && d.rows && d.rows.some((r) => r.partNo || num(r.sortedQty)));
+    if (drafts.length) { setStatus(`มีช่วงที่กรอกแล้วแต่ยังไม่กดส่ง: ${drafts.map(([i]) => blocksOf(shift)[i].label).join(", ")} — กดส่งก่อนปิดกะ / Some blocks are filled in but not sent; send them first`, "error"); return; }
+    if (!sent.length) { setStatus("กะนี้ยังไม่มีรายงานที่ส่ง / Nothing has been sent for this shift", "error"); return; }
+    const missing = blocksOf(shift).filter((b) => !sentOf(b.i).length).map((b) => b.label);
+    let ask = `ปิดกะ ${dateLabel(date)} ${shiftLabel(shift)} และบันทึกใบรายงาน? / End this shift and save its report?`;
+    if (!lastBlockReached()) ask = `ยังไม่ถึงช่วงสุดท้ายของกะ ต้องการปิดกะเลยหรือไม่? / The shift is not at its last block yet. End it now?\n\n` + ask;
+    if (missing.length) ask += `\n\nช่วงที่ยังไม่ได้ส่ง / Blocks not sent: ${missing.join(", ")}`;
+    if (!confirm(ask)) return;
+    const win = window.open("", "_blank");
+    const btn = $("close-shift").querySelector("[data-close]"); if (btn) btn.disabled = true;
+    setStatus("กำลังบันทึกใบรายงานกะ… / Saving the shift report…");
+    try {
+      const ans = await post({ action: "saveSortingShiftReport", payload: { date, shift, group, employeeId: signer.id, employeeName: signer.name, note: clean($("close-note")?.value) || report?.note || "" } });
+      report = ans.report || null;
+      setStatus("บันทึกใบรายงานกะแล้ว ✔ / Shift report saved ✔", "success");
+      await loadSent();
+      printReport(win);
+    } catch (e) { if (win) win.close(); setStatus(`บันทึกไม่สำเร็จ / Save failed: ${e.message}`, "error"); renderClose(); }
+  }
+
+  function printReport(win) {
     const date = $("date").value, shift = $("shift").value, issued = bkk();
-    if (!sent.length && !confirm("กะนี้ยังไม่มีรายการที่ส่ง ต้องการพิมพ์ใบเปล่าหรือไม่? / Nothing sent in this shift yet. Print an empty sheet?")) return;
+    if (!win && !sent.length && !confirm("กะนี้ยังไม่มีรายการที่ส่ง ต้องการพิมพ์ใบเปล่าหรือไม่? / Nothing sent in this shift yet. Print an empty sheet?")) return;
     const sum = (l, k) => l.reduce((a, r) => a + num(r[k]), 0);
     const body = blocksOf(shift).map((b) => {
       const list = sentOf(b.i);
@@ -210,9 +286,9 @@
       @page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;color:#0f2a44;font-size:10.5px;margin:0}
       .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0f2a44;padding-bottom:6px}.hd h1{margin:0;font-size:18px}.hd p{margin:2px 0 0;color:#4a647d}.hd .r{text-align:right}
       .meta,.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.meta div{border:1px solid #c9d8e8;border-radius:5px;padding:5px 7px}.kp div{background:#f1f6fb;border-radius:5px;padding:6px 8px}.meta span,.kp span{display:block;color:#5b7690;font-size:9px}.meta b{font-size:12px}.kp b{font-size:15px}
-      table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #c9d8e8;padding:3px 5px;vertical-align:top}th{background:#0f2a44;color:#fff;font-size:9.5px;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.blk{font-weight:700;background:#f1f6fb;white-space:nowrap}tr.empty td{color:#8aa0b5;text-align:center}tr.empty td.blk{text-align:left;color:#0f2a44}small{color:#5b7690}
+      table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #c9d8e8;padding:3px 5px;vertical-align:top}th{background:#0f2a44;color:#fff;font-size:9.5px;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.blk{font-weight:700;background:#f1f6fb;white-space:nowrap}tr.empty td{color:#8aa0b5;text-align:center}tr.empty td.blk{text-align:left;color:#0f2a44}small{color:#5b7690}.closed{margin:10px 0 0;padding:6px 8px;border-radius:5px;background:#e3f6ec;color:#05603a}.closed.open{background:#fff3d6;color:#7a5500}.bar{display:flex;gap:8px;padding:10px;background:#0f2a44;position:sticky;top:0}.bar button{font:inherit;font-weight:700;padding:8px 14px;border-radius:6px;border:0;cursor:pointer}.wrap{padding:12px}@media print{.bar{display:none}.wrap{padding:0}}
       h2{font-size:12px;margin:10px 0 2px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}.sign div{border-top:1px solid #0f2a44;padding-top:4px;text-align:center;color:#4a647d}tfoot td{font-weight:700;background:#f1f6fb}.ft{margin-top:10px;color:#7890a6;font-size:9px}
-    </style></head><body>
+    </style></head><body><div class="bar"><button onclick="print()">🖨 พิมพ์ / บันทึกเป็น PDF · Print / Save as PDF</button><button onclick="close()">ปิด / Close</button></div><div class="wrap">
       <div class="hd"><div><h1>ใบรายงานคัดงานประจำกะ / Sorting Shift Report</h1><p>แผนกคัดงาน / Sorting Section · JRTL-PS</p></div><div class="r"><b>${esc(group)}</b><p>พิมพ์ / Printed ${dateLabel(issued.date)} ${issued.time}</p></div></div>
       <div class="meta"><div><span>กลุ่ม / Group</span><b>${esc(group)}</b></div><div><span>วันที่ผลิต / Date</span><b>${dateLabel(date)}</b></div><div><span>กะ / Shift</span><b>${shiftLabel(shift)}</b></div><div><span>ผู้รายงาน / Reported by</span><b>${esc(people.join(", ") || "—")}</b></div></div>
       <div class="kp"><div><span>คัดแล้ว / Sorted</span><b>${fmt(S)}</b></div><div><span>งานดี / Good</span><b>${fmt(G)}</b></div><div><span>NG</span><b>${fmt(N)}</b></div><div><span>% NG</span><b>${S ? fmt(N / S * 100, 1) + "%" : "—"}</b></div></div>
@@ -220,9 +296,13 @@
       <tfoot><tr><td colspan="2">รวมทั้งกะ / Shift total</td><td class="n">${fmt(S)}</td><td class="n">${fmt(G)}</td><td class="n">${fmt(N)}</td><td colspan="4"></td></tr></tfoot></table>
       <div class="two"><div><h2>สรุปตามงาน / By part</h2><table><thead><tr><th>Part No.</th><th>รุ่น / Product</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th></tr></thead><tbody>${parts.map(([p, n, s, g, x]) => `<tr><td>${esc(p)}</td><td>${esc(n)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td></tr>`).join("") || `<tr class="empty"><td colspan="5">—</td></tr>`}</tbody></table></div>
       <div><h2>สาเหตุ NG / NG reasons</h2><table><thead><tr><th>สาเหตุ / Reason</th><th class="n">ชิ้น / pcs</th></tr></thead><tbody>${Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${fmt(v)}</td></tr>`).join("") || `<tr class="empty"><td colspan="2">ไม่มี NG / No NG</td></tr>`}</tbody></table></div></div>
+      ${report ? `<p class="closed">✔ ปิดกะและบันทึกโดย / Closed and saved by <b>${esc(report.closedByName)}${report.closedById ? ` (${esc(report.closedById)})` : ""}</b> · ${esc(stamp(report.closedAt))}${report.note ? ` · หมายเหตุ / Note: ${esc(report.note)}` : ""}</p>` : `<p class="closed open">ยังไม่ได้ปิดกะ / Shift not closed yet</p>`}
       <div class="sign"><div>ผู้รายงาน / Reporter</div><div>หัวหน้างาน / Leader</div><div>QC / ผู้ตรวจสอบ / Checker</div></div>
       <p class="ft">ดี = คัด − NG เมื่อไม่ได้กรอก / Good = sorted − NG when not entered</p>
-    </body></html>`;
+    </div></body></html>`;
+    // A new tab works on phones too (printing a hidden frame often does nothing there).
+    const w = win || window.open("", "_blank");
+    if (w) { w.document.open(); w.document.write(doc); w.document.close(); if (!win) setStatus("เปิดใบรายงานในแท็บใหม่แล้ว กด “พิมพ์ / บันทึกเป็น PDF” / The report opened in a new tab; tap “Print / Save as PDF”", "success"); return; }
     const frame = $("print-frame");
     frame.onload = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { setStatus("เปิดหน้าพิมพ์ไม่ได้ / Could not open print", "error"); } };
     frame.srcdoc = doc;
@@ -278,7 +358,11 @@
       saveSigner({ id, name, manual: true });
     });
     $("switch").addEventListener("click", () => { try { localStorage.removeItem(signKey); } catch {} signer = null; showSignin(); });
-    $("print").addEventListener("click", printReport);
+    $("print").addEventListener("click", () => printReport());
+    $("view-only").addEventListener("click", () => { const u = new URL(location.href); u.searchParams.set("view", "1"); history.replaceState(null, "", u); showView(); });
+    $("view-signin").addEventListener("click", () => { const u = new URL(location.href); u.searchParams.delete("view"); history.replaceState(null, "", u); signer = loadSigner(); if (signer) showWork(); else showSignin(); });
+    $("close-shift").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeShift(); else if (e.target.closest("[data-open-report]")) printReport(); });
+    $("prev").addEventListener("click", () => { const p = prevShift($("date").value, $("shift").value); $("date").value = p.date; $("shift").value = p.shift; renderBlocks(); loadSent(); });
     $("now").addEventListener("click", () => { const c = currentShift(); $("date").value = c.date; $("shift").value = c.shift; renderBlocks(); loadSent(); });
     ["date", "shift"].forEach((id) => $(id).addEventListener("change", () => { renderBlocks(); loadSent(); }));
     $("blocks").addEventListener("input", (e) => {
@@ -294,10 +378,11 @@
       else if (e.target.closest("[data-send]")) sendBlock(el);
     });
     signer = loadSigner();
-    if (signer) showWork(); else showSignin();
+    if (viewOnly) showView(); else if (signer) showWork(); else showSignin();
+    if (!params.get("date")) checkPrevious();
     loadProducts().then(() => { if (!$("work").hidden) renderBlocks(); });
     loadSent();
-    setInterval(() => { if (!document.hidden && !$("work").hidden && !document.activeElement?.closest?.(".block")) loadSent(); }, 120000);
+    setInterval(() => { if (!document.hidden && !$("work").hidden && !document.activeElement?.closest?.(".block, .close-shift")) loadSent(); }, 120000);
   }
   init();
 })();

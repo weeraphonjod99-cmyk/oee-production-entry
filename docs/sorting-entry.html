@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>รายงานคัดงาน / Sorting report · JRTL-PS</title><link rel="stylesheet" href="./sorting-entry.css?v=sorting-20261216"></head>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>รายงานคัดงาน / Sorting report · JRTL-PS</title><link rel="stylesheet" href="./sorting-entry.css?v=sorting-close-20261216"></head>
 <body><main class="page">
   <header class="top">
     <div><p class="eyebrow">JRTL PRODUCTION · แผนกคัดงาน / Sorting Section</p><h1 id="group-name">กำลังโหลด… / Loading…</h1><p class="top-sub">รายงานทุก 2 ชั่วโมง เหมือนแผนกปั๊มงาน · ต้องลงชื่อก่อนรายงาน / Report every 2 hours, like the press section · sign in before reporting</p></div>
@@ -7,7 +7,7 @@
   </header>
 
   <section class="panel signin" id="signin" aria-labelledby="signin-title" hidden>
-    <h2 id="signin-title">ลงชื่อผู้รายงาน / Sign in to report</h2>
+    <div class="panel-head"><h2 id="signin-title">ลงชื่อผู้รายงาน / Sign in to report</h2><button class="button" id="view-only" type="button">👁 ดูยอดที่กรอก (ไม่ต้องลงชื่อ) / View entries (no sign-in)</button></div>
     <p class="hint">เลือกชื่อตัวเอง แล้วพิมพ์รหัสพนักงานเพื่อยืนยัน / Pick your name, then type your employee ID to confirm</p>
     <div class="signin-tools"><input id="search" type="search" placeholder="ค้นหาชื่อ ชื่อเล่น หรือรหัส / Search name, nickname or ID" autocomplete="off"><label class="check"><input type="checkbox" id="all-groups"> แสดงทุกกลุ่ม / All groups</label></div>
     <div class="people" id="people"><p class="hint">กำลังโหลดรายชื่อ… / Loading names…</p></div>
@@ -24,17 +24,20 @@
   </section>
 
   <div id="work" hidden>
+    <div class="view-bar" id="view-bar" hidden><span>👁 โหมดดูอย่างเดียว แก้ไขไม่ได้ / View only, no editing</span><span class="view-groups" id="view-groups"></span><button class="button primary small" id="view-signin" type="button">ลงชื่อเพื่อรายงาน / Sign in to report</button></div>
+    <div class="prev-note" id="prev-note" hidden></div>
     <section class="panel">
       <div class="form-grid">
         <label class="field"><span>วันที่ผลิต / Production date <b class="required">*</b></span><input id="date" type="date"></label>
         <label class="field"><span>กะ / Shift <b class="required">*</b></span><select id="shift"><option value="day">กลางวัน / Day 08:00–20:00</option><option value="night">กลางคืน / Night 20:00–08:00</option></select></label>
         <label class="field"><span>กลุ่มคัดงาน / Sorting group</span><input id="group" readonly></label>
-        <div class="field"><span>&nbsp;</span><button class="button light" id="now" type="button">กะปัจจุบัน / Current shift</button></div>
+        <div class="field"><span>&nbsp;</span><div class="shift-btns"><button class="button" id="prev" type="button">‹ กะก่อนหน้า / Previous shift</button><button class="button" id="now" type="button">กะปัจจุบัน / Current shift</button></div></div>
       </div>
     </section>
     <section class="panel">
       <div class="panel-head"><h2>สรุปกะนี้ / This shift</h2><span class="hint" id="sum-note"></span></div>
       <div class="kpis" id="kpis"></div>
+      <div class="close-shift" id="close-shift"></div>
     </section>
     <section class="panel">
       <div class="panel-head"><h2>รายงานรายช่วง 2 ชั่วโมง / 2-hour blocks</h2><span class="hint">ร่างเก็บในเครื่องนี้อัตโนมัติ / Drafts are kept on this device</span></div>
@@ -46,4 +49,4 @@
   <footer class="footer">ข้อมูลเก็บในชีต “sorting_blocks” ของ Google Sheet หลัก · ส่งช่วงเดิมซ้ำ = แก้ไขช่วงนั้น / Saved in the main Google Sheet, sheet “sorting_blocks” · sending a block again replaces it</footer>
 </main>
 <iframe id="print-frame" title="ใบรายงานกะ / Shift report" aria-hidden="true" tabindex="-1"></iframe>
-<script src="./sorting-entry.js?v=sorting-20261216" defer></script></body></html>
+<script src="./sorting-entry.js?v=sorting-close-20261216" defer></script></body></html>

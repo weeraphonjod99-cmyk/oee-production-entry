@@ -149,3 +149,83 @@ function buildSortingRoster_(employees, former, deletedIds) {
     };
   }).sort(function(a, b) { return a.group.localeCompare(b.group) || (/leader/i.test(b.position) - /leader/i.test(a.position)) || a.name.localeCompare(b.name); });
 }
+
+// End of shift: the leader closes the shift and saves its report. One row per date + shift + group in
+// "sorting_shift_reports"; saving again replaces it. Totals are worked out here from sorting_blocks, so the
+// saved report matches what was sent.
+const SORTING_REPORT_SHEET = "sorting_shift_reports";
+const SORTING_REPORT_HEADERS = [
+  "reportId", "productionDate", "shift", "sortingGroup", "blocksSent", "missingBlocks", "sortedQty", "goodQty",
+  "ngQty", "ngPercent", "parts", "ngReasons", "reporters", "note", "closedById", "closedByName", "closedAt",
+];
+
+function sortingReportId_(date, shift, group) {
+  return "srr-" + date.replace(/-/g, "") + "-" + shift + "-" + group.toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+function saveSortingShiftReport_(p) {
+  p = p || {};
+  const date = sortingText_(p.date, 10), shift = sortingText_(p.shift, 10), group = sortingText_(p.group, 60);
+  const name = sortingText_(p.employeeName, 100);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("วันที่ไม่ถูกต้อง / Invalid date");
+  if (shift !== "day" && shift !== "night") throw new Error("กะไม่ถูกต้อง / Invalid shift");
+  if (!group) throw new Error("ไม่ระบุกลุ่มคัดงาน / Sorting group is required");
+  if (name.length < 2) throw new Error("กรุณาลงชื่อผู้รายงานก่อน / Sign in before reporting");
+  const rows = getSortingBlocks_({ date: date, shift: shift, group: group });
+  if (!rows.length) throw new Error("กะนี้ยังไม่มีรายงานที่ส่ง / Nothing has been sent for this shift");
+  const sum = function(k) { return rows.reduce(function(a, r) { return a + (Number(r[k]) || 0); }, 0); };
+  const sorted = sum("sortedQty"), good = sum("goodQty"), ng = sum("ngQty");
+  const base = shift === "night" ? 20 : 8;
+  const labels = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (base + i * 2) % 24, b = (base + i * 2 + 2) % 24;
+    labels.push((a < 10 ? "0" : "") + a + ":00–" + (b < 10 ? "0" : "") + b + ":00");
+  }
+  const sentBlocks = {};
+  rows.forEach(function(r) { sentBlocks[String(r.block).replace("-", "–")] = true; });
+  const parts = {}, reasons = {}, people = {};
+  rows.forEach(function(r) {
+    parts[r.partNo] = (parts[r.partNo] || 0) + (Number(r.sortedQty) || 0);
+    if (Number(r.ngQty) > 0) { const k = sortingText_(r.ngReason, 100) || "ไม่ระบุ"; reasons[k] = (reasons[k] || 0) + Number(r.ngQty); }
+    people[r.employeeName + (r.employeeId ? " (" + r.employeeId + ")" : "")] = true;
+  });
+  const list = function(o) { return Object.keys(o).sort(function(a, b) { return o[b] - o[a]; }).map(function(k) { return k + " " + o[k]; }).join(", "); };
+  const report = {
+    reportId: sortingReportId_(date, shift, group), productionDate: date, shift: shift, sortingGroup: group,
+    blocksSent: labels.filter(function(l) { return sentBlocks[l]; }).length,
+    missingBlocks: labels.filter(function(l) { return !sentBlocks[l]; }).join(", "),
+    sortedQty: sorted, goodQty: good, ngQty: ng, ngPercent: sorted ? Math.round(ng / sorted * 1000) / 10 : 0,
+    parts: list(parts), ngReasons: list(reasons), reporters: Object.keys(people).join(", "),
+    note: sortingText_(p.note, 500), closedById: sortingText_(p.employeeId, 40), closedByName: name,
+    closedAt: new Date().toISOString(),
+  };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = ensureSheet(SORTING_REPORT_SHEET, SORTING_REPORT_HEADERS);
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    const last = sheet.getLastRow();
+    if (last > 1) {
+      const ids = sheet.getRange(2, headers.indexOf("reportId") + 1, last - 1, 1).getValues();
+      for (let i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]) === report.reportId) sheet.deleteRow(i + 2);
+    }
+    sheet.getRange(sheet.getLastRow() + 1, 1, 1, headers.length).setNumberFormat("@")
+      .setValues([headers.map(function(h) { return report[h] == null ? "" : report[h]; })]);
+  } finally {
+    lock.releaseLock();
+  }
+  return report;
+}
+
+function getSortingShiftReport_(params) {
+  const date = sortingText_(params.date, 10), shift = sortingText_(params.shift, 10), group = sortingText_(params.group, 60);
+  if (!group) return null;
+  const sheet = getWorkbook().getSheetByName(SORTING_REPORT_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  const values = sheet.getDataRange().getDisplayValues(), headers = values[0], id = sortingReportId_(date, shift, group);
+  const row = values.slice(1).filter(function(r) { return r[headers.indexOf("reportId")] === id; })[0];
+  if (!row) return null;
+  const o = {};
+  headers.forEach(function(h, i) { if (h) o[h] = row[i]; });
+  return o;
+}
