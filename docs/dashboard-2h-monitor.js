@@ -114,7 +114,7 @@
       if (wrap.querySelector("iframe")) return;
       const frame = document.createElement("iframe");
       frame.title = "วิเคราะห์การผลิต / Production analytics";
-      frame.src = new URL("./production-analytics.html?embed=1&v=pa-eff-20261215", location.href).href;
+      frame.src = new URL("./production-analytics.html?embed=1&v=pa-oee-20261216", location.href).href;
       frame.setAttribute("scrolling", "no");
       frame.style.height = "1600px";
       frame.addEventListener("load", () => wrap.querySelector(".pd2h-wait")?.remove(), { once: true });

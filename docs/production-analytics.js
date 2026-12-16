@@ -157,15 +157,36 @@
   // ---------- machine efficiency (OEE) ----------
   // Row: [date, shift, machine, part, good, ng, test, workMin, normalMin, targetQty]; targetQty = standard speed × working minutes.
   const EFF = {
-    oee: { th: "OEE รวม", en: "Overall OEE", f: (s) => (s.tgt > 0 && s.good + s.ng > 0 ? (s.actT / s.tgt) * (s.good / (s.good + s.ng)) * 100 : null) },
+    // OEE = Σ(Good ÷ ideal rate) ÷ Σ PPT (JRTL-PRD-PRO-OEE-001, mixed Part No.) = A × P × Q for one part.
+    oee: { th: "OEE รวม", en: "Overall OEE", f: (s) => (s.workT > 0 ? (s.gIdeal / s.workT) * 100 : null) },
     a: { th: "เดินเครื่อง", en: "Availability", f: (s) => (s.work > 0 ? (s.run / s.work) * 100 : null) },
-    p: { th: "ความเร็ว", en: "Performance", f: (s) => (s.tgt > 0 && s.runT > 0 ? ((s.actT * s.workT) / (s.tgt * s.runT)) * 100 : null) },
+    p: { th: "ความเร็ว", en: "Performance", f: (s) => (s.runT > 0 ? (s.ideal / s.runT) * 100 : null) },
     q: { th: "คุณภาพ", en: "Quality", f: (s) => (s.good + s.ng > 0 ? (s.good / (s.good + s.ng)) * 100 : null) },
   };
-  const effAcc = () => ({ work: 0, run: 0, good: 0, ng: 0, act: 0, tgt: 0, actT: 0, workT: 0, runT: 0 });
+  const effAcc = () => ({ work: 0, run: 0, good: 0, ng: 0, act: 0, tgt: 0, ideal: 0, gIdeal: 0, workT: 0, runT: 0 });
+  // Ideal rate (pcs/min): the 100% speed of the Production Capacity master for the machine + Part No. (same as the
+  // Dashboard), else the server's target ÷ working minutes (the speed × cavity entered on the records).
+  const rateCache = new Map();
+  function idealRate(r) {
+    const key = `${r[2]}|${r[3]}`;
+    // Embedded in the Dashboard (same-origin iframe): use the app's capacity master; standalone: entered speed.
+    let g = globalThis; try { if (!g.__JRTL_IDEAL_RATE__ && window.parent !== window && window.parent.__JRTL_IDEAL_RATE__) g = window.parent; } catch {}
+    const f = g.__JRTL_IDEAL_RATE__, cap = g.__JRTL_CAPACITY_CONTEXT__ || g.__JRTL_CAPACITY__ || null;
+    let hit = rateCache.get(key);
+    if (!hit || hit.cap !== cap) {
+      const [partNo, productName] = data.parts[r[3]] || [];
+      let v = 0;
+      // No machineSpeed passed, so this is non-zero only when the capacity master matched.
+      try { if (f) v = Number(f({ machineName: data.machines[r[2]], machineId: data.machines[r[2]], partNo, productName, step: "-", workMinutes: 480, normalMinutes: 480 })) || 0; } catch {}
+      hit = { cap, v }; rateCache.set(key, hit);
+    }
+    return hit.v > 0 ? hit.v : r[7] > 0 && r[9] > 0 ? r[9] / r[7] : 0;
+  }
   function effAdd(s, r) {
     s.work += r[7]; s.run += r[8]; s.good += r[4]; s.ng += r[5]; s.act += r[4] + r[5] + r[6];
-    if (r[9] > 0) { s.tgt += r[9]; s.actT += r[4] + r[5] + r[6]; s.workT += r[7]; s.runT += r[8]; }
+    if (r[9] > 0) s.tgt += r[9];
+    const q = idealRate(r);
+    if (q > 0) { s.ideal += (r[4] + r[5] + r[6]) / q; s.gIdeal += r[4] / q; s.workT += r[7]; s.runT += r[8]; }
   }
   const pctTxt = (v, d = 1) => (v == null ? "—" : `${fmt(v, d)}%`);
   const heatColor = (v) => {
