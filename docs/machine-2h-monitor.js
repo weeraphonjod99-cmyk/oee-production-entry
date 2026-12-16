@@ -144,7 +144,7 @@
   function summarize(list, shift, prods = products, machineName = machine.name) {
     const blocks = Array.from({ length: 6 }, (_, i) => {
       const from = base(shift) + i * BLOCK_MIN;
-      return { i, from, label: `${clockOf(from)}–${clockOf(from + BLOCK_MIN)}`, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set() };
+      return { i, from, label: `${clockOf(from)}–${clockOf(from + BLOCK_MIN)}`, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map() };
     });
     for (const r of list) {
       let i = -1;
@@ -167,6 +167,9 @@
       if (num(r.cavityQty) > 0) b.cavity = num(r.cavityQty);
       if (clean(r.partNo)) b.parts.add(clean(r.partNo) + (clean(r.productName) ? ` · ${clean(r.productName)}` : ""));
       if (clean(r.entryUser)) b.users.add(clean(r.entryUser));
+      // What the operator wrote about this time (stop reason / problem), kept per activity code.
+      const note = clean(r.detail);
+      if (note && !/^(-|–|—|ok|ปกติ|step\s*\d+|ขั้นตอน\s*\d+)$/i.test(note)) { const list = b.notes.get(code) || []; if (!list.includes(note)) list.push(note); b.notes.set(code, list); }
     }
     // Speed and cavity: the block's own run, otherwise the nearest block before (or after) it,
     // otherwise the last run of this machine from the product list.
@@ -219,7 +222,29 @@
     return b.rows ? "done" : "missing";
   }
   const STATE_TEXT = { done: "ส่งยอดแล้ว / Submitted", missing: "ยังไม่ส่งยอด / Not submitted", current: "ช่วงปัจจุบัน / Now", future: "ยังไม่ถึง / Upcoming" };
+  // The block's main problem: the longest stop (not planned stops) with its note, else any note, else the NG count.
+  const problemOf = (b) => {
+    const stops = b.stops.filter(([c]) => !PLANNED_CODES.includes(c));
+    const items = stops.map(([c, m]) => ({ c, m, label: CODES[c] || [c, c], note: (b.notes.get(c) || []).join("; ") }));
+    const extra = [...b.notes].filter(([c]) => !stops.some(([s]) => s === c)).map(([c, list]) => ({ c, m: 0, label: CODES[c] || [c, c], note: list.join("; ") }));
+    const all = items.concat(extra);
+    const ngPct = b.output ? b.ng / b.output : 0;
+    const tip = all.map((x) => `${x.c} ${x.label[0]} / ${x.label[1]}${x.m ? ` ${fmt(x.m)} นาที / min` : ""}${x.note ? ` – ${x.note}` : ""}`)
+      .concat(b.ng ? [`NG ${fmt(b.ng)} ชิ้น / pcs (${Math.round(ngPct * 100)}%)`] : []);
+    return { main: all[0] || null, more: Math.max(0, all.length - 1), ng: b.ng, ngPct, tip: tip.join("\n") };
+  };
   const tone = (pct) => pct === null ? "none" : pct >= 1 ? "good" : pct >= 0.85 ? "warn" : "bad";
+
+  // Small problem line inside a board cell: code chip, short reason, minutes; the note goes on a second line.
+  const whyHtml = (b, p) => {
+    const pr = problemOf(b), x = pr.main;
+    // A note written on production time (code A) is shown as the note alone, without a stop chip.
+    if (x && x.c === "A") return `<span class="mon-why-note mon-why-a">⚠ ${esc(x.note)}</span>`;
+    if (x) return `<span class="mon-why"><i class="mon-code mon-code-${esc(x.c)}">${esc(x.c)}</i>${esc(x.label[0])}${x.m ? ` ${fmt(x.m)}น.` : ""}${pr.more ? ` +${pr.more}` : ""}</span>${x.note ? `<span class="mon-why-note">${esc(x.note)}</span>` : ""}`;
+    if (pr.ng && pr.ngPct >= 0.02) return `<span class="mon-why mon-why-ng">NG ${fmt(pr.ng)}</span>`;
+    if (p !== null && p < 0.85) return `<span class="mon-why mon-why-none">ไม่ระบุสาเหตุ / No reason</span>`;
+    return "";
+  };
 
   // One row per machine: shift output against the target so far, and the six blocks as small cells.
   function renderAll() {
@@ -263,7 +288,7 @@
         <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em></span>
         ${m.blocks.map((b) => {
           const p = b.target ? b.output / b.target : null;
-          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}">${b.rows ? `<b>${fmt(b.output)}</b><small>${p === null ? "" : Math.round(p * 100) + "%"}</small>` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
+          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}</b><small>${p === null ? "" : Math.round(p * 100) + "%"}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
         }).join("")}
       </button>`;
     }).join("");
@@ -318,7 +343,8 @@
           <div><dt>เป้า ชิ้น/นาที / Target pcs/min</dt><dd>${b.rateText || "—"}</dd></div>
           ${b.users.size ? `<div class="mon-users"><dt>ผู้ส่งยอด / Sent by</dt><dd>${esc([...b.users].join(", "))}</dd></div>` : ""}
         </dl>
-        ${b.stops.length ? `<ul class="mon-stops">${b.stops.map(([c, m]) => `<li><span class="mon-code mon-code-${c}">${c}</span>${esc((CODES[c] || [c, c]).join(" / "))}<b>${fmt(m)} นาที / min</b></li>`).join("")}</ul>` : ""}
+        ${b.stops.length ? `<ul class="mon-stops">${b.stops.map(([c, m]) => `<li><span class="mon-code mon-code-${c}">${c}</span>${esc((CODES[c] || [c, c]).join(" / "))}<b>${fmt(m)} นาที / min</b>${b.notes.get(c) ? `<em class="mon-stop-note">${esc(b.notes.get(c).join("; "))}</em>` : ""}</li>`).join("")}</ul>` : ""}
+        ${(() => { const other = [...b.notes].filter(([c]) => !b.stops.some(([s]) => s === c)); return other.length ? `<p class="mon-notes"><b>ปัญหา / Problem:</b> ${esc(other.map(([, l]) => l.join("; ")).join("; "))}</p>` : ""; })()}
         ${b.parts.size ? `<p class="mon-part" title="${esc([...b.parts].join(", "))}">${esc([...b.parts].join(", "))}</p>` : ""}
       </article>`;
     }).join("");
