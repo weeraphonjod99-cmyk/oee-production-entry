@@ -152,6 +152,7 @@
     addCapacityLink();
     addArchiveLink();
     addPageLink("tv", "./production-tv.html", "จอ TV ยอดผลิต / Production TV ↗");
+    addPageLink("sorting", "./sorting-qr-print.html", "คัดงาน QR / รายงาน · Sorting QR / report ↗");
   };
   setInterval(() => { if (!document.hidden) refresh(); }, 2000);
   refresh();
