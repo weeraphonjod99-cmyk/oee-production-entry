@@ -164,10 +164,30 @@
   const sentPhotoIds = (i) => { const l = sentOf(i); return l.length ? String(l[0].photoIds || "").split(/\n+/).map((x) => x.trim()).filter(Boolean) : []; };
   const photosOf = (i) => { const k = photoKey(i); if (!photoState.has(k)) photoState.set(k, { keep: sentPhotoIds(i), add: [] }); return photoState.get(k); };
   const thumb = (id, w = 320) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
+  // Photos kept in Google Sheets ("sp-…") are read back from the API; older ones are Drive files.
+  const isSheetPhoto = (id) => /^sp-/.test(id);
+  const photoCache = new Map();
+  async function loadPhotos(ids) {
+    const need = [...new Set(ids)].filter((id) => isSheetPhoto(id) && !photoCache.has(id));
+    for (let k = 0; k < need.length; k += 6) {
+      try { const ans = await get("sortingPhoto", { ids: need.slice(k, k + 6).join(",") }); Object.entries(ans.photos || {}).forEach(([id, data]) => photoCache.set(id, data)); } catch {}
+    }
+  }
+  const photoSrc = (id, w) => (isSheetPhoto(id) ? photoCache.get(id) || "" : thumb(id, w));
+  function fillPhotos(root) {
+    const imgs = [...root.querySelectorAll("img[data-sp]")].filter((img) => !img.getAttribute("src"));
+    if (!imgs.length) return;
+    loadPhotos(imgs.map((img) => img.dataset.sp)).then(() => imgs.forEach((img) => { const d = photoCache.get(img.dataset.sp); if (d) img.src = d; else img.alt = "โหลดรูปไม่ได้ / Photo not loaded"; }));
+  }
+  function showPhoto(src) {
+    const box = document.createElement("div"); box.className = "ph-view"; box.setAttribute("role", "dialog");
+    box.innerHTML = `<img src="${esc(src)}" alt="รูปงาน / Work photo"><button type="button" aria-label="ปิด / Close">✕</button>`;
+    box.addEventListener("click", () => box.remove()); document.body.append(box);
+  }
   const viewUrl = (id) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
   function photosHtml(i) {
     const ph = photosOf(i), n = ph.keep.length + ph.add.length;
-    const old = ph.keep.map((id, k) => `<figure><a href="${viewUrl(id)}" target="_blank" rel="noopener"><img src="${thumb(id)}" alt="รูปงาน / Work photo" loading="lazy"></a><button type="button" class="ph-del" data-del-keep="${k}" aria-label="ลบรูป / Remove photo">✕</button></figure>`);
+    const old = ph.keep.map((id, k) => `<figure>${isSheetPhoto(id) ? `<img data-sp="${esc(id)}"${photoCache.has(id) ? ` src="${esc(photoCache.get(id))}"` : ""} alt="รูปงาน / Work photo" data-zoom>` : `<a href="${viewUrl(id)}" target="_blank" rel="noopener"><img src="${thumb(id)}" alt="รูปงาน / Work photo" loading="lazy"></a>`}<button type="button" class="ph-del" data-del-keep="${k}" aria-label="ลบรูป / Remove photo">✕</button></figure>`);
     const fresh = ph.add.map((p, k) => `<figure class="new"><img src="${p.data}" alt="${esc(p.name)}"><button type="button" class="ph-del" data-del-add="${k}" aria-label="ลบรูป / Remove photo">✕</button><figcaption>ยังไม่ส่ง / Not sent</figcaption></figure>`);
     return `<span class="ph-title">รูปภาพงาน / Work photos <small>${n}/${MAX_PHOTOS}</small></span><div class="ph-list">${old.concat(fresh).join("")}${n < MAX_PHOTOS ? `<label class="ph-add">📷 เพิ่มรูป / Add photo<input type="file" accept="image/*" multiple data-photo-input hidden></label>` : ""}</div>`;
   }
@@ -175,13 +195,14 @@
     if (!/^image\//.test(file.type)) throw new Error("ไฟล์นี้ไม่ใช่รูป / Not an image");
     const bitmap = await createImageBitmap(file);
     try {
-      let scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-      for (let k = 0; k < 6; k++) {
+      let scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+      for (let k = 0; k < 8; k++) {
         const c = document.createElement("canvas");
         c.width = Math.max(1, Math.round(bitmap.width * scale)); c.height = Math.max(1, Math.round(bitmap.height * scale));
         const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bitmap, 0, 0, c.width, c.height);
         const data = c.toDataURL("image/jpeg", 0.8);
-        if (data.length <= 380000) return { name: file.name || "photo.jpg", data };
+        // Kept in Google Sheets: about 1,280 px and at most ~160,000 characters a photo.
+        if (data.length <= 160000) return { name: file.name || "photo.jpg", data };
         scale *= 0.75;
       }
       throw new Error("รูปใหญ่เกินไป / Photo too large");
@@ -191,7 +212,7 @@
     const i = +el.dataset.i, ph = photosOf(i), room = MAX_PHOTOS - ph.keep.length - ph.add.length;
     if (files.length > room) setStatus(`แนบได้อีก ${Math.max(0, room)} รูป / ${Math.max(0, room)} more photos allowed`, "error");
     for (const f of [...files].slice(0, Math.max(0, room))) { try { ph.add.push(await compress(f)); } catch (e) { setStatus(e.message, "error"); } }
-    el.querySelector("[data-photos]").innerHTML = photosHtml(i);
+    el.querySelector("[data-photos]").innerHTML = photosHtml(i); fillPhotos(el);
     if (ph.add.length) setStatus("เพิ่มรูปแล้ว กด “ส่งช่วงนี้” เพื่อบันทึก / Photo added; tap “Send block” to save it", "success");
   }
 
@@ -228,6 +249,7 @@
       </article>`;
     }).join("");
     $("blocks").querySelectorAll(".block").forEach(updateTotal);
+    fillPhotos($("blocks"));
     const locked = viewOnly || (report && !unlocked);
     $("blocks").classList.toggle("locked", !!locked);
     if (locked) $("blocks").querySelectorAll("input,textarea").forEach((i) => { i.disabled = true; });
@@ -366,15 +388,19 @@
     } catch (e) { if (win) win.close(); setStatus(`บันทึกไม่สำเร็จ / Save failed: ${e.message}`, "error"); renderClose(); }
   }
 
-  function printReport(win) {
+  async function printReport(win) {
     const date = $("date").value, shift = $("shift").value, issued = bkk();
     if (!win && !sent.length && !confirm("กะนี้ยังไม่มีรายการที่ส่ง ต้องการพิมพ์ใบเปล่าหรือไม่? / Nothing sent in this shift yet. Print an empty sheet?")) return;
+    // Open the tab while the tap still counts (phones block pop-ups after a wait), then load the sheet photos.
+    const given = !!win;
+    if (!win) { win = window.open("", "_blank"); if (win) win.document.write("กำลังเตรียมใบรายงาน… / Preparing report…"); }
+    await loadPhotos(sent.flatMap((r) => String(r.photoIds || "").split(/\n+/).filter(Boolean)));
     const sum = (l, k) => l.reduce((a, r) => a + num(r[k]), 0);
     const body = blocksOf(shift).map((b) => {
       const list = sentOf(b.i);
       if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="9">— ไม่มีรายงาน / No report —</td></tr>`;
       const lbl = list[0].block ? String(list[0].block).replace("-", "–") : b.label, pics = String(list[0].photoIds || "").split(/\n+/).filter(Boolean);
-      const extra = `${list[0].note ? `<div class="nt">หมายเหตุ / Note: ${esc(list[0].note)}</div>` : ""}${pics.length ? `<div class="pics">${pics.map((id) => `<img src="${thumb(id, 200)}" alt="">`).join("")}</div>` : ""}`;
+      const extra = `${list[0].note ? `<div class="nt">หมายเหตุ / Note: ${esc(list[0].note)}</div>` : ""}${pics.length ? `<div class="pics">${pics.map((id) => `<img src="${esc(photoSrc(id, 200))}" alt="">`).join("")}</div>` : ""}`;
       return list.map((r, n) => `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${lbl}</td>` : ""}<td>${esc(r.startTime || "")}–${esc(r.endTime || "")}</td><td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}${extra}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
     }).join("");
     const parts = [...new Set(sent.map((r) => r.partNo))].map((p) => { const l = sent.filter((r) => r.partNo === p); return [p, l[0].productName || "", sum(l, "sortedQty"), sum(l, "goodQty"), sum(l, "ngQty")]; });
@@ -400,8 +426,8 @@
       <p class="ft">ดี = คัด − NG เมื่อไม่ได้กรอก / Good = sorted − NG when not entered</p>
     </div></body></html>`;
     // A new tab works on phones too (printing a hidden frame often does nothing there).
-    const w = win || window.open("", "_blank");
-    if (w) { w.document.open(); w.document.write(doc); w.document.close(); if (!win) setStatus("เปิดใบรายงานในแท็บใหม่แล้ว กด “พิมพ์ / บันทึกเป็น PDF” / The report opened in a new tab; tap “Print / Save as PDF”", "success"); return; }
+    const w = win;
+    if (w) { w.document.open(); w.document.write(doc); w.document.close(); if (!given) setStatus("เปิดใบรายงานในแท็บใหม่แล้ว กด “พิมพ์ / บันทึกเป็น PDF” / The report opened in a new tab; tap “Print / Save as PDF”", "success"); return; }
     const frame = $("print-frame");
     frame.onload = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { setStatus("เปิดหน้าพิมพ์ไม่ได้ / Could not open print", "error"); } };
     frame.srcdoc = doc;
@@ -492,8 +518,9 @@
         const b = e.target.closest("[data-del-keep],[data-del-add]"), ph = photosOf(+el.dataset.i);
         if (b.dataset.delKeep != null) { if (!confirm("ลบรูปนี้ออกจากช่วงนี้? (มีผลเมื่อกดส่ง) / Remove this photo from the block? (applies when you send)")) return; ph.keep.splice(+b.dataset.delKeep, 1); ph.dirty = true; setStatus("ลบรูปแล้ว กด “ส่ง” เพื่อบันทึก / Photo removed; tap “Send” to save", "success"); }
         else ph.add.splice(+b.dataset.delAdd, 1);
-        el.querySelector("[data-photos]").innerHTML = photosHtml(+el.dataset.i);
+        el.querySelector("[data-photos]").innerHTML = photosHtml(+el.dataset.i); fillPhotos(el);
       }
+      else if (e.target.closest("[data-zoom]")) { const img = e.target.closest("[data-zoom]"); if (img.src) showPhoto(img.src); }
     });
     if (viewOnly) showView(); else if (signer) showWork(); else showSignin();
     if (!params.get("date")) checkPrevious();

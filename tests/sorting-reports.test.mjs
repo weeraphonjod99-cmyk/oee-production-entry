@@ -139,3 +139,33 @@ test("each part row keeps its own time inside the block, and minutes follow it",
   assert.throws(() => context.saveSortingBlock_(block({ rows: [{ start: "09:00", end: "10:30", partNo: "A", sortedQty: 1 }] })), /inside the block/);
   assert.throws(() => context.saveSortingBlock_(block({ rows: [{ start: "09:30", end: "09:00", partNo: "A", sortedQty: 1 }] })), /inside the block/);
 });
+
+test("block photos are stored as data in their own spreadsheet and read back by id", () => {
+  const { context, grid } = backend();
+  const pgrid = [];
+  const psheet = {
+    getLastRow: () => pgrid.length, setName() {}, setFrozenRows() {},
+    getRange: (r, c, nr, nc) => ({
+      setValues(v) { v.forEach((row, i) => { pgrid[r - 1 + i] = pgrid[r - 1 + i] || []; row.forEach((x, j) => { pgrid[r - 1 + i][c - 1 + j] = x; }); }); return this; },
+      setNumberFormat() { return this; }, setFontWeight() { return this; },
+      getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => (pgrid[r - 1 + i] || [])[c - 1 + j] ?? "")),
+      getValue: () => (pgrid[r - 1] || [])[c - 1] ?? "",
+    }),
+  };
+  const props = {};
+  let n = 0;
+  Object.assign(context, {
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    SpreadsheetApp: { create: () => ({ getId: () => "book1", getSheetByName: () => null, getSheets: () => [psheet] }), openById: () => ({ getSheetByName: () => psheet }) },
+    Utilities: { getUuid: () => `${++n}a000000-0000-0000-0000-000000000000` },
+  });
+  const big = "data:image/jpeg;base64," + "A".repeat(100000);
+  const saved = context.saveSortingBlock_(block({ photos: [{ data: big }, { data: "data:image/jpeg;base64,QUJD" }] }));
+  assert.equal(saved.photoIds.length, 2);
+  assert.ok(saved.photoIds.every((id) => /^sp-/.test(id)));
+  assert.equal(grid[1][vm.runInContext("SORTING_HEADERS", context).indexOf("photoIds")], saved.photoIds.join("\n"));
+  assert.equal(pgrid[1][9], 3); // 100,023 characters in 3 cells of ≤ 45,000
+  const back = context.getSortingPhotos_({ ids: saved.photoIds.join(",") }).photos;
+  assert.equal(back[saved.photoIds[0]], big);
+  assert.equal(back[saved.photoIds[1]], "data:image/jpeg;base64,QUJD");
+});
