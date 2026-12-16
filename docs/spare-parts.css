@@ -158,3 +158,8 @@ button.sp-tile:hover { background: #fafdf5; }
 .sp .sp-table th { text-transform: none; letter-spacing: 0; }
 .sp .sp-card p.sp-ok { color: var(--sp-good); }
 .sp-more { margin: 10px 2px; font-size: 13px; color: var(--sp-muted); text-align: center; }
+.sp .sp-light { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.45); color: #fff; }
+.sp .sp-light:hover { background: rgba(255,255,255,.24); }
+.sp-app-btns:empty, .sp-app-btns:not(:has(:not([hidden]))) { display: none; }
+.sp-steps { margin: 0 0 8px; padding-left: 22px; line-height: 2; font-size: 15px; }
+body.sp-is-app .sp-back { display: none; }
