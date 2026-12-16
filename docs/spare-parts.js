@@ -45,7 +45,7 @@
   const reorderQty = (p) => Math.max(0, (p.maxStock || p.minStock * 2) - p.stock);
 
   const S = { parts: [], moves: [], loaded: false, loading: false, error: "", notReady: false, savedAt: "", tab: "overview",
-    q: "", cat: "", st: "", showInactive: false, limit: 300, hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [] };
+    q: "", cat: "", st: "", showInactive: false, limit: 300, trackDays: 90, hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [] };
   let root = null;
 
   // ---------- data ----------
@@ -104,7 +104,7 @@
     root = document.createElement("div");
     root.className = "sp" + (standalone ? " sp-standalone" : "");
     root.innerHTML = `
-      <header class="sp-head">
+      <div class="sp-head">
         <div><p class="sp-eyebrow">JRTL PRODUCTION · SPARE PARTS</p><h2>ระบบอะไหล่แม่พิมพ์และอุปกรณ์ / Die & Equipment Spare Parts</h2>
         <p class="sp-sub">อะไหล่แม่พิมพ์ เครื่องจักร ไฟฟ้า ลม-ไฮดรอลิก และวัสดุสิ้นเปลือง: รับเข้า เบิกใช้ ตรวจนับ แจ้งเตือนสั่งซื้อ / Die, press, electrical, fluid and consumable parts: receive, issue, count and reorder alerts</p></div>
         <div class="sp-head-side">
@@ -112,7 +112,7 @@
           <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
           <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}</div>
         </div>
-      </header>
+      </div>
       <div class="sp-status" role="status"></div>
       <nav class="sp-tabs" role="tablist">
         <button type="button" data-tab="overview">ภาพรวม / Overview</button>
@@ -128,6 +128,12 @@
     root.querySelector("#sp-by").value = defaultBy();
     root.querySelector("#sp-by").addEventListener("change", (e) => { try { localStorage.setItem(BY_KEY, clean(e.target.value)); } catch {} });
     root.addEventListener("click", onClick);
+    const tip = document.createElement("div"); tip.className = "sp-tip"; tip.hidden = true; root.append(tip);
+    const showTip = (el, x, y) => { if (!el) { tip.hidden = true; return; } tip.textContent = el.dataset.tip; tip.hidden = false; const w = tip.offsetWidth; tip.style.left = `${Math.min(innerWidth - w - 8, Math.max(8, x + 14))}px`; tip.style.top = `${y + 16}px`; };
+    root.addEventListener("mousemove", (e) => showTip(e.target.closest?.("[data-tip]"), e.clientX, e.clientY));
+    root.addEventListener("mouseleave", () => showTip(null));
+    root.addEventListener("focusin", (e) => { const el = e.target.closest?.("[data-tip]"); if (el) { const r = el.getBoundingClientRect(); showTip(el, r.left, r.bottom - 16); } else showTip(null); });
+    root.addEventListener("keydown", (e) => { const li = e.target.closest?.(".sp-rank li[data-id]"); if (li && li.dataset.id && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); cardDialog(li.dataset.id); } });
     root.addEventListener("input", onInput);
     root.addEventListener("change", onInput);
     const qs = new URLSearchParams(location.search);
@@ -167,7 +173,7 @@
     if (!parts.length) return emptyStart();
     const low = parts.filter((p) => status(p) !== "ok").sort((a, b) => (status(a) === "out" ? 0 : 1) - (status(b) === "out" ? 0 : 1) || a.stock / (a.minStock || 1) - b.stock / (b.minStock || 1));
     const value = parts.reduce((s, p) => s + p.stock * p.unitCost, 0);
-    const from30 = addDays(today(), -30), from90 = addDays(today(), -90);
+    const from30 = addDays(today(), -30);
     const out30 = S.moves.filter((m) => m.type === "out" && m.date >= from30);
     const cost30 = out30.reduce((s, m) => s + m.qty * m.unitCost, 0);
     const outCount = parts.filter((p) => status(p) === "out").length;
@@ -179,29 +185,70 @@
       ["เบิกใช้ 30 วัน / Issued, 30 d", `${fmt(out30.length)} ครั้ง / times`, "", ""],
       ["ค่าอะไหล่ 30 วัน / Parts cost, 30 d", baht(cost30), "", ""],
     ];
-    const byRef = group(S.moves.filter((m) => m.type === "out" && m.date >= from90), (m) => `${m.refType}|${m.refNo}`);
-    const refRows = [...byRef.entries()].map(([k, list]) => ({ k, refType: k.split("|")[0], refNo: k.split("|").slice(1).join("|"), times: list.length, cost: list.reduce((s, m) => s + m.qty * m.unitCost, 0) }))
-      .sort((a, b) => b.cost - a.cost || b.times - a.times).slice(0, 10);
-    const byPart = group(S.moves.filter((m) => m.type === "out" && m.date >= from90), (m) => m.partId);
-    const partRows = [...byPart.entries()].map(([id, list]) => ({ p: partById(id) || { code: list[0].code, name: list[0].name, unit: "" }, qty: list.reduce((s, m) => s + m.qty, 0), times: list.length }))
-      .sort((a, b) => b.times - a.times || b.qty - a.qty).slice(0, 10);
-    const maxCost = Math.max(1, ...refRows.map((r) => r.cost)), maxTimes = Math.max(1, ...partRows.map((r) => r.times));
     return `
       <div class="sp-tiles">${tiles.map(([l, v, k, filter]) => `<${filter ? `button type="button" data-act="filter" data-st="${filter}"` : "div"} class="sp-tile ${k}"><span>${l}</span><b>${v}</b></${filter ? "button" : "div"}>`).join("")}</div>
+      ${viewTracking(parts)}
       <section class="sp-card"><div class="sp-card-head"><h3>ต้องสั่งซื้อ / To reorder <small>${low.length} รายการ / items</small></h3>${low.length ? `<button type="button" class="sp-btn" data-act="export-reorder">⬇ CSV ใบขอซื้อ / Purchase list CSV</button>` : ""}</div>
         ${low.length ? `<div class="sp-scroll"><table class="sp-table"><thead><tr><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">คงเหลือ / Stock</th><th class="n">จุดสั่งซื้อ / Min</th><th class="n">ควรสั่ง / Order qty</th><th>ผู้ขาย / Supplier</th><th class="n">รอของ / Lead</th><th></th></tr></thead><tbody>
         ${low.slice(0, 50).map((p) => `<tr class="st-${status(p)} sp-click" data-row-id="${esc(p.id)}" title="กดเพื่อแก้ไข / Click to edit"><td data-l="รหัส / Code"><b>${esc(p.code)}</b></td><td data-l="ชื่อ / Name">${esc(p.name)}<small>${esc(p.usedFor)}</small></td><td class="n" data-l="คงเหลือ / Stock">${chip(p)} ${fmt(p.stock, 3)}</td><td class="n" data-l="จุดสั่งซื้อ / Min">${fmt(p.minStock, 3)}</td><td class="n" data-l="ควรสั่ง / Order qty"><b>${fmt(reorderQty(p), 3)}</b> ${esc(p.unit)}</td><td data-l="ผู้ขาย / Supplier">${esc(p.supplier) || "–"}</td><td class="n" data-l="รอของ / Lead">${p.leadDays ? `${fmt(p.leadDays)} วัน / d` : "–"}</td><td class="act"><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button></td></tr>`).join("")}
         </tbody></table></div>${low.length > 50 ? `<p class="sp-more">แสดง 50 จาก / Showing 50 of ${fmt(low.length)} <button type="button" class="sp-btn" data-act="filter" data-st="low">ดูทั้งหมดในคลังอะไหล่ / See all in Stock</button></p>` : ""}` : `<p class="sp-ok">✓ ทุกรายการมีสต็อกเพียงพอ / Every part is above its minimum</p>`}
       </section>
-      <div class="sp-two">
-        <section class="sp-card"><h3>ใช้อะไหล่ตามแม่พิมพ์ / เครื่อง (90 วัน) / Parts cost by die or machine (90 d)</h3>
-          ${refRows.length ? `<ol class="sp-bars">${refRows.map((r) => `<li><span class="sp-bar-label"><em>${esc(REF[r.refType]?.[1] || "Other")}</em> ${esc(r.refNo)}</span><span class="sp-bar"><i style="width:${(r.cost / maxCost) * 100}%"></i></span><span class="sp-bar-val">${baht(r.cost)} · ${r.times}×</span></li>`).join("")}</ol>` : `<p class="sp-empty">ยังไม่มีการเบิก / No issues yet</p>`}
-        </section>
-        <section class="sp-card"><h3>เบิกบ่อยที่สุด (90 วัน) / Most issued parts (90 d)</h3>
-          ${partRows.length ? `<ol class="sp-bars">${partRows.map((r) => `<li><span class="sp-bar-label"><b>${esc(r.p.code)}</b> ${esc(r.p.name)}</span><span class="sp-bar"><i style="width:${(r.times / maxTimes) * 100}%"></i></span><span class="sp-bar-val">${r.times}× · ${fmt(r.qty, 3)} ${esc(r.p.unit || "")}</span></li>`).join("")}</ol>` : `<p class="sp-empty">ยังไม่มีการเบิก / No issues yet</p>`}
-        </section>
-      </div>
       <section class="sp-card"><h3>รายการล่าสุด / Latest moves</h3>${movesTable(S.moves.slice(-10).reverse())}</section>`;
+  }
+  // ---------- tracking charts (overview) ----------
+  const daysBetween = (a, b) => Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 86400000);
+  // One ranked bar chart. rows: {id, label, sub, value, text, tip, tick?}; one hue, values labelled at the bar end.
+  function rankChart(title, note, rows, empty) {
+    const max = Math.max(1e-9, ...rows.map((r) => r.value));
+    return `<section class="sp-card sp-chart"><h3>${title}</h3><p class="sp-note">${note}</p>
+      ${rows.length ? `<ol class="sp-rank">${rows.map((r, i) => `<li data-id="${esc(r.id || "")}" data-tip="${esc(r.tip)}" tabindex="0">
+        <span class="sp-rank-n">${i + 1}</span>
+        <span class="sp-rank-l"><b>${esc(r.label)}</b><small>${esc(r.sub || "")}</small></span>
+        <span class="sp-rank-bar"><i style="width:${Math.max(r.value > 0 ? 2 : 0, (r.value / max) * 100)}%"></i>${r.tick != null ? `<u style="left:${Math.min(100, r.tick * 100)}%"></u>` : ""}</span>
+        <span class="sp-rank-v">${r.text}</span></li>`).join("")}</ol>` : `<p class="sp-empty">${empty}</p>`}</section>`;
+  }
+  function viewTracking(parts) {
+    const days = S.trackDays, from = addDays(today(), -days), t = today();
+    const outs = S.moves.filter((m) => m.type === "out" && m.date >= from);
+    const used = new Map();
+    outs.forEach((m) => { const u = used.get(m.partId) || { qty: 0, times: 0, cost: 0 }; u.qty += m.qty; u.times++; u.cost += m.qty * m.unitCost; used.set(m.partId, u); });
+    // Last receive / issue; a part never received or issued counts from its first record (opening stock).
+    const last = new Map(), first = new Map();
+    S.moves.forEach((m) => {
+      if (m.type !== "count" && (!last.get(m.partId) || m.date > last.get(m.partId))) last.set(m.partId, m.date);
+      if (!first.get(m.partId) || m.date < first.get(m.partId)) first.set(m.partId, m.date);
+    });
+    const sub = (p) => [p.name !== p.code ? p.name : "", p.location ? `📍 ${p.location}` : ""].filter(Boolean).join(" · ");
+    const unit = (p) => esc(String(p.unit || "").split("/").pop().trim());
+    const most = [...parts].filter((p) => p.stock > 0).sort((a, b) => b.stock - a.stock).slice(0, 10)
+      .map((p) => ({ id: p.id, label: p.code, sub: sub(p), value: p.stock, text: `${fmt(p.stock, 3)} ${unit(p)}`, tip: `${p.code} · คงเหลือ / stock ${fmt(p.stock, 3)} · จุดสั่งซื้อ / min ${fmt(p.minStock, 3)}` }));
+    const least = [...parts].filter((p) => p.minStock > 0 || p.stock <= 0)
+      .sort((a, b) => a.stock / (a.minStock || 1) - b.stock / (b.minStock || 1) || (used.get(b.id)?.qty || 0) - (used.get(a.id)?.qty || 0) || a.code.localeCompare(b.code)).slice(0, 10)
+      .map((p) => { const top = Math.max(p.minStock * 2, p.stock, 1); return { id: p.id, label: p.code, sub: sub(p), value: p.stock / top, tick: p.minStock / top,
+        text: `${fmt(p.stock, 3)} / ${fmt(p.minStock, 3)} ${chip(p)}`, tip: `${p.code} · คงเหลือ / stock ${fmt(p.stock, 3)} · จุดสั่งซื้อ / min ${fmt(p.minStock, 3)} · เบิก ${days} วัน / issued ${days} d: ${fmt(used.get(p.id)?.qty || 0, 3)}` }; });
+    const usedRows = [...used.entries()].map(([id, u]) => ({ p: partById(id), u })).filter((r) => r.p).sort((a, b) => b.u.qty - a.u.qty || b.u.times - a.u.times).slice(0, 10)
+      .map(({ p, u }) => ({ id: p.id, label: p.code, sub: sub(p), value: u.qty, text: `${fmt(u.qty, 3)} ${unit(p)} · ${u.times}×`, tip: `${p.code} · เบิก / issued ${fmt(u.qty, 3)} ใน ${u.times} ครั้ง / in ${u.times} issues · คงเหลือ / stock ${fmt(p.stock, 3)}` }));
+    const pricey = [...parts].filter((p) => p.unitCost > 0).sort((a, b) => b.unitCost - a.unitCost).slice(0, 10)
+      .map((p) => ({ id: p.id, label: p.code, sub: sub(p), value: p.unitCost, text: baht(p.unitCost), tip: `${p.code} · ราคา / unit cost ${baht(p.unitCost)} · มูลค่าคงเหลือ / stock value ${baht(p.unitCost * p.stock)}` }));
+    const idle = [...parts].filter((p) => p.stock > 0).map((p) => { const d = last.get(p.id) || first.get(p.id) || String(p.createdAt || "").slice(0, 10) || t; return { p, d, n: daysBetween(d, t) }; })
+      .sort((a, b) => b.n - a.n || b.p.stock - a.p.stock).slice(0, 10)
+      .map(({ p, d, n }) => ({ id: p.id, label: p.code, sub: sub(p), value: n, text: `${fmt(n)} วัน / d`, tip: `${p.code} · เคลื่อนไหวล่าสุด / last moved ${dmy(d)}${last.get(p.id) ? "" : " (ยังไม่เคยรับ-เบิก / never received or issued)"} · คงเหลือ / stock ${fmt(p.stock, 3)}` }));
+    const byRef = group(outs, (m) => `${m.refType}|${m.refNo}`);
+    const refRows = [...byRef.entries()].map(([k, list]) => ({ refType: k.split("|")[0], refNo: k.split("|").slice(1).join("|"), qty: list.reduce((a, m) => a + m.qty, 0), times: list.length, cost: list.reduce((a, m) => a + m.qty * m.unitCost, 0) }))
+      .sort((a, b) => b.cost - a.cost || b.qty - a.qty).slice(0, 10)
+      .map((r) => ({ label: r.refNo || "–", sub: REF[r.refType] ? `${REF[r.refType][0]} / ${REF[r.refType][1]}` : "", value: r.cost || r.qty, text: r.cost ? `${baht(r.cost)} · ${r.times}×` : `${fmt(r.qty, 3)} ชิ้น / pcs · ${r.times}×`, tip: `${r.refNo} · เบิก ${r.times} ครั้ง / ${r.times} issues · ${fmt(r.qty, 3)} ชิ้น / pcs${r.cost ? ` · ${baht(r.cost)}` : ""}` }));
+    return `<section class="sp-track">
+      <div class="sp-track-head"><h3>ติดตามอะไหล่ / Parts tracking</h3>
+        <div class="sp-seg" role="group" aria-label="ช่วงเวลา / Period">${[30, 90, 180, 365].map((d) => `<button type="button" data-act="track-days" data-days="${d}" aria-pressed="${d === days}">${d} วัน / d</button>`).join("")}</div>
+        <span class="sp-note">กดที่แถวเพื่อดูประวัติ / Click a row for its history · ช่วงเวลาใช้กับ "ใช้มากที่สุด" และ "ตามแม่พิมพ์" / The period applies to "Most used" and "By die"</span></div>
+      <div class="sp-charts">
+        ${rankChart("คงเหลือมากที่สุด / Most in stock", "10 อันดับยอดคงเหลือสูงสุด / Top 10 by stock on hand", most, "ไม่มีของในสต็อก / Nothing in stock")}
+        ${rankChart("คงเหลือน้อยที่สุด / Least in stock", "เทียบกับจุดสั่งซื้อ (ขีดดำ) เรียงตัวที่ใช้บ่อยก่อน / Against the reorder point (black tick), most used first", least, "ทุกรายการมีของพอ / Every part is stocked")}
+        ${rankChart(`ใช้มากที่สุด (${days} วัน) / Most used (${days} d)`, "จำนวนที่เบิกออก / Quantity issued", usedRows, `ไม่มีการเบิกใน ${days} วัน / No issues in ${days} days`)}
+        ${rankChart("ราคาแพงที่สุด / Most expensive", "ราคาต่อหน่วย / Unit cost", pricey, "ยังไม่มีราคา ใส่ราคาได้ในฟอร์มแก้ไข (✎) / No prices yet: add them in the edit form (✎)")}
+        ${rankChart("ไม่เคลื่อนไหวนานที่สุด / Longest without movement", "วันนับจากรับหรือเบิกครั้งล่าสุด เฉพาะที่ยังมีของ / Days since the last receive or issue, parts still in stock", idle, "ไม่มีข้อมูล / No data")}
+        ${rankChart(`ใช้ตามแม่พิมพ์ / เครื่อง (${days} วัน) / By die or machine (${days} d)`, "ค่าอะไหล่ หรือจำนวนชิ้นถ้ายังไม่มีราคา / Parts cost, or pieces when there is no price", refRows, `ไม่มีการเบิกใน ${days} วัน / No issues in ${days} days`)}
+      </div></section>`;
   }
   function emptyStart() {
     return `<section class="sp-card sp-start"><h3>เริ่มต้นใช้งาน / Get started</h3>
@@ -457,6 +504,8 @@
   function onClick(e) {
     const b = e.target.closest("button[data-tab], button[data-act]");
     if (!b) {
+      const li = e.target.closest(".sp-rank li[data-id]");
+      if (li && li.dataset.id && root.contains(li)) { cardDialog(li.dataset.id); return; }
       const tr = e.target.closest("tr[data-row-id]");
       if (tr && root.contains(tr) && !e.target.closest("a, input, select, textarea") && !String(getSelection?.() || "")) partDialog(tr.dataset.rowId);
       return;
@@ -468,6 +517,7 @@
       case "reload": load(); break;
       case "more": S.limit += 300; render(); break;
       case "install": install(); break;
+      case "track-days": S.trackDays = Number(b.dataset.days) || 90; render(); break;
       case "move": if (!active().length) { partDialog(); break; } moveDialog(b.dataset.type, id); break;
       case "edit": partDialog(id); break;
       case "card": cardDialog(id); break;

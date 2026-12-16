@@ -173,3 +173,29 @@ body.sp-is-app .sp-back { display: none; }
   .sp-table th:last-child { position: sticky; right: 0; z-index: 2; }
 }
 .sp-byf { margin-top: 12px; padding: 10px; border: 1px dashed #f59e0b; border-radius: 10px; background: #fffbeb; }
+
+/* Tracking charts (overview): ranked bars, one hue; values written at the end of each row. */
+.sp-track { margin-bottom: 12px; }
+.sp-track-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 2px 10px; }
+.sp-track-head h3 { margin: 0; font-size: 16px; color: var(--sp-navy); }
+.sp .sp-note { margin: -4px 0 8px; font-size: 12px; color: var(--sp-muted); }
+.sp-track-head .sp-note { margin: 0; }
+.sp-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+.sp-chart { margin: 0; }
+.sp-rank { list-style: none; margin: 0; padding: 0; }
+.sp-rank li { display: grid; grid-template-columns: 18px minmax(0, 1.25fr) minmax(50px, 1fr) auto; gap: 8px; align-items: center; padding: 5px 4px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+.sp-rank li:not([data-id]), .sp-rank li[data-id=""] { cursor: default; }
+.sp-rank li:hover, .sp-rank li:focus-visible { background: #f4f9ec; outline: none; }
+.sp-rank-n { font-size: 11px; color: var(--sp-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.sp-rank-l { min-width: 0; }
+.sp-rank-l b, .sp-rank-l small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-rank-l small { font-size: 11px; color: var(--sp-muted); }
+.sp-rank-bar { position: relative; height: 10px; border-radius: 5px; background: #f1f5f9; }
+.sp-rank-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; background: #65a30d; }
+.sp-rank-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #334155; }
+.sp-rank-v { font-size: 12.5px; font-weight: 700; color: var(--sp-ink); white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+.sp-tip { position: fixed; z-index: 50; max-width: 340px; padding: 7px 10px; border-radius: 8px; background: #0f2a44; color: #fff; font-size: 12.5px; line-height: 1.45; pointer-events: none; box-shadow: 0 6px 18px rgba(15,42,68,.3); }
+@media (max-width: 720px) {
+  .sp-charts { grid-template-columns: 1fr; }
+  .sp-rank li { grid-template-columns: 16px minmax(0, 1fr) 54px auto; }
+}
