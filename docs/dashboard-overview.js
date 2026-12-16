@@ -39,7 +39,10 @@
   const lossOf = (log, key) => { const v = num(log[key]); return key !== "meetingMinutes" || manualMeeting(log) ? v : Math.max(v - 130, 0); };
   const downtimeOf = (log) => DOWNTIME.reduce((sum, [key]) => sum + lossOf(log, key), 0);
   // Loss inside planned production time: every stop except planned stop (X), which is outside the plan (not in target, PPT or A).
-  const planLossOf = (log) => Math.max(downtimeOf(log) - lossOf(log, "plannedStopMinutes"), 0);
+  // Planned time comes from the app (all recorded minutes − X, capped at 630 − X per machine-shift).
+  const planLossOf = (log) => typeof globalThis.__JRTL_PPT_OF__ === "function"
+    ? Math.max(globalThis.__JRTL_PPT_OF__(log) - num(log.normalMinutes), 0)
+    : Math.max(downtimeOf(log) - lossOf(log, "plannedStopMinutes"), 0);
   const outputOf = (log) => num(log.goodQty) + num(log.ngQty) + num(log.testQty);
   // Ideal rate (pcs/min) for Performance: the 100% speed from the capacity master, else the entered speed × cavity (set by the bundle patch).
   const idealRateOf = (log) => { const f = globalThis.__JRTL_IDEAL_RATE__; const v = f ? Number(f(log)) : 0; return Number.isFinite(v) && v > 0 ? v : 0; };
