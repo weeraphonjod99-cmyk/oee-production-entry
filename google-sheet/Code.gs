@@ -4804,7 +4804,9 @@ function buildTotalProductionTimeFormula(row, layout) {
     "MAX(" + columnToLetter(downtimeColumn + 6) + row + ",0)",
     // downtimeColumn + 7 is planned stop (X): not part of planned production time.
   ];
-  return "=IFERROR(" + cells.join("+") + ",0)";
+  // Never more than the 10.5-hour shift plan minus planned stop (630 − X).
+  const plannedStop = columnToLetter(downtimeColumn + 7) + row;
+  return "=IFERROR(MIN(" + cells.join("+") + ",MAX(" + KPI_SHIFT_PLAN_MINUTES + "-MAX(" + plannedStop + ",0),0)),0)";
 }
 
 function buildEquipmentUtilizationRateFormula(row, layout) {
@@ -5180,8 +5182,7 @@ function dedupeKpiLogs(rawLogs, capacityLookup) {
     map[key] = map[key] ? preferKpiLog(map[key], log) : log;
   });
 
-  return Object.keys(map)
-    .map(function(key) { return map[key]; })
+  return capKpiShiftPlan_(Object.keys(map).map(function(key) { return map[key]; }))
     .sort(function(a, b) {
       return (
         a.date.localeCompare(b.date) ||
@@ -5190,6 +5191,38 @@ function dedupeKpiLogs(rawLogs, capacityLookup) {
         a.step.localeCompare(b.step, undefined, { numeric: true })
       );
     });
+}
+
+// Planned time of one machine in one shift = everything recorded except planned stop (X), but never more than
+// the 10.5-hour shift plan minus that shift's planned stop. When the records of a shift add up to more, each
+// record's planned time (and its target) is scaled down so the shift total equals the cap.
+const KPI_SHIFT_PLAN_MINUTES = 630;
+function capKpiShiftPlan_(logs) {
+  const groups = {};
+  logs.forEach(function(log) {
+    const key = [log.date, log.shift, log.machineId].join("|");
+    const group = groups[key] || (groups[key] = { planned: 0, stop: 0, logs: [] });
+    group.planned += log.plannedMinutes;
+    group.stop += log.plannedStopMinutes;
+    group.logs.push(log);
+  });
+  Object.keys(groups).forEach(function(key) {
+    const group = groups[key];
+    const cap = Math.max(KPI_SHIFT_PLAN_MINUTES - group.stop, 0);
+    if (!(group.planned > cap) || group.planned <= 0) return;
+    const factor = cap / group.planned;
+    group.logs.forEach(function(log) {
+      log.plannedMinutes *= factor;
+      log.targetQty *= factor;
+      log.gapQty = log.actualOutput - log.targetQty;
+      log.kpi = log.targetQty > 0 ? log.actualOutput / log.targetQty : 0;
+      log.availability = log.plannedMinutes > 0 ? log.normalMinutes / log.plannedMinutes : 0;
+      log.oee = log.availability * log.performance * log.quality;
+      if (log.speedWorkMinutes > 0) log.speedWorkMinutes = log.plannedMinutes;
+      log.shiftPlanCapped = true;
+    });
+  });
+  return logs;
 }
 
 function normalizeKpiLog(raw, capacityLookup) {

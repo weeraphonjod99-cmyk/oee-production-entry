@@ -50,7 +50,23 @@ test("planned stop (X) is outside planned time: not in the target, PPT or availa
 test("machine sheet formulas: total time excludes planned stop, OEE = P × Q × A", () => {
   const fake = { normalMinutes: 21, theoreticalEffectiveTime: 36, totalProductionTime: 37, equipmentUtilizationRate: 38, passRate: 39, timeUtilizationRate: 40, oeeRate: 41, totalQty: 33, theoreticalImpulse: 34, cavityQty: 35, goodQty: 30, ngQty: 31 };
   const total = context.buildTotalProductionTimeFormula(4, fake);
-  assert.ok(!total.includes("AC4"), total); // U..AB, without planned stop AC
+  assert.ok(!/\+MAX\(AC4/.test(total), total); // planned stop AC is not added
+  assert.ok(total.includes("630-MAX(AC4,0)"), total); // capped at 630 − X
   assert.ok(total.includes("AB4"), total);
   assert.equal(context.buildOeeRateFormula(4, fake), "=IFERROR(AL4*AM4*AN4,0)");
+});
+
+test("one machine-shift never plans more than 630 − planned stop; records are scaled together", () => {
+  const base = { ...example, equipmentRepairMinutes: 0, ngQty: 0 };
+  const logs = context.dedupeKpiLogs([
+    { ...base, partNo: "P1", workMinutes: 400, normalMinutes: 300, inspectionMinutes: 100, goodQty: 5000 },
+    { ...base, partNo: "P2", workMinutes: 360, normalMinutes: 300, plannedStopMinutes: 60, goodQty: 5000 },
+  ], {});
+  // Recorded without X: 400 + 300 = 700 > 630 − 60 = 570 → scaled by 570 / 700.
+  const planned = logs.reduce((sum, log) => sum + log.plannedMinutes, 0);
+  assert.ok(Math.abs(planned - 570) < 1e-9, String(planned));
+  assert.ok(Math.abs(logs.reduce((s, l) => s + l.targetQty, 0) - 20 * 570) < 1e-6);
+  // A shift within the plan is left as recorded.
+  const ok = context.dedupeKpiLogs([{ ...base, workMinutes: 500, normalMinutes: 500, goodQty: 5000 }], {});
+  assert.equal(ok[0].plannedMinutes, 500);
 });

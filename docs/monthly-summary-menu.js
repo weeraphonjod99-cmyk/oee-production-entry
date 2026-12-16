@@ -115,7 +115,7 @@
       return sum + value;
     }, 0);
     // Target time = planned production time: working time − planned stop (X).
-    const minutes = Math.max((Number(log.workMinutes || 0) || Number(log.normalMinutes || 0) + downtime) - Number(log.plannedStopMinutes || 0), 0);
+    const minutes = typeof globalThis.__JRTL_PPT_OF__ === "function" ? globalThis.__JRTL_PPT_OF__(log) : Math.max((Number(log.workMinutes || 0) || Number(log.normalMinutes || 0) + downtime) - Number(log.plannedStopMinutes || 0), 0);
     return minutes > 0 ? rates[0] * minutes : null;
   };
   const format = value => Math.round(value).toLocaleString("en-US");
@@ -169,8 +169,9 @@
       // Loss within planned production time: planned stop (X) is outside the plan, so it is not counted for A or PPT.
       const downtimeKeys=["changeoverMinutes","inspectionMinutes","equipmentRepairMinutes","moldRepairMinutes","materialChangeMinutes","emergencyStopMinutes","meetingMinutes","newModelMinutes"];
       const manualMeeting=String(row.buttonDetails||"").includes("H ")||String(row.buttonDetails||"").includes("ประชุม/5S")||String(row.buttonDetails||"").includes("Meeting");
-      const downtime=downtimeKeys.reduce((sum,key)=>{let value=Number(row[key]||0);if(key==="meetingMinutes"&&!manualMeeting)value=Math.max(value-130,0);return sum+value;},0);
+      let downtime=downtimeKeys.reduce((sum,key)=>{let value=Number(row[key]||0);if(key==="meetingMinutes"&&!manualMeeting)value=Math.max(value-130,0);return sum+value;},0);
       const run=Number(row.normalMinutes)||0;
+      if(typeof globalThis.__JRTL_PPT_OF__==="function")downtime=Math.max(globalThis.__JRTL_PPT_OF__(row)-run,0);
       bucket.good+=good; bucket.ng+=ng; bucket.run+=run; bucket.downtime+=downtime;
       bucket.output+=good+ng+test; bucket.count++;
       {const rate=Number(globalThis.__JRTL_IDEAL_RATE__?.(row))||0;if(rate>0){bucket.ideal+=(good+ng+test)/rate;bucket.gIdeal+=good/rate;bucket.runP+=run;bucket.pptP+=run+downtime;}}

@@ -9,7 +9,7 @@
 // Response: { ok, generatedAt, machines: [name], parts: [[partNo, productName]],
 //   rows: [[date, shift ("d"|"n"), machineIndex, partIndex, good, ng, test, workMin, runMin, targetQty]] }
 
-const PRODUCTION_DAILY_CACHE_KEY_ = "productionDaily:v2-ppt";
+const PRODUCTION_DAILY_CACHE_KEY_ = "productionDaily:v3-cap630";
 const PRODUCTION_DAILY_CACHE_SECONDS_ = 30 * 60;
 const PRODUCTION_DAILY_CHUNK_ = 90000;
 
