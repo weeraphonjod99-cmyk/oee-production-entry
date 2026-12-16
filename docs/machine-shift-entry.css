@@ -132,3 +132,12 @@ input.auto-filled { animation: auto-filled-flash 1.6s ease-out; }
 .lock-hint{color:#1b4f8a;background:#eef5fd;border:1px solid #cfe0f5;border-radius:8px;padding:6px 10px}
 .lock-hint.warn{color:#8a5a00;background:#fff7e0;border-color:#f3d98b}
 select.auto-filled{animation:auto-filled-flash 1.6s ease-out}
+
+/* previous / current shift switch */
+.shift-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px}
+.shift-bar p{margin:0;font-weight:600;font-size:13px}
+.shift-bar-btns{display:flex;gap:8px;flex-wrap:wrap}
+.shift-bar-btns .button{flex-direction:column;gap:0;line-height:1.2}
+.shift-bar-btns .button small{font-size:11px;font-weight:500;opacity:.85}
+.shift-bar-past{background:#fff8e6;border-color:#f3d27a}
+.shift-bar-warn{background:#fff3f0;border-color:#f0b4a8}
