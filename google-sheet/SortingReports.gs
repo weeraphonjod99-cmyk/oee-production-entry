@@ -155,7 +155,7 @@ function getSortingBlocks_(params) {
 
 // GET ?action=sortingRoster: Sorting Section staff from the Production People Management System (Firebase),
 // without people who resigned there (formerEmployees). The full employee file is ~8 MB, so the small roster
-// is built here and cached for 30 minutes.
+// is built here and cached for 5 minutes, so new hires and resignations show within 5 minutes.
 const SORTING_PEOPLE_DB_ = "https://wachirawit-c8582-default-rtdb.asia-southeast1.firebasedatabase.app/ppms";
 function getSortingRoster_(params) {
   const cache = CacheService.getScriptCache(), key = "sorting_roster_v1";
@@ -174,7 +174,7 @@ function getSortingRoster_(params) {
   };
   const roster = buildSortingRoster_(rows(fetchJson("/employees.json")), rows(fetchJson("/formerEmployees.json")), fetchJson("/deletedEmployeeIds.json"));
   const result = { people: roster, fetchedAt: new Date().toISOString() };
-  try { cache.put(key, JSON.stringify(result), 1800); } catch (ignore) {}
+  try { cache.put(key, JSON.stringify(result), 300); } catch (ignore) {}
   return result;
 }
 
