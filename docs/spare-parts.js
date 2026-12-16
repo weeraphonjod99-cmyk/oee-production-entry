@@ -1,0 +1,503 @@
+// Spare parts store for dies, presses and other equipment (ระบบอะไหล่ / Spare parts).
+// Fills the compiled app's empty "Spare Part Management System" page, and runs on its own in
+// spare-parts.html (phones at the store shelf). Data lives in Google Sheets through the Apps Script
+// API (google-sheet/SpareParts.gs): stock only changes through a receive / issue / count move.
+(() => {
+  "use strict";
+  const API = "https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec";
+  const CACHE = "jrtl-spare-parts-cache-v1";
+  const BY_KEY = "jrtl-spare-parts-by";
+  const APP_SECTION = 'section[aria-label="Spare Part Management System"]';
+
+  const CATS = {
+    die: ["อะไหล่แม่พิมพ์", "Die parts"],
+    machine: ["เครื่องจักร / เพรส", "Press & machine"],
+    electrical: ["ไฟฟ้า / เซนเซอร์", "Electrical & sensors"],
+    fluid: ["ลม / ไฮดรอลิก", "Pneumatic & hydraulic"],
+    lube: ["น้ำมัน / จารบี", "Oil & grease"],
+    consumable: ["วัสดุสิ้นเปลือง", "Consumables"],
+    tool: ["เครื่องมือ / เกจ", "Tools & gauges"],
+    safety: ["ความปลอดภัย", "Safety & PPE"],
+    other: ["อื่นๆ", "Other"],
+  };
+  const REASONS = {
+    out: ["เปลี่ยนตามแผน PM / PM replacement", "ชำรุด แตกหัก / Broken", "สึกหรอ / Worn", "ซ่อมแม่พิมพ์ / Die repair", "ซ่อมเครื่องจักร / Machine repair", "ทดลองงานใหม่ / New model trial", "อื่นๆ / Other"],
+    in: ["ซื้อเข้า / Purchase", "คืนจากการเบิก / Returned unused", "ซ่อมแล้วนำกลับมาใช้ / Repaired, back in stock", "อื่นๆ / Other"],
+    count: ["ตรวจนับประจำเดือน / Monthly stock count", "ปรับยอดให้ตรง / Correction", "อื่นๆ / Other"],
+  };
+  const TYPES = { in: ["รับเข้า", "Receive"], out: ["เบิกใช้", "Issue"], count: ["ตรวจนับ", "Count"] };
+  const REF = { die: ["แม่พิมพ์", "Die"], machine: ["เครื่องจักร", "Machine"], other: ["อื่นๆ", "Other"] };
+  const FIELDS = ["code", "name", "category", "spec", "unit", "location", "stock", "minStock", "maxStock", "unitCost", "supplier", "leadDays", "usedFor", "note"];
+  const FIELD_TH = { code: "รหัส", name: "ชื่ออะไหล่", category: "หมวด", spec: "สเปค", unit: "หน่วย", location: "ที่เก็บ", stock: "คงเหลือ", minStock: "จุดสั่งซื้อ", maxStock: "สูงสุด", unitCost: "ราคาต่อหน่วย", supplier: "ผู้ขาย", leadDays: "วันรอของ", usedFor: "ใช้กับ", note: "หมายเหตุ" };
+
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const clean = (v) => String(v ?? "").replace(/\s+/g, " ").trim();
+  const num = (v) => { const n = Number(String(v ?? "").replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };
+  const fmt = (v, d = 0) => Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  const baht = (v) => `฿${fmt(v, 0)}`;
+  const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
+  const addDays = (date, n) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const dmy = (d) => { const [y, m, day] = String(d || "").slice(0, 10).split("-"); return day ? `${day}/${m}/${y}` : ""; };
+  const cat = (k) => CATS[k] || CATS.other;
+  const catLabel = (k) => `${cat(k)[0]} / ${cat(k)[1]}`;
+  const status = (p) => (p.stock <= 0 ? "out" : p.minStock > 0 && p.stock <= p.minStock ? "low" : "ok");
+  const STATUS = { out: ["หมด", "Out"], low: ["ต่ำกว่าจุดสั่งซื้อ", "Low"], ok: ["ปกติ", "OK"] };
+  const reorderQty = (p) => Math.max(0, (p.maxStock || p.minStock * 2) - p.stock);
+
+  const S = { parts: [], moves: [], loaded: false, loading: false, error: "", notReady: false, savedAt: "", tab: "overview",
+    q: "", cat: "", st: "", showInactive: false, hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [] };
+  let root = null;
+
+  // ---------- data ----------
+  async function call(method, body, params) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
+    try {
+      let res;
+      if (method === "GET") { const url = new URL(API); Object.entries(params || {}).forEach(([k, v]) => url.searchParams.set(k, v)); res = await fetch(url, { cache: "no-store", signal: ctl.signal }); }
+      else res = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body), signal: ctl.signal });
+      const ans = await res.json();
+      if (ans.ok === false) throw new Error(ans.error || "error");
+      return ans;
+    } catch (e) {
+      throw new Error(e.name === "AbortError" ? "เชื่อมต่อนานเกินไป / Request timed out" : e.message || String(e));
+    } finally { clearTimeout(t); }
+  }
+  function readCache() { try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); if (c && Array.isArray(c.parts)) { S.parts = c.parts; S.moves = c.moves || []; S.savedAt = c.savedAt || ""; S.loaded = true; } } catch {} }
+  function writeCache() { S.savedAt = new Date().toISOString(); try { localStorage.setItem(CACHE, JSON.stringify({ parts: S.parts, moves: S.moves, savedAt: S.savedAt })); } catch {} }
+  async function load() {
+    S.loading = true; S.error = ""; render();
+    try {
+      const ans = await call("GET", null, { action: "spareParts", days: 400 });
+      if (!Array.isArray(ans.parts)) { S.notReady = true; throw new Error("ระบบหลังบ้านยังไม่เปิดใช้ (รอ deploy Apps Script) / The backend is not deployed yet"); }
+      S.notReady = false; S.parts = ans.parts; S.moves = ans.moves || []; S.loaded = true; writeCache();
+    } catch (e) { S.error = e.message; }
+    S.loading = false; render();
+    if (!S.dies.length) loadLists();
+  }
+  async function loadLists() {
+    try { const a = await call("GET", null, { action: "toolingRegistry" }); S.dies = (a.tooling || []).map((t) => ({ no: t.toolingNo, label: [t.partNo, t.partName].filter(Boolean).join(" · ") })); } catch {}
+    try { const a = await call("GET", null, { action: "machines" }); S.machines = (a.machines || []).map((m) => ({ no: m.name, label: m.id })); } catch {}
+    fillLists();
+  }
+  function fillLists() {
+    if (!root) return;
+    const set = (id, rows) => { const el = root.querySelector(`#${id}`); if (el) el.innerHTML = rows.map((r) => `<option value="${esc(r.no)}">${esc(r.label || "")}</option>`).join(""); };
+    set("sp-dl-die", S.dies); set("sp-dl-machine", S.machines);
+    set("sp-dl-usedfor", [...S.dies, ...S.machines]);
+    const sup = [...new Set(S.parts.map((p) => p.supplier).filter(Boolean))].map((s) => ({ no: s }));
+    const loc = [...new Set(S.parts.map((p) => p.location).filter(Boolean))].map((s) => ({ no: s }));
+    const unit = [...new Set(["ชิ้น / pcs", "อัน / ea", "ชุด / set", "ตัว / pcs", "เมตร / m", "ลิตร / L", "กก. / kg", "กล่อง / box", ...S.parts.map((p) => p.unit).filter(Boolean)])].map((s) => ({ no: s }));
+    set("sp-dl-supplier", sup); set("sp-dl-location", loc); set("sp-dl-unit", unit);
+    set("sp-dl-part", S.parts.filter((p) => p.active).map((p) => ({ no: p.code, label: `${p.name} · ${fmt(p.stock, 3)} ${p.unit || ""}` })));
+  }
+  const by = () => clean(root?.querySelector("#sp-by")?.value);
+  function defaultBy() {
+    const saved = localStorage.getItem(BY_KEY);
+    if (saved) return saved;
+    try { const s = JSON.parse(localStorage.getItem("oee-production-session-v1") || "null"); return s?.displayName || s?.name || s?.username || ""; } catch { return ""; }
+  }
+  const active = () => S.parts.filter((p) => p.active);
+  const partById = (id) => S.parts.find((p) => p.id === id);
+
+  // ---------- shell ----------
+  function mount(host, standalone) {
+    root = document.createElement("div");
+    root.className = "sp" + (standalone ? " sp-standalone" : "");
+    root.innerHTML = `
+      <header class="sp-head">
+        <div><p class="sp-eyebrow">JRTL PRODUCTION · SPARE PARTS</p><h2>ระบบอะไหล่แม่พิมพ์และอุปกรณ์ / Die & Equipment Spare Parts</h2>
+        <p class="sp-sub">อะไหล่แม่พิมพ์ เครื่องจักร ไฟฟ้า ลม-ไฮดรอลิก และวัสดุสิ้นเปลือง: รับเข้า เบิกใช้ ตรวจนับ แจ้งเตือนสั่งซื้อ / Die, press, electrical, fluid and consumable parts: receive, issue, count and reorder alerts</p></div>
+        <div class="sp-head-side">
+          <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
+          <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
+        </div>
+      </header>
+      <div class="sp-status" role="status"></div>
+      <nav class="sp-tabs" role="tablist">
+        <button type="button" data-tab="overview">ภาพรวม / Overview</button>
+        <button type="button" data-tab="stock">คลังอะไหล่ / Stock</button>
+        <button type="button" data-tab="history">ประวัติเข้า-ออก / History</button>
+        <button type="button" data-tab="import">นำเข้า-ส่งออก / Import · Export</button>
+      </nav>
+      <div class="sp-body"></div>
+      <dialog class="sp-dialog" id="sp-dialog"><form method="dialog" class="sp-dform"></form></dialog>
+      <datalist id="sp-dl-die"></datalist><datalist id="sp-dl-machine"></datalist><datalist id="sp-dl-usedfor"></datalist>
+      <datalist id="sp-dl-supplier"></datalist><datalist id="sp-dl-location"></datalist><datalist id="sp-dl-unit"></datalist><datalist id="sp-dl-part"></datalist>`;
+    host.append(root);
+    root.querySelector("#sp-by").value = defaultBy();
+    root.querySelector("#sp-by").addEventListener("change", (e) => { try { localStorage.setItem(BY_KEY, clean(e.target.value)); } catch {} });
+    root.addEventListener("click", onClick);
+    root.addEventListener("input", onInput);
+    root.addEventListener("change", onInput);
+    const tab = new URLSearchParams(location.search).get("tab");
+    if (tab && /^(overview|stock|history|import)$/.test(tab)) S.tab = tab;
+    readCache(); render(); load();
+  }
+
+  function setStatus() {
+    const el = root.querySelector(".sp-status");
+    let text = "", kind = "";
+    if (S.loading) text = "กำลังโหลดข้อมูล… / Loading…";
+    else if (S.error) { text = `${S.error}${S.loaded && S.savedAt ? ` · แสดงข้อมูลที่บันทึกไว้ ${new Date(S.savedAt).toLocaleString("en-GB")} / Showing saved copy` : ""}`; kind = "bad"; }
+    else if (S.savedAt) text = `อัปเดต / Updated ${new Date(S.savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · ${active().length} รายการ / items`;
+    el.textContent = text; el.className = `sp-status ${kind}`;
+  }
+
+  function render() {
+    if (!root) return;
+    setStatus();
+    root.querySelectorAll(".sp-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === S.tab)));
+    const body = root.querySelector(".sp-body");
+    const keep = document.activeElement && body.contains(document.activeElement) ? { id: document.activeElement.id, pos: document.activeElement.selectionStart } : null;
+    if (!S.loaded && !S.error) body.innerHTML = `<p class="sp-empty">กำลังโหลด… / Loading…</p>`;
+    else body.innerHTML = { overview: viewOverview, stock: viewStock, history: viewHistory, import: viewImport }[S.tab]();
+    if (keep?.id) { const el = body.querySelector(`#${keep.id}`); if (el) { el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch {} } }
+    fillLists();
+  }
+
+  // ---------- overview ----------
+  function viewOverview() {
+    const parts = active();
+    if (!parts.length) return emptyStart();
+    const low = parts.filter((p) => status(p) !== "ok").sort((a, b) => (status(a) === "out" ? 0 : 1) - (status(b) === "out" ? 0 : 1) || a.stock / (a.minStock || 1) - b.stock / (b.minStock || 1));
+    const value = parts.reduce((s, p) => s + p.stock * p.unitCost, 0);
+    const from30 = addDays(today(), -30), from90 = addDays(today(), -90);
+    const out30 = S.moves.filter((m) => m.type === "out" && m.date >= from30);
+    const cost30 = out30.reduce((s, m) => s + m.qty * m.unitCost, 0);
+    const outCount = parts.filter((p) => status(p) === "out").length;
+    const tiles = [
+      ["รายการอะไหล่ / Items", fmt(parts.length), "", ""],
+      ["ต่ำกว่าจุดสั่งซื้อ / Below min", fmt(low.length - outCount), low.length - outCount ? "warn" : "", "low"],
+      ["ของหมด / Out of stock", fmt(outCount), outCount ? "bad" : "", "out"],
+      ["มูลค่าคงคลัง / Stock value", baht(value), "", ""],
+      ["เบิกใช้ 30 วัน / Issued, 30 d", `${fmt(out30.length)} ครั้ง / times`, "", ""],
+      ["ค่าอะไหล่ 30 วัน / Parts cost, 30 d", baht(cost30), "", ""],
+    ];
+    const byRef = group(S.moves.filter((m) => m.type === "out" && m.date >= from90), (m) => `${m.refType}|${m.refNo}`);
+    const refRows = [...byRef.entries()].map(([k, list]) => ({ k, refType: k.split("|")[0], refNo: k.split("|").slice(1).join("|"), times: list.length, cost: list.reduce((s, m) => s + m.qty * m.unitCost, 0) }))
+      .sort((a, b) => b.cost - a.cost || b.times - a.times).slice(0, 10);
+    const byPart = group(S.moves.filter((m) => m.type === "out" && m.date >= from90), (m) => m.partId);
+    const partRows = [...byPart.entries()].map(([id, list]) => ({ p: partById(id) || { code: list[0].code, name: list[0].name, unit: "" }, qty: list.reduce((s, m) => s + m.qty, 0), times: list.length }))
+      .sort((a, b) => b.times - a.times || b.qty - a.qty).slice(0, 10);
+    const maxCost = Math.max(1, ...refRows.map((r) => r.cost)), maxTimes = Math.max(1, ...partRows.map((r) => r.times));
+    return `
+      <div class="sp-tiles">${tiles.map(([l, v, k, filter]) => `<${filter ? `button type="button" data-act="filter" data-st="${filter}"` : "div"} class="sp-tile ${k}"><span>${l}</span><b>${v}</b></${filter ? "button" : "div"}>`).join("")}</div>
+      <section class="sp-card"><div class="sp-card-head"><h3>ต้องสั่งซื้อ / To reorder <small>${low.length} รายการ / items</small></h3>${low.length ? `<button type="button" class="sp-btn" data-act="export-reorder">⬇ CSV ใบขอซื้อ / Purchase list CSV</button>` : ""}</div>
+        ${low.length ? `<div class="sp-scroll"><table class="sp-table"><thead><tr><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">คงเหลือ / Stock</th><th class="n">จุดสั่งซื้อ / Min</th><th class="n">ควรสั่ง / Order qty</th><th>ผู้ขาย / Supplier</th><th class="n">รอของ / Lead</th><th></th></tr></thead><tbody>
+        ${low.map((p) => `<tr class="st-${status(p)}"><td data-l="รหัส / Code"><b>${esc(p.code)}</b></td><td data-l="ชื่อ / Name">${esc(p.name)}<small>${esc(p.usedFor)}</small></td><td class="n" data-l="คงเหลือ / Stock">${chip(p)} ${fmt(p.stock, 3)}</td><td class="n" data-l="จุดสั่งซื้อ / Min">${fmt(p.minStock, 3)}</td><td class="n" data-l="ควรสั่ง / Order qty"><b>${fmt(reorderQty(p), 3)}</b> ${esc(p.unit)}</td><td data-l="ผู้ขาย / Supplier">${esc(p.supplier) || "–"}</td><td class="n" data-l="รอของ / Lead">${p.leadDays ? `${fmt(p.leadDays)} วัน / d` : "–"}</td><td class="act"><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button></td></tr>`).join("")}
+        </tbody></table></div>` : `<p class="sp-ok">✓ ทุกรายการมีสต็อกเพียงพอ / Every part is above its minimum</p>`}
+      </section>
+      <div class="sp-two">
+        <section class="sp-card"><h3>ใช้อะไหล่ตามแม่พิมพ์ / เครื่อง (90 วัน) / Parts cost by die or machine (90 d)</h3>
+          ${refRows.length ? `<ol class="sp-bars">${refRows.map((r) => `<li><span class="sp-bar-label"><em>${esc(REF[r.refType]?.[1] || "Other")}</em> ${esc(r.refNo)}</span><span class="sp-bar"><i style="width:${(r.cost / maxCost) * 100}%"></i></span><span class="sp-bar-val">${baht(r.cost)} · ${r.times}×</span></li>`).join("")}</ol>` : `<p class="sp-empty">ยังไม่มีการเบิก / No issues yet</p>`}
+        </section>
+        <section class="sp-card"><h3>เบิกบ่อยที่สุด (90 วัน) / Most issued parts (90 d)</h3>
+          ${partRows.length ? `<ol class="sp-bars">${partRows.map((r) => `<li><span class="sp-bar-label"><b>${esc(r.p.code)}</b> ${esc(r.p.name)}</span><span class="sp-bar"><i style="width:${(r.times / maxTimes) * 100}%"></i></span><span class="sp-bar-val">${r.times}× · ${fmt(r.qty, 3)} ${esc(r.p.unit || "")}</span></li>`).join("")}</ol>` : `<p class="sp-empty">ยังไม่มีการเบิก / No issues yet</p>`}
+        </section>
+      </div>
+      <section class="sp-card"><h3>รายการล่าสุด / Latest moves</h3>${movesTable(S.moves.slice(-10).reverse())}</section>`;
+  }
+  function emptyStart() {
+    return `<section class="sp-card sp-start"><h3>เริ่มต้นใช้งาน / Get started</h3>
+      <p>ยังไม่มีรายการอะไหล่ เพิ่มทีละรายการ หรือนำเข้าจากไฟล์ CSV (Excel) / No parts yet. Add them one by one, or import a CSV file from Excel.</p>
+      <div class="sp-row"><button type="button" class="sp-btn sp-primary" data-act="edit">+ เพิ่มอะไหล่ / Add part</button><button type="button" class="sp-btn" data-tab="import">⬆ นำเข้า CSV / Import CSV</button></div></section>`;
+  }
+  const chip = (p) => { const s = status(p); return `<span class="sp-chip ${s}">${STATUS[s][0]} / ${STATUS[s][1]}</span>`; };
+  function group(list, key) { const m = new Map(); list.forEach((x) => { const k = key(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
+
+  // ---------- stock ----------
+  function stockRows() {
+    const q = S.q.toLowerCase();
+    return S.parts.filter((p) => (S.showInactive || p.active) && (!S.cat || p.category === S.cat) && (!S.st || status(p) === S.st || (S.st === "low" && status(p) === "out"))
+      && (!q || [p.code, p.name, p.spec, p.location, p.supplier, p.usedFor, p.note].join(" ").toLowerCase().includes(q)))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }
+  function viewStock() {
+    const rows = stockRows();
+    const counts = { "": active().length, low: active().filter((p) => status(p) !== "ok").length, out: active().filter((p) => status(p) === "out").length };
+    return `
+      <div class="sp-filters">
+        <label class="sp-search"><span>ค้นหา / Search</span><input id="sp-q" type="search" value="${esc(S.q)}" placeholder="รหัส ชื่อ แม่พิมพ์ ที่เก็บ / Code, name, die, location"></label>
+        <label><span>หมวด / Category</span><select id="sp-cat"><option value="">ทั้งหมด / All</option>${Object.keys(CATS).map((k) => `<option value="${k}" ${S.cat === k ? "selected" : ""}>${catLabel(k)}</option>`).join("")}</select></label>
+        <div class="sp-seg" role="group" aria-label="สถานะ / Status">${[["", "ทั้งหมด / All"], ["low", "ต้องสั่ง / Reorder"], ["out", "หมด / Out"]].map(([k, l]) => `<button type="button" data-act="filter" data-st="${k}" aria-pressed="${S.st === k}">${l} <small>${counts[k]}</small></button>`).join("")}</div>
+        <label class="sp-check"><input type="checkbox" id="sp-inactive" ${S.showInactive ? "checked" : ""}> แสดงที่ปิดใช้ / Show inactive</label>
+        <button type="button" class="sp-btn sp-primary" data-act="edit">+ เพิ่มอะไหล่ / Add part</button>
+      </div>
+      <p class="sp-count">${rows.length} รายการ · มูลค่า / value ${baht(rows.reduce((s, p) => s + p.stock * p.unitCost, 0))}</p>
+      ${rows.length ? `<div class="sp-scroll"><table class="sp-table sp-stock"><thead><tr><th>รหัส / Code</th><th>ชื่อ · สเปค / Name · Spec</th><th>หมวด / Category</th><th>ที่เก็บ / Location</th><th class="n">คงเหลือ / Stock</th><th class="n">ต่ำสุด–สูงสุด / Min–Max</th><th class="n">ราคา / Unit cost</th><th>ใช้กับ / Used for</th><th></th></tr></thead><tbody>
+      ${rows.map((p) => `<tr class="st-${status(p)}${p.active ? "" : " inactive"}">
+        <td data-l="รหัส / Code"><b>${esc(p.code)}</b></td>
+        <td data-l="ชื่อ / Name">${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
+        <td data-l="หมวด / Category"><span class="sp-cat c-${esc(p.category)}">${esc(cat(p.category)[0])}<small>${esc(cat(p.category)[1])}</small></span></td>
+        <td data-l="ที่เก็บ / Location">${esc(p.location) || "–"}</td>
+        <td class="n" data-l="คงเหลือ / Stock"><b class="sp-qty">${fmt(p.stock, 3)}</b> <small>${esc(p.unit)}</small>${gauge(p)}${chip(p)}</td>
+        <td class="n" data-l="ต่ำสุด–สูงสุด / Min–Max">${fmt(p.minStock, 3)}${p.maxStock ? `–${fmt(p.maxStock, 3)}` : ""}</td>
+        <td class="n" data-l="ราคา / Unit cost">${p.unitCost ? baht(p.unitCost) : "–"}</td>
+        <td data-l="ใช้กับ / Used for"><small>${esc(p.usedFor) || "–"}</small></td>
+        <td class="act">${p.active ? `<button type="button" class="sp-btn sm sp-primary" data-act="move" data-type="out" data-id="${esc(p.id)}">− เบิก / Out</button><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button><button type="button" class="sp-btn sm" data-act="move" data-type="count" data-id="${esc(p.id)}" title="ตรวจนับ / Count">นับ / Count</button>` : ""}<button type="button" class="sp-btn sm" data-act="edit" data-id="${esc(p.id)}" title="แก้ไข / Edit">✎</button><button type="button" class="sp-btn sm" data-act="card" data-id="${esc(p.id)}" title="ประวัติ / History">🕘</button></td>
+      </tr>`).join("")}</tbody></table></div>` : `<p class="sp-empty">ไม่พบรายการ / No matching parts</p>`}`;
+  }
+  function gauge(p) {
+    const top = p.maxStock || p.minStock * 2 || p.stock || 1;
+    return `<span class="sp-gauge" aria-hidden="true"><i class="${status(p)}" style="width:${Math.min(100, (p.stock / top) * 100)}%"></i>${p.minStock ? `<u style="left:${Math.min(100, (p.minStock / top) * 100)}%"></u>` : ""}</span>`;
+  }
+
+  // ---------- history ----------
+  function histRows() {
+    const q = S.hq.toLowerCase();
+    return S.moves.filter((m) => m.date >= S.hfrom && m.date <= S.hto && (!S.htype || m.type === S.htype)
+      && (!q || [m.code, m.name, m.refNo, m.reason, m.by, m.note].join(" ").toLowerCase().includes(q))).slice().reverse();
+  }
+  function viewHistory() {
+    const rows = histRows();
+    const outs = rows.filter((m) => m.type === "out"), ins = rows.filter((m) => m.type === "in");
+    return `
+      <div class="sp-filters">
+        <label><span>ตั้งแต่ / From</span><input type="date" id="sp-hfrom" value="${esc(S.hfrom)}"></label>
+        <label><span>ถึง / To</span><input type="date" id="sp-hto" value="${esc(S.hto)}"></label>
+        <label><span>ประเภท / Type</span><select id="sp-htype"><option value="">ทั้งหมด / All</option>${Object.entries(TYPES).map(([k, [th, en]]) => `<option value="${k}" ${S.htype === k ? "selected" : ""}>${th} / ${en}</option>`).join("")}</select></label>
+        <label class="sp-search"><span>ค้นหา / Search</span><input id="sp-hq" type="search" value="${esc(S.hq)}" placeholder="รหัส แม่พิมพ์ เครื่อง ผู้เบิก / Code, die, machine, person"></label>
+        <button type="button" class="sp-btn" data-act="export-moves">⬇ CSV</button>
+      </div>
+      <p class="sp-count">${rows.length} รายการ · เบิก / issued ${outs.length} (${baht(outs.reduce((s, m) => s + m.qty * m.unitCost, 0))}) · รับเข้า / received ${ins.length} (${baht(ins.reduce((s, m) => s + m.qty * m.unitCost, 0))})</p>
+      ${movesTable(rows)}`;
+  }
+  function movesTable(rows) {
+    if (!rows.length) return `<p class="sp-empty">ไม่มีรายการ / No moves</p>`;
+    return `<div class="sp-scroll"><table class="sp-table"><thead><tr><th>วันที่ / Date</th><th>ประเภท / Type</th><th>อะไหล่ / Part</th><th class="n">จำนวน / Qty</th><th class="n">คงเหลือ / Stock</th><th>ใช้กับ · อ้างอิง / For · Ref.</th><th>เหตุผล / Reason</th><th>โดย / By</th></tr></thead><tbody>
+      ${rows.map((m) => `<tr><td data-l="วันที่ / Date">${dmy(m.date)}<small>${esc(String(m.at || "").slice(11, 16))}</small></td><td data-l="ประเภท / Type"><span class="sp-type t-${esc(m.type)}">${esc(TYPES[m.type]?.[0] || m.type)} / ${esc(TYPES[m.type]?.[1] || "")}</span></td>
+      <td data-l="อะไหล่ / Part"><b>${esc(m.code)}</b><small>${esc(m.name)}</small></td><td class="n" data-l="จำนวน / Qty">${m.type === "out" ? "−" : m.qty > 0 ? "+" : ""}${fmt(m.qty, 3)}</td><td class="n" data-l="คงเหลือ / Stock">${fmt(m.stockAfter, 3)}</td>
+      <td data-l="ใช้กับ / For">${m.refType ? `<em>${esc(REF[m.refType]?.[1] || "")}</em> ` : ""}${esc(m.refNo) || "–"}</td><td data-l="เหตุผล / Reason">${esc(m.reason) || "–"}${m.note ? `<small>${esc(m.note)}</small>` : ""}</td><td data-l="โดย / By">${esc(m.by)}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  }
+
+  // ---------- import / export ----------
+  function viewImport() {
+    return `
+      <div class="sp-two">
+        <section class="sp-card"><h3>นำเข้ารายการอะไหล่ / Import parts</h3>
+          <p>ใช้ไฟล์ CSV จาก Excel (บันทึกเป็น CSV UTF-8) หัวคอลัมน์ตามแบบฟอร์ม รหัสที่มีอยู่แล้วจะถูกแก้ไขรายละเอียด แต่ไม่เปลี่ยนยอดคงเหลือ (ปรับยอดด้วย "ตรวจนับ") / Use a CSV file saved from Excel (CSV UTF-8) with the template's headers. Existing codes get their details updated but keep their stock (change stock with a Count).</p>
+          <div class="sp-row"><button type="button" class="sp-btn" data-act="template">⬇ แบบฟอร์ม / Template CSV</button>
+          <label class="sp-btn sp-file">⬆ เลือกไฟล์ / Choose file<input type="file" id="sp-file" accept=".csv,text/csv"></label></div>
+          <div id="sp-preview"></div>
+        </section>
+        <section class="sp-card"><h3>ส่งออก / Export</h3>
+          <div class="sp-col">
+            <button type="button" class="sp-btn" data-act="export-stock">⬇ รายการและยอดคงเหลือทั้งหมด / All parts and stock (CSV)</button>
+            <button type="button" class="sp-btn" data-act="export-reorder">⬇ รายการที่ต้องสั่งซื้อ / Purchase list (CSV)</button>
+            <button type="button" class="sp-btn" data-act="export-moves-all">⬇ ประวัติเข้า-ออก 400 วัน / Moves, last 400 days (CSV)</button>
+          </div>
+          <h3>หมวดอะไหล่ / Categories</h3>
+          <ul class="sp-cats">${Object.entries(CATS).map(([k, [th, en]]) => `<li><code>${k}</code> ${th} / ${en}</li>`).join("")}</ul>
+        </section>
+      </div>`;
+  }
+  function csvCell(v) { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
+  function download(name, rows) {
+    const blob = new Blob(["﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  const headRow = () => FIELDS.map((f) => `${FIELD_TH[f]} / ${f}`);
+  function parseCsv(text) {
+    const rows = []; let row = [], cell = "", q = false;
+    text = text.replace(/^﻿/, "");
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+      else cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => clean(x)));
+  }
+  function csvToParts(text) {
+    const rows = parseCsv(text);
+    if (rows.length < 2) throw new Error("ไฟล์ไม่มีข้อมูล / The file has no data rows");
+    const idx = rows[0].map((h) => { const tokens = String(h).toLowerCase().split(/[^a-z]+/).filter(Boolean); return FIELDS.find((f) => tokens.includes(f.toLowerCase())) || ""; });
+    if (!idx.includes("code") || !idx.includes("name")) throw new Error("ไม่พบคอลัมน์ code และ name / The code and name columns are missing");
+    const catKey = (v) => { const s = clean(v).toLowerCase(); return Object.keys(CATS).find((k) => k === s || CATS[k][0].toLowerCase() === s || CATS[k][1].toLowerCase() === s || s.startsWith(CATS[k][0].toLowerCase())) || "other"; };
+    return rows.slice(1).map((r) => { const o = {}; idx.forEach((f, i) => { if (f) o[f] = clean(r[i]); }); if ("category" in o) o.category = catKey(o.category); return o; }).filter((o) => o.code || o.name);
+  }
+
+  // ---------- dialogs ----------
+  const dlg = () => root.querySelector("#sp-dialog");
+  function openDialog(html, onSubmit) {
+    const d = dlg(), form = d.querySelector("form");
+    form.innerHTML = html + `<p class="sp-derr" role="alert"></p>`;
+    form.onsubmit = async (e) => {
+      if (e.submitter?.value === "cancel") return;
+      e.preventDefault();
+      const err = form.querySelector(".sp-derr"), btn = form.querySelector('button[value="ok"]');
+      err.textContent = "";
+      if (!by()) { err.textContent = "กรุณาใส่ชื่อผู้บันทึกด้านบน / Enter your name in “Recorded by” at the top"; return; }
+      btn.disabled = true; const old = btn.textContent; btn.textContent = "กำลังบันทึก… / Saving…";
+      try { await onSubmit(form); d.close(); render(); }
+      catch (ex) { err.textContent = ex.message; }
+      finally { btn.disabled = false; btn.textContent = old; }
+    };
+    if (typeof d.showModal === "function") d.showModal(); else d.setAttribute("open", "");
+    form.querySelector("[autofocus]")?.focus();
+  }
+  const f = (form, name) => form.elements[name]?.value ?? "";
+  const btns = (ok) => `<div class="sp-dbtns"><button type="submit" value="cancel" class="sp-btn" formnovalidate>ยกเลิก / Cancel</button><button type="submit" value="ok" class="sp-btn sp-primary">${ok}</button></div>`;
+  const field = (label, input, wide) => `<label class="sp-f${wide ? " wide" : ""}"><span>${label}</span>${input}</label>`;
+
+  function partDialog(id) {
+    const p = id ? partById(id) : null;
+    const v = (k, d = "") => esc(p ? p[k] ?? d : d);
+    openDialog(`<h3>${p ? `แก้ไขอะไหล่ / Edit part · ${esc(p.code)}` : "เพิ่มอะไหล่ / Add part"}</h3><div class="sp-fgrid">
+      ${field("รหัสอะไหล่ / Part code *", `<input name="code" required maxlength="60" value="${v("code")}" ${p ? "" : "autofocus"} placeholder="เช่น / e.g. PN-0640">`)}
+      ${field("ชื่ออะไหล่ / Part name *", `<input name="name" required maxlength="200" value="${v("name")}" placeholder="เช่น Punch Ø6.4 / e.g. Punch Ø6.4">`, true)}
+      ${field("หมวด / Category", `<select name="category">${Object.keys(CATS).map((k) => `<option value="${k}" ${(p?.category || "die") === k ? "selected" : ""}>${catLabel(k)}</option>`).join("")}</select>`)}
+      ${field("สเปค · วัสดุ · ขนาด / Spec · material · size", `<input name="spec" maxlength="300" value="${v("spec")}" placeholder="SKD11, HRC 58-60, Ø6.4 x 60L">`, true)}
+      ${field("หน่วย / Unit", `<input name="unit" list="sp-dl-unit" maxlength="20" value="${v("unit", "ชิ้น / pcs")}">`)}
+      ${field("ที่เก็บ / Location", `<input name="location" list="sp-dl-location" maxlength="80" value="${v("location")}" placeholder="ตู้ A ชั้น 2 / Cabinet A-2">`)}
+      ${p ? field("คงเหลือ / Stock", `<input value="${fmt(p.stock, 3)} (เปลี่ยนด้วย รับ/เบิก/นับ / change with In/Out/Count)" disabled>`) : field("สต็อกเริ่มต้น / Opening stock", `<input name="stock" type="number" min="0" step="any" value="0">`)}
+      ${field("จุดสั่งซื้อ (ต่ำสุด) / Reorder point (min)", `<input name="minStock" type="number" min="0" step="any" value="${v("minStock", 0)}">`)}
+      ${field("สต็อกสูงสุด / Max stock", `<input name="maxStock" type="number" min="0" step="any" value="${v("maxStock", 0)}">`)}
+      ${field("ราคาต่อหน่วย (บาท) / Unit cost (THB)", `<input name="unitCost" type="number" min="0" step="any" value="${v("unitCost", 0)}">`)}
+      ${field("ผู้ขาย / Supplier", `<input name="supplier" list="sp-dl-supplier" maxlength="120" value="${v("supplier")}">`)}
+      ${field("ระยะรอของ (วัน) / Lead time (days)", `<input name="leadDays" type="number" min="0" step="1" value="${v("leadDays", 0)}">`)}
+      ${field("ใช้กับแม่พิมพ์ / เครื่อง / Used for dies or machines", `<input name="usedFor" list="sp-dl-usedfor" maxlength="500" value="${v("usedFor")}" placeholder="D25.TL.072, 13# 110T">`, true)}
+      ${field("หมายเหตุ / Note", `<textarea name="note" rows="2" maxlength="1000">${v("note")}</textarea>`, true)}
+      ${p ? `<label class="sp-check wide"><input type="checkbox" name="inactive" ${p.active ? "" : "checked"}> ปิดใช้งาน (ไม่ใช้แล้ว) / Inactive (no longer used)</label>` : ""}
+      </div>${btns("บันทึก / Save")}`, async (form) => {
+      const part = Object.fromEntries(FIELDS.map((k) => [k, f(form, k)]));
+      if (p) { part.id = p.id; part.active = !form.elements.inactive.checked; }
+      const ans = await call("POST", { action: "saveSparePart", payload: { part, by: by() } });
+      const i = S.parts.findIndex((x) => x.id === ans.part.id);
+      if (i >= 0) S.parts[i] = ans.part; else { S.parts.push(ans.part); if (ans.part.stock > 0) S.moves.push({ at: ans.part.createdAt, date: ans.part.createdAt.slice(0, 10), type: "count", partId: ans.part.id, code: ans.part.code, name: ans.part.name, qty: ans.part.stock, stockBefore: 0, stockAfter: ans.part.stock, refType: "", refNo: "", reason: "สต็อกเริ่มต้น / Opening stock", by: by(), note: "", unitCost: ans.part.unitCost }); }
+      writeCache();
+    });
+  }
+
+  function moveDialog(type, id) {
+    const p = id ? partById(id) : null;
+    const [th, en] = TYPES[type];
+    const refPick = type === "out" ? `
+      ${field("ใช้กับ / For", `<select name="refType">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}">${a} / ${b}</option>`).join("")}</select>`)}
+      ${field("เลขแม่พิมพ์ / เครื่อง / Die or machine no. *", `<input name="refNo" list="sp-dl-die" maxlength="120" required placeholder="เช่น / e.g. D25.TL.072">`)}` :
+      type === "in" ? `${field("เลขที่ PO / ใบส่งของ / PO or delivery no.", `<input name="refNo" maxlength="120">`)}${field("ราคาต่อหน่วยรอบนี้ (บาท) / Unit cost this time (THB)", `<input name="unitCost" type="number" min="0" step="any" placeholder="${p ? fmt(p.unitCost) : ""}">`)}` : "";
+    openDialog(`<h3 class="t-${type}">${th} / ${en}</h3><div class="sp-fgrid">
+      ${field("อะไหล่ (รหัส) / Part (code) *", `<input name="part" list="sp-dl-part" required value="${esc(p?.code || "")}" ${p ? "" : "autofocus"} placeholder="พิมพ์รหัสหรือชื่อ / Type code or name">`, true)}
+      <p class="sp-pinfo wide"></p>
+      ${field(type === "count" ? "นับได้จริง / Counted qty *" : "จำนวน / Quantity *", `<input name="qty" type="number" min="${type === "count" ? 0 : "0.001"}" step="any" required inputmode="decimal" ${p ? "autofocus" : ""}>`)}
+      ${field("วันที่ / Date", `<input name="date" type="date" value="${today()}" max="${today()}">`)}
+      ${refPick}
+      ${field("เหตุผล / Reason", `<select name="reason">${REASONS[type].map((r) => `<option>${esc(r)}</option>`).join("")}</select>`)}
+      ${field("หมายเหตุ / Note", `<input name="note" maxlength="1000" placeholder="${type === "out" ? "เลขใบแจ้งซ่อม Step ฯลฯ / Repair no., step…" : ""}">`, true)}
+      </div>${btns(`บันทึก${th} / Save ${en.toLowerCase()}`)}`, async (form) => {
+      const part = findPart(f(form, "part"));
+      if (!part) throw new Error("ไม่พบรหัสอะไหล่นี้ / Unknown part code");
+      const move = { type, partId: part.id, qty: f(form, "qty"), date: f(form, "date"), refType: f(form, "refType"), refNo: f(form, "refNo"), reason: f(form, "reason"), note: f(form, "note"), unitCost: f(form, "unitCost"), by: by() };
+      const ans = await call("POST", { action: "moveSparePart", payload: { move } });
+      const i = S.parts.findIndex((x) => x.id === ans.part.id); if (i >= 0) S.parts[i] = ans.part;
+      S.moves.push(ans.move); writeCache();
+      toast(`${th} / ${en}: ${ans.part.code} · คงเหลือ / stock ${fmt(ans.part.stock, 3)} ${ans.part.unit || ""}`);
+    });
+    const form = dlg().querySelector("form");
+    const info = () => {
+      const part = findPart(f(form, "part")), el = form.querySelector(".sp-pinfo");
+      el.innerHTML = part ? `<b>${esc(part.name)}</b> · ${esc(part.spec)} · คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}` : "";
+      const ref = form.elements.refNo;
+      if (part && ref && type === "out" && !ref.value && part.usedFor) ref.placeholder = part.usedFor.split(/[,;]/)[0].trim();
+    };
+    form.elements.part.addEventListener("input", info);
+    form.elements.refType?.addEventListener("change", (e) => { form.elements.refNo.setAttribute("list", e.target.value === "machine" ? "sp-dl-machine" : "sp-dl-die"); });
+    info();
+  }
+  function findPart(text) {
+    const t = clean(text).toUpperCase();
+    if (!t) return null;
+    return active().find((p) => p.code.toUpperCase() === t) || active().find((p) => t.startsWith(`${p.code.toUpperCase()} `)) || (() => { const m = active().filter((p) => p.name.toUpperCase() === t); return m.length === 1 ? m[0] : null; })();
+  }
+  function cardDialog(id) {
+    const p = partById(id);
+    const list = S.moves.filter((m) => m.partId === id).slice().reverse();
+    openDialog(`<h3>${esc(p.code)} · ${esc(p.name)}</h3>
+      <p class="sp-pinfo">${catLabel(p.category)} · ${esc(p.spec)} · 📍 ${esc(p.location) || "–"} · คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)} ${chip(p)}<br>ผู้ขาย / Supplier: ${esc(p.supplier) || "–"} · ใช้กับ / Used for: ${esc(p.usedFor) || "–"}<br><small>แก้ไขล่าสุด / Last change ${esc(String(p.updatedAt).replace("T", " ").slice(0, 16))} · ${esc(p.updatedBy)}</small></p>
+      ${movesTable(list)}<div class="sp-dbtns"><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button></div>`, async () => {});
+  }
+  function toast(text) {
+    const t = document.createElement("div"); t.className = "sp-toast"; t.textContent = text; root.append(t);
+    setTimeout(() => t.remove(), 3500);
+  }
+
+  // ---------- events ----------
+  function onClick(e) {
+    const b = e.target.closest("button[data-tab], button[data-act]");
+    if (!b || !root.contains(b)) return;
+    if (b.dataset.tab) { S.tab = b.dataset.tab; render(); return; }
+    const id = b.dataset.id;
+    switch (b.dataset.act) {
+      case "reload": load(); break;
+      case "move": if (!active().length) { partDialog(); break; } moveDialog(b.dataset.type, id); break;
+      case "edit": partDialog(id); break;
+      case "card": cardDialog(id); break;
+      case "filter": S.st = b.dataset.st; S.tab = "stock"; render(); break;
+      case "template": download("spare-parts-template.csv", [headRow(), ["PN-0640", "Punch Ø6.4 x 60L", "die", "SKH51 HRC 60-62", "ชิ้น / pcs", "ตู้ A-2", "10", "4", "20", "350", "ABC Tooling", "14", "D25.TL.072", ""], ["SPR-2050", "Die spring 20x50 (heavy)", "die", "Yellow, ISO 10243", "ชิ้น / pcs", "ตู้ B-1", "30", "10", "60", "85", "", "7", "", ""], ["PX-SEN-M12", "Proximity sensor M12 PNP", "electrical", "", "ตัว / pcs", "ตู้ไฟฟ้า / E-cab", "3", "2", "6", "1200", "", "5", "13# 110T", ""]]); break;
+      case "export-stock": download(`spare-parts-${today()}.csv`, [[...headRow(), "สถานะ / status", "มูลค่า / value"], ...S.parts.map((p) => [...FIELDS.map((k) => p[k]), STATUS[status(p)][1], p.stock * p.unitCost])]); break;
+      case "export-reorder": download(`spare-parts-reorder-${today()}.csv`, [["รหัส / code", "ชื่อ / name", "สเปค / spec", "คงเหลือ / stock", "จุดสั่งซื้อ / min", "สูงสุด / max", "ควรสั่ง / order qty", "หน่วย / unit", "ราคาต่อหน่วย / unit cost", "รวม / total", "ผู้ขาย / supplier", "วันรอของ / lead days"], ...active().filter((p) => status(p) !== "ok").map((p) => [p.code, p.name, p.spec, p.stock, p.minStock, p.maxStock, reorderQty(p), p.unit, p.unitCost, reorderQty(p) * p.unitCost, p.supplier, p.leadDays])]); break;
+      case "export-moves": exportMoves(histRows()); break;
+      case "export-moves-all": exportMoves(S.moves); break;
+      case "do-import": doImport(b); break;
+    }
+  }
+  function exportMoves(rows) {
+    download(`spare-part-moves-${today()}.csv`, [["วันที่ / date", "เวลา / time", "ประเภท / type", "รหัส / code", "ชื่อ / name", "จำนวน / qty", "ก่อน / before", "หลัง / after", "ใช้กับ / for", "เลข / ref no", "เหตุผล / reason", "โดย / by", "หมายเหตุ / note", "ราคาต่อหน่วย / unit cost", "มูลค่า / value"],
+      ...rows.map((m) => [m.date, String(m.at || "").slice(11, 16), TYPES[m.type]?.[1] || m.type, m.code, m.name, m.qty, m.stockBefore, m.stockAfter, REF[m.refType]?.[1] || "", m.refNo, m.reason, m.by, m.note, m.unitCost, Math.abs(m.qty) * m.unitCost])]);
+  }
+  let pending = null;
+  function onInput(e) {
+    const t = e.target, id = t.id;
+    const map = { "sp-q": "q", "sp-cat": "cat", "sp-hq": "hq", "sp-htype": "htype", "sp-hfrom": "hfrom", "sp-hto": "hto" };
+    if (map[id]) { if (S[map[id]] === t.value) return; S[map[id]] = t.value; render(); return; }
+    if (id === "sp-inactive") { S.showInactive = t.checked; render(); return; }
+    if (id === "sp-file" && e.type === "change" && t.files[0]) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const box = root.querySelector("#sp-preview");
+        try {
+          pending = csvToParts(String(reader.result));
+          const codes = new Set(S.parts.map((p) => p.code.toUpperCase()));
+          const added = pending.filter((p) => !codes.has(clean(p.code).toUpperCase())).length;
+          box.innerHTML = `<p>${pending.length} แถว: ใหม่ / new ${added}, แก้ไข / update ${pending.length - added}</p><div class="sp-scroll sp-mini"><table class="sp-table"><thead><tr>${["code", "name", "category", "stock", "minStock", "unitCost"].map((k) => `<th>${FIELD_TH[k]} / ${k}</th>`).join("")}</tr></thead><tbody>${pending.slice(0, 8).map((p) => `<tr>${["code", "name", "category", "stock", "minStock", "unitCost"].map((k) => `<td>${esc(p[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div><button type="button" class="sp-btn sp-primary" data-act="do-import">⬆ นำเข้า ${pending.length} รายการ / Import ${pending.length} rows</button>`;
+        } catch (ex) { pending = null; box.innerHTML = `<p class="sp-bad">${esc(ex.message)}</p>`; }
+      };
+      reader.readAsText(t.files[0], "utf-8");
+    }
+  }
+  async function doImport(btn) {
+    const box = root.querySelector("#sp-preview");
+    if (!pending?.length) return;
+    if (!by()) { box.insertAdjacentHTML("beforeend", `<p class="sp-bad">กรุณาใส่ชื่อผู้บันทึกด้านบน / Enter your name in “Recorded by” at the top</p>`); return; }
+    btn.disabled = true; btn.textContent = "กำลังนำเข้า… / Importing…";
+    try {
+      const ans = await call("POST", { action: "importSpareParts", payload: { rows: pending, by: by() } });
+      pending = null;
+      await load();
+      root.querySelector("#sp-preview").innerHTML = `<p class="sp-ok">✓ ใหม่ / added ${ans.added} · แก้ไข / updated ${ans.updated}${ans.errorCount ? ` · ผิดพลาด / errors ${ans.errorCount}` : ""}</p>${(ans.errors || []).map((x) => `<p class="sp-bad">แถว / row ${x.row} ${esc(x.code || "")}: ${esc(x.error)}</p>`).join("")}`;
+    } catch (ex) { btn.disabled = false; btn.textContent = "⬆ ลองใหม่ / Try again"; box.insertAdjacentHTML("beforeend", `<p class="sp-bad">${esc(ex.message)}</p>`); }
+  }
+
+  // ---------- start ----------
+  window.__JRTL_SPARE_PARTS__ = { csvToParts, status, reorderQty };
+  const standaloneHost = document.getElementById("sp-app");
+  if (standaloneHost) { mount(standaloneHost, true); return; }
+  // In the app: fill the placeholder page, and give its sidebar button a bilingual name.
+  function check() {
+    document.querySelectorAll("button").forEach((b) => {
+      const n = [...b.childNodes].find((x) => x.nodeType === 3 && /Spare Part Management System/.test(x.nodeValue));
+      if (n) n.nodeValue = " ระบบอะไหล่ / Spare Parts";
+    });
+    const sec = document.querySelector(APP_SECTION);
+    if (!sec) { if (root && !document.contains(root)) root = null; return; }
+    if (sec.querySelector(".sp")) return;
+    sec.classList.add("sp-host");
+    mount(sec, false);
+  }
+  const start = () => { check(); new MutationObserver(() => requestAnimationFrame(check)).observe(document.getElementById("root") || document.body, { childList: true, subtree: true }); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();

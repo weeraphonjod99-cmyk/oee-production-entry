@@ -666,6 +666,9 @@ function doGet(e) {
     if (action === "shiftActivity") {
       return jsonResponse(Object.assign({ ok: true }, getShiftActivity_(e.parameter || {})));
     }
+    if (action === "spareParts") {
+      return jsonResponse(Object.assign({ ok: true }, getSpareParts_(e.parameter || {})));
+    }
     if (action === "repairRecords") {
       return jsonResponse({ ok: true, records: getRepairRecords_(e.parameter || {}) });
     }
@@ -813,6 +816,9 @@ function doPost(e) {
     if (body.action === "backupDieMaintenance") return jsonResponse(backupDieMaintenance_(body.payload));
     if (body.action === "saveSortingShiftReport") return jsonResponse({ ok: true, report: saveSortingShiftReport_(body.payload || {}) });
     if (body.action === "saveSortingBlock") return jsonResponse({ ok: true, saved: saveSortingBlock_(body.payload || {}) });
+    if (body.action === "saveSparePart") return jsonResponse({ ok: true, part: saveSparePart_(body.payload || {}) });
+    if (body.action === "moveSparePart") return jsonResponse(Object.assign({ ok: true }, moveSparePart_(body.payload || {})));
+    if (body.action === "importSpareParts") return jsonResponse(Object.assign({ ok: true }, importSpareParts_(body.payload || {})));
     if (body.action === "saveRepairRecord") return jsonResponse({ ok: true, record: saveRepairRecord_(body.payload || {}) });
     if (body.action === "appendLog") {
       const log = appendLog(body.payload || {});
