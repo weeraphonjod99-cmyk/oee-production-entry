@@ -190,7 +190,7 @@
       <div class="sp-tiles">${tiles.map(([l, v, k, filter]) => `<${filter ? `button type="button" data-act="filter" data-st="${filter}"` : "div"} class="sp-tile ${k}"><span>${l}</span><b>${v}</b></${filter ? "button" : "div"}>`).join("")}</div>
       <section class="sp-card"><div class="sp-card-head"><h3>ต้องสั่งซื้อ / To reorder <small>${low.length} รายการ / items</small></h3>${low.length ? `<button type="button" class="sp-btn" data-act="export-reorder">⬇ CSV ใบขอซื้อ / Purchase list CSV</button>` : ""}</div>
         ${low.length ? `<div class="sp-scroll"><table class="sp-table"><thead><tr><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">คงเหลือ / Stock</th><th class="n">จุดสั่งซื้อ / Min</th><th class="n">ควรสั่ง / Order qty</th><th>ผู้ขาย / Supplier</th><th class="n">รอของ / Lead</th><th></th></tr></thead><tbody>
-        ${low.slice(0, 50).map((p) => `<tr class="st-${status(p)}"><td data-l="รหัส / Code"><b>${esc(p.code)}</b></td><td data-l="ชื่อ / Name">${esc(p.name)}<small>${esc(p.usedFor)}</small></td><td class="n" data-l="คงเหลือ / Stock">${chip(p)} ${fmt(p.stock, 3)}</td><td class="n" data-l="จุดสั่งซื้อ / Min">${fmt(p.minStock, 3)}</td><td class="n" data-l="ควรสั่ง / Order qty"><b>${fmt(reorderQty(p), 3)}</b> ${esc(p.unit)}</td><td data-l="ผู้ขาย / Supplier">${esc(p.supplier) || "–"}</td><td class="n" data-l="รอของ / Lead">${p.leadDays ? `${fmt(p.leadDays)} วัน / d` : "–"}</td><td class="act"><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button></td></tr>`).join("")}
+        ${low.slice(0, 50).map((p) => `<tr class="st-${status(p)} sp-click" data-row-id="${esc(p.id)}" title="กดเพื่อแก้ไข / Click to edit"><td data-l="รหัส / Code"><b>${esc(p.code)}</b></td><td data-l="ชื่อ / Name">${esc(p.name)}<small>${esc(p.usedFor)}</small></td><td class="n" data-l="คงเหลือ / Stock">${chip(p)} ${fmt(p.stock, 3)}</td><td class="n" data-l="จุดสั่งซื้อ / Min">${fmt(p.minStock, 3)}</td><td class="n" data-l="ควรสั่ง / Order qty"><b>${fmt(reorderQty(p), 3)}</b> ${esc(p.unit)}</td><td data-l="ผู้ขาย / Supplier">${esc(p.supplier) || "–"}</td><td class="n" data-l="รอของ / Lead">${p.leadDays ? `${fmt(p.leadDays)} วัน / d` : "–"}</td><td class="act"><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button></td></tr>`).join("")}
         </tbody></table></div>${low.length > 50 ? `<p class="sp-more">แสดง 50 จาก / Showing 50 of ${fmt(low.length)} <button type="button" class="sp-btn" data-act="filter" data-st="low">ดูทั้งหมดในคลังอะไหล่ / See all in Stock</button></p>` : ""}` : `<p class="sp-ok">✓ ทุกรายการมีสต็อกเพียงพอ / Every part is above its minimum</p>`}
       </section>
       <div class="sp-two">
@@ -231,7 +231,7 @@
       </div>
       <p class="sp-count">${rows.length} รายการ · มูลค่า / value ${baht(rows.reduce((s, p) => s + p.stock * p.unitCost, 0))}</p>
       ${rows.length ? `<div class="sp-scroll"><table class="sp-table sp-stock"><thead><tr><th>รหัส / Code</th><th>ชื่อ · สเปค / Name · Spec</th><th>หมวด / Category</th><th>ที่เก็บ / Location</th><th class="n">คงเหลือ / Stock</th><th class="n">ต่ำสุด–สูงสุด / Min–Max</th><th class="n">ราคา / Unit cost</th><th>ใช้กับ / Used for</th><th></th></tr></thead><tbody>
-      ${rows.slice(0, S.limit).map((p) => `<tr class="st-${status(p)}${p.active ? "" : " inactive"}">
+      ${rows.slice(0, S.limit).map((p) => `<tr class="st-${status(p)}${p.active ? "" : " inactive"} sp-click" data-row-id="${esc(p.id)}" title="กดเพื่อแก้ไข / Click to edit">
         <td data-l="รหัส / Code"><b>${esc(p.code)}</b></td>
         <td data-l="ชื่อ / Name">${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
         <td data-l="หมวด / Category"><span class="sp-cat c-${esc(p.category)}">${esc(cat(p.category)[0])}<small>${esc(cat(p.category)[1])}</small></span></td>
@@ -240,7 +240,7 @@
         <td class="n" data-l="ต่ำสุด–สูงสุด / Min–Max">${fmt(p.minStock, 3)}${p.maxStock ? `–${fmt(p.maxStock, 3)}` : ""}</td>
         <td class="n" data-l="ราคา / Unit cost">${p.unitCost ? baht(p.unitCost) : "–"}</td>
         <td data-l="ใช้กับ / Used for"><small>${esc(p.usedFor) || "–"}</small></td>
-        <td class="act">${p.active ? `<button type="button" class="sp-btn sm sp-primary" data-act="move" data-type="out" data-id="${esc(p.id)}">− เบิก / Out</button><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button><button type="button" class="sp-btn sm" data-act="move" data-type="count" data-id="${esc(p.id)}" title="ตรวจนับ / Count">นับ / Count</button>` : ""}<button type="button" class="sp-btn sm" data-act="edit" data-id="${esc(p.id)}" title="แก้ไข / Edit">✎</button><button type="button" class="sp-btn sm" data-act="card" data-id="${esc(p.id)}" title="ประวัติ / History">🕘</button></td>
+        <td class="act"><button type="button" class="sp-btn sm sp-edit" data-act="edit" data-id="${esc(p.id)}">✎ แก้ไข / Edit</button>${p.active ? `<button type="button" class="sp-btn sm sp-primary" data-act="move" data-type="out" data-id="${esc(p.id)}">− เบิก / Out</button><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button><button type="button" class="sp-btn sm" data-act="move" data-type="count" data-id="${esc(p.id)}" title="ตรวจนับ / Count">นับ / Count</button>` : ""}<button type="button" class="sp-btn sm" data-act="card" data-id="${esc(p.id)}" title="ประวัติ / History">🕘</button></td>
       </tr>`).join("")}</tbody></table></div>${rows.length > S.limit ? `<p class="sp-more">แสดง / Showing ${fmt(S.limit)} จาก / of ${fmt(rows.length)} <button type="button" class="sp-btn" data-act="more">แสดงเพิ่ม / Show more</button> · ค้นหาเพื่อกรองให้แคบลง / Search to narrow down</p>` : ""}` : `<p class="sp-empty">ไม่พบรายการ / No matching parts</p>`}`;
   }
   function gauge(p) {
@@ -331,13 +331,16 @@
   const dlg = () => root.querySelector("#sp-dialog");
   function openDialog(html, onSubmit) {
     const d = dlg(), form = d.querySelector("form");
-    form.innerHTML = html + `<p class="sp-derr" role="alert"></p>`;
+    const needBy = !by() && /value="ok"/.test(html);
+    form.innerHTML = html.replace(/(<div class="sp-dbtns">)/, needBy ? `<label class="sp-f sp-byf"><span>ผู้บันทึก (ชื่อคุณ) / Recorded by (your name) *</span><input name="_by" maxlength="120" autocomplete="name" required></label>$1` : "$1") + `<p class="sp-derr" role="alert"></p>`;
     form.onsubmit = async (e) => {
       if (e.submitter?.value === "cancel") return;
       e.preventDefault();
       const err = form.querySelector(".sp-derr"), btn = form.querySelector('button[value="ok"]');
       err.textContent = "";
-      if (!by()) { err.textContent = "กรุณาใส่ชื่อผู้บันทึกด้านบน / Enter your name in “Recorded by” at the top"; return; }
+      const typed = clean(form.elements._by?.value);
+      if (typed) { root.querySelector("#sp-by").value = typed; try { localStorage.setItem(BY_KEY, typed); } catch {} }
+      if (!by()) { err.textContent = "กรุณาใส่ชื่อผู้บันทึก / Enter your name in “Recorded by”"; form.elements._by?.focus(); return; }
       btn.disabled = true; const old = btn.textContent; btn.textContent = "กำลังบันทึก… / Saving…";
       try { await onSubmit(form); d.close(); render(); }
       catch (ex) { err.textContent = ex.message; }
@@ -453,7 +456,12 @@
   // ---------- events ----------
   function onClick(e) {
     const b = e.target.closest("button[data-tab], button[data-act]");
-    if (!b || !root.contains(b)) return;
+    if (!b) {
+      const tr = e.target.closest("tr[data-row-id]");
+      if (tr && root.contains(tr) && !e.target.closest("a, input, select, textarea") && !String(getSelection?.() || "")) partDialog(tr.dataset.rowId);
+      return;
+    }
+    if (!root.contains(b)) return;
     if (b.dataset.tab) { S.tab = b.dataset.tab; render(); return; }
     const id = b.dataset.id;
     switch (b.dataset.act) {
