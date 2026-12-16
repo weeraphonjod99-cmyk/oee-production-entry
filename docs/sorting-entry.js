@@ -4,7 +4,9 @@
   "use strict";
   const API = "https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec";
   const SIGN_HOURS = 12;
-  const BLOCK_MIN = 120;
+  // Report slots (shift-slots.js), the same as the press time sheet: 08:00–10:00, 10:00–12:00, 13:00–15:00,
+  // 15:00–17:00, 17:30–20:00; night 20:00–22:00, 22:00–00:00, 01:00–03:00, 03:00–05:00, 05:30–08:00.
+  const SLOTS = window.JRTL_SHIFT_SLOTS, NB = SLOTS.COUNT;
 
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
@@ -42,7 +44,9 @@
     return { date: n.minute < 480 ? addDays(n.date, -1) : n.date, shift: "night" };
   };
   const base = (shift) => (shift === "night" ? 1200 : 480);
-  const blocksOf = (shift) => Array.from({ length: 6 }, (_, i) => { const from = base(shift) + i * BLOCK_MIN; return { i, label: `${clock(from)}–${clock(from + BLOCK_MIN)}` }; });
+  const blocksOf = (shift) => SLOTS.slots(shift);
+  // Minutes on the shift line now (night times after midnight + 1440).
+  const nowOnShift = (shift) => { const m = bkk().minute; return shift === "night" && m < 480 ? m + 1440 : m; };
   const shiftLabel = (s) => (s === "night" ? "กลางคืน / Night 20:00–08:00" : "กลางวัน / Day 08:00–20:00");
   const dateLabel = (d) => { const [y, m, day] = String(d).split("-"); return y ? `${day}/${m}/${y}` : d; };
   const setStatus = (text, kind = "") => { const el = $("status"); el.textContent = text; el.className = `status ${kind}`; };
@@ -117,22 +121,33 @@
   }
 
   // ---------- blocks ----------
-  const subId = (date, shift, i) => `srt-${date.replace(/-/g, "")}-${shift}-${slug}-${i}`;
+  // "-s<i>" = a report slot; ids ending in a bare number were the older six 2-hour blocks.
+  const subId = (date, shift, i) => `srt-${date.replace(/-/g, "")}-${shift}-${slug}-s${i}`;
+  // Slot of a submission sent from another link or with the older blocks: the middle of its time range.
+  const slotOfRow = (r, shift) => {
+    const lbl = /^(\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2})$/.exec(String(r.block || ""));
+    const f = SLOTS.onShift(lbl ? lbl[1] : r.startTime, shift); let t = SLOTS.onShiftEnd(lbl ? lbl[2] : r.endTime, shift);
+    if (f === null) return -1; if (t === null || t <= f) t = t === null ? f : t + 1440;
+    return SLOTS.indexAt(Math.floor((f + t) / 2), shift);
+  };
+  const foreignOf = (i) => { const date = $("date").value, shift = $("shift").value, ours = new Set(blocksOf(shift).map((b) => subId(date, shift, b.i)));
+    const bySub = new Map(); sent.filter((r) => !ours.has(r.submissionId)).forEach((r) => { if (!bySub.has(r.submissionId)) bySub.set(r.submissionId, []); bySub.get(r.submissionId).push(r); });
+    return [...bySub.values()].filter((list) => slotOfRow(list[0], shift) === i); };
   const draftKey = (date, shift) => `jrtl-sorting-draft:${group.toLowerCase()}:${date}:${shift}`;
   const readDrafts = () => { try { return JSON.parse(localStorage.getItem(draftKey($("date").value, $("shift").value)) || "{}"); } catch { return {}; } };
   const writeDraft = (i, data) => { const all = readDrafts(); if (data) all[i] = data; else delete all[i]; try { localStorage.setItem(draftKey($("date").value, $("shift").value), JSON.stringify(all)); } catch {} };
   // A block's sent rows: by its id, or by its time label (rows sent from another link or device still count).
   const sentOf = (i) => {
-    const date = $("date").value, shift = $("shift").value, id = subId(date, shift, i), label = blocksOf(shift)[i]?.label;
+    const date = $("date").value, shift = $("shift").value, id = subId(date, shift, i);
     const own = sent.filter((r) => r.submissionId === id);
     if (own.length) return own;
-    // Rows sent from another link (another id): same time label, or a start time inside this block (time edited).
-    const ours = new Set(blocksOf(shift).map((b) => subId(date, shift, b.i))), from = base(shift) + i * BLOCK_MIN;
-    const inBlock = (t) => { const m = /^(\d{2}):(\d{2})/.exec(String(t || "")); return !!m && (+m[1] * 60 + +m[2] - from + 1440) % 1440 < BLOCK_MIN; };
-    const others = sent.filter((r) => !ours.has(r.submissionId));
-    const byLabel = others.filter((r) => String(r.block || "").replace("-", "–") === label);
-    return byLabel.length ? byLabel : others.filter((r) => inBlock(r.startTime));
+    // Rows sent from another link or with the older 2-hour blocks: the slot holding the middle of their time.
+    return foreignOf(i).flat();
   };
+  // The id a slot is sent with: its own, or the one older/other submission shown in it (so a resend replaces it).
+  const sendIdOf = (i) => { const date = $("date").value, shift = $("shift").value, id = subId(date, shift, i);
+    if (sent.some((r) => r.submissionId === id)) return id;
+    const f = foreignOf(i); return f.length === 1 ? f[0][0].submissionId : f.length ? null : id; };
   const emptyRow = (start = "", end = "") => ({ start, end, partNo: "", sortedQty: "", ngQty: "", goodQty: "", ngReason: "", workers: "" });
   const clockMin = (t) => { const m = /^(\d{2}):(\d{2})$/.exec(String(t || "")); return m ? +m[1] * 60 + +m[2] : null; };
   // Minutes from the block's start (across midnight); each part row's time must sit inside the block.
@@ -142,8 +157,8 @@
     const cur = currentShift(), date = $("date").value, shift = $("shift").value;
     if (sentOf(i).length) return "sent";
     if (date !== cur.date || shift !== cur.shift) return `${date}${shift === "night" ? 2 : 1}` < `${cur.date}${cur.shift === "night" ? 2 : 1}` ? "missing" : "future";
-    const off = (bkk().minute - base(shift) + 1440) % 1440, start = i * BLOCK_MIN;
-    return off < start ? "future" : off < start + BLOCK_MIN ? "now" : "missing";
+    const m = nowOnShift(shift), b = blocksOf(shift)[i];
+    return m < b.binFrom ? "future" : m < b.to ? "now" : "missing";
   }
   const CHIP = { sent: ["sent", "ส่งแล้ว / Sent"], now: ["now", "ช่วงนี้ / Now"], missing: ["missing", "ยังไม่ส่ง / Not sent"], future: ["", "ยังไม่ถึง / Upcoming"] };
 
@@ -268,12 +283,12 @@
   }
   function renderKpis() {
     const sorted = sent.reduce((a, r) => a + num(r.sortedQty), 0), ng = sent.reduce((a, r) => a + num(r.ngQty), 0), good = sent.reduce((a, r) => a + num(r.goodQty), 0);
-    const blocksSent = new Set(sent.map((r) => r.submissionId)).size;
+    const blocksSent = blocksOf($("shift").value).filter((b) => sentOf(b.i).length).length;
     $("kpis").innerHTML = [
       ["คัดแล้ว / Sorted", fmt(sorted), "ชิ้น / pcs"],
       ["งานดี / Good", fmt(good), "ชิ้น / pcs"],
       ["NG", fmt(ng), sorted ? `${fmt(ng / sorted * 100, 1)}% ของที่คัด / of sorted` : "—"],
-      ["ช่วงที่ส่งแล้ว / Blocks sent", `${blocksSent}/6`, shiftLabel($("shift").value)],
+      ["ช่วงที่ส่งแล้ว / Blocks sent", `${blocksSent}/${NB}`, shiftLabel($("shift").value)],
     ].map(([l, v, s]) => `<div class="kpi"><span>${l}</span><strong>${v}</strong><small>${s}</small></div>`).join("");
   }
 
@@ -292,6 +307,8 @@
   async function sendBlock(el) {
     const i = +el.dataset.i, data = readBlock(el), btn = el.querySelector("[data-send]");
     if (!signer) return showSignin();
+    const sendId = sendIdOf(i);
+    if (!sendId) return setStatus("ช่วงนี้มีรายงานรูปแบบเดิม 2 รอบ แก้ไขที่นี่ไม่ได้ / This slot holds two reports from the older 2-hour blocks and cannot be resent here", "error");
     const rows = data.rows.filter((r) => r.partNo || num(r.sortedQty) || num(r.ngQty));
     if (!rows.length) return setStatus("กรุณากรอกอย่างน้อย 1 งาน / Enter at least one part", "error");
     for (const r of rows) {
@@ -312,7 +329,7 @@
     btn.disabled = true; setStatus(`กำลังส่ง ${b.label}${ph.add.length ? ` พร้อมรูป ${ph.add.length} รูป` : ""}… / Sending…`);
     try {
       await post({ action: "saveSortingBlock", payload: {
-        submissionId: subId($("date").value, $("shift").value, i), date: $("date").value, shift: $("shift").value, group, block: b.label,
+        submissionId: sendId, date: $("date").value, shift: $("shift").value, group, block: b.label,
         employeeId: signer.id, employeeName: signer.name, problem: data.problem, note: data.note,
         keepPhotoIds: ph.keep, photos: ph.add,
         rows: rows.map((r) => ({ ...r, productName: productName(r.partNo) })),
@@ -345,7 +362,7 @@
   const shiftStarted = () => stateOf(0) !== "future" || sent.length > 0;
   const lastBlockReached = () => { const cur = currentShift(), date = $("date").value, shift = $("shift").value;
     if (date !== cur.date || shift !== cur.shift) return `${date}${shift === "night" ? 2 : 1}` < `${cur.date}${cur.shift === "night" ? 2 : 1}`;
-    return (bkk().minute - base(shift) + 1440) % 1440 >= 5 * BLOCK_MIN; };
+    return nowOnShift(shift) >= blocksOf(shift)[NB - 1].binFrom; };
   const stamp = (iso) => { if (!iso) return ""; const d = new Date(iso); if (isNaN(d)) return String(iso); const b = bkk(d); return `${dateLabel(b.date)} ${b.time}`; };
   function renderClose() {
     const el = $("close-shift"); if (!el) return;
@@ -355,7 +372,7 @@
       el.className = `close-shift done${stale ? " stale" : ""}`;
       el.innerHTML = `<div class="cs-head"><b>${stale ? "⚠ มีการแก้ไขหลังปิดกะ กด “บันทึกใหม่” / Edited after closing, tap “Save again”" : "✔ บันทึกใบรายงานกะแล้ว / Shift report saved"}</b><div class="cs-actions"><button type="button" class="button small" data-open-report>⤓ เปิดใบรายงาน / Open report</button>${viewOnly ? "" : `${unlocked ? "" : `<button type="button" class="button small" data-unlock>🔓 เปิดแก้ไข / Reopen to edit</button>`}<button type="button" class="button small${stale ? " good" : ""}" data-close>บันทึกใหม่ / Save again</button>`}</div></div>
         ${!viewOnly && !unlocked ? `<div class="cs-msg">🔒 กะนี้ปิดแล้ว แก้ไขไม่ได้จนกว่าจะกด “เปิดแก้ไข” / This shift is closed; tap “Reopen to edit” to change it</div>` : ""}
-        <div class="cs-msg">ปิดกะโดย / Closed by ${esc(report.closedByName)}${report.closedById ? ` (${esc(report.closedById)})` : ""} · ${esc(stamp(report.closedAt))} · ส่งแล้ว / Sent ${esc(report.blocksSent)}/6${report.missingBlocks ? ` · ไม่ได้ส่ง / Not sent: ${esc(report.missingBlocks)}` : ""}${report.note ? `<br>หมายเหตุ / Note: ${esc(report.note)}` : ""}</div>`;
+        <div class="cs-msg">ปิดกะโดย / Closed by ${esc(report.closedByName)}${report.closedById ? ` (${esc(report.closedById)})` : ""} · ${esc(stamp(report.closedAt))} · ส่งแล้ว / Sent ${esc(report.blocksSent)}/${NB}${report.missingBlocks ? ` · ไม่ได้ส่ง / Not sent: ${esc(report.missingBlocks)}` : ""}${report.note ? `<br>หมายเหตุ / Note: ${esc(report.note)}` : ""}</div>`;
       return;
     }
     el.className = "close-shift";
