@@ -4,6 +4,10 @@
 //    become the spelling used most often across all machines;
 //  - on one machine, a rarely used Part No. that is the start of the only other Part No. run with the same
 //    Tooling No. (TM-860 with Q24.TS.020, where TM-860A-1 is the usual part) becomes that Part No.
+//  - a Part No. that the Production Capacity master does not list for that machine becomes the master's Part No.
+//    when exactly one master Part No. of the machine starts with it (TM-860 -> TM-860A-1) or differs from it by
+//    one missing character (0135-080005 -> 0135-0800005), so the record gets its target. A product name that is just the
+//    old Part No. becomes the machine's usual name for the new part (else the master's name).
 // GET ?action=cleanupPartSpellings lists what would change; &apply=1 writes it to the machine sheets,
 // production_logs, time_sheet_entries, the shift block sheet and tooling_shots.
 // New submissions are corrected the same way by canonicalizeSubmissionParts_ (called from appendLog).
@@ -65,7 +69,7 @@ function planPartSpellingFixes_(machines) {
         if (longer.length === 1) prefix[a] = longer[0];
       });
     });
-    const finalPart = function(v) { const p = canonPart(v); return prefix[p] || p; };
+    const finalPart = function(v) { const p = prefix[canonPart(v)] || canonPart(v); return capacityPartFor_(m.capacity, p) || p; };
     m.rows.forEach(function(r) {
       const part = finalPart(r.partNo);
       if (part) partSpellingTally_(names, partSpellingKey_(part) + "\u0001" + partSpellingKey_(r.productName), clean(r.productName));
@@ -82,13 +86,82 @@ function planPartSpellingFixes_(machines) {
       if (clean(oldTool) && newTool !== oldTool) plan.tool[oldTool] = newTool;
       const oldName = String(r.productName == null ? "" : r.productName);
       const bucket = names[partSpellingKey_(newPart) + "\u0001" + partSpellingKey_(oldName)];
-      const newName = bucket ? partSpellingBest_(bucket) : clean(oldName);
+      let newName = bucket ? partSpellingBest_(bucket) : clean(oldName);
+      if (newPart && newPart !== oldPart && partSpellingKey_(oldName) === partSpellingKey_(oldPart)) {
+        newName = usualPartName_(names, newPart, m.capacity) || newName;
+      }
       if (newPart && clean(oldName) && newName !== oldName) plan.name[newPart + "\u0001" + oldName] = newName;
     });
     delete m.finalPart;
     if (Object.keys(plan.part).length || Object.keys(plan.tool).length || Object.keys(plan.name).length) plans[m.id] = plan;
   });
   return plans;
+}
+
+// Machine names compared without spaces and punctuation: the master writes "13#-110T" and "SW7 LC /NLC BOX".
+function capacityMachineKey_(name) {
+  return String(name == null ? "" : name).toLowerCase().replace(/[^0-9a-z#\u0e00-\u0e7f]/g, "");
+}
+
+// Production Capacity master Part Nos. per machine: { "<machine key>": [{ partNo, productName }] }.
+function capacityPartsByMachine_() {
+  try {
+    const out = {};
+    (getPublicProductionCapacityData({}).machines || []).forEach(function(m) {
+      const list = out[capacityMachineKey_(m.machineName)] || (out[capacityMachineKey_(m.machineName)] = []);
+      (m.records || []).forEach(function(r) {
+        const part = String(r.partNo == null ? "" : r.partNo).trim();
+        if (part) list.push({ partNo: part, productName: String(r.productName == null ? "" : r.productName).trim() });
+      });
+    });
+    return out;
+  } catch (e) {
+    console.warn("capacityPartsByMachine_: " + (e && e.message));
+    return {};
+  }
+}
+
+// One character missing or extra (0135-080005 / 0135-0800005). A changed character is a different part or
+// revision (SB-092B-1-1 / SB-092B-1-2, 5038788-AB / 5038788-AC), so it never matches.
+function partEditDistanceIsOne_(a, b) {
+  if (Math.abs(a.length - b.length) !== 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) === 1;
+}
+
+// The master's Part No. for a record's Part No. that the master does not list for this machine; "" when none
+// or more than one master Part No. fits.
+function capacityPartFor_(capacity, partNo) {
+  const key = partSpellingKey_(partNo);
+  if (!key || !capacity || !capacity.length) return "";
+  const byKey = {};
+  capacity.forEach(function(c) { const k = partSpellingKey_(c.partNo); if (k && !byKey[k]) byKey[k] = c.partNo; });
+  if (byKey[key]) return "";
+  const keys = Object.keys(byKey);
+  const prefix = key.length >= 4 ? keys.filter(function(k) { return k.indexOf(key) === 0; }) : [];
+  if (prefix.length === 1) return byKey[prefix[0]];
+  if (prefix.length > 1) return "";
+  const near = key.length >= 6 ? keys.filter(function(k) { return k.length >= 6 && partEditDistanceIsOne_(key, k); }) : [];
+  return near.length === 1 ? byKey[near[0]] : "";
+}
+
+// Most-used product name for a Part No. in this machine's history, else the capacity master's name.
+function usualPartName_(names, part, capacity) {
+  const pk = partSpellingKey_(part);
+  let best = "", count = 0;
+  Object.keys(names || {}).forEach(function(k) {
+    const parts = k.split("\u0001");
+    if (parts[0] !== pk || !parts[1] || parts[1] === pk) return;
+    Object.keys(names[k]).forEach(function(n) { if (names[k][n] > count) { best = n; count = names[k][n]; } });
+  });
+  if (best) return best;
+  const hit = (capacity || []).filter(function(c) { return partSpellingKey_(c.partNo) === pk && c.productName; })[0];
+  return hit ? hit.productName : "";
 }
 
 // Applies one machine's plan to a row object; returns the fields that change.
@@ -137,7 +210,8 @@ function cleanupPartSpellings_(params) {
       const read = readMachinePartRows_(sheet);
       machines.push({ id: String(machine.id), name: String(machine.name), sheet: sheet, layout: read.layout, tooling: read.tooling, rows: read.rows });
     });
-    const plans = planPartSpellingFixes_(machines.map(function(m) { return { id: m.id, rows: m.rows }; }));
+    const capacity = capacityPartsByMachine_();
+    const plans = planPartSpellingFixes_(machines.map(function(m) { return { id: m.id, rows: m.rows, capacity: capacity[capacityMachineKey_(m.name)] || [] }; }));
     const changes = [];
     const setText = function(sheet, row, col, value) { if (apply) sheet.getRange(row, col).setNumberFormat("@").setValue(value); };
 
@@ -209,14 +283,15 @@ function canonicalizeSubmissionParts_(payload) {
     if (!payload || !String(payload.partNo || "").trim()) return payload;
     const sheet = findOeeMachineSheet(getWorkbook(), String(payload.machineName || ""), String(payload.machineId || ""));
     if (!sheet) return payload;
-    return canonicalizeSubmissionPartsFromRows_(payload, readMachinePartRows_(sheet).rows);
+    const capacity = capacityPartsByMachine_()[capacityMachineKey_(payload.machineName || sheet.getName())] || [];
+    return canonicalizeSubmissionPartsFromRows_(payload, readMachinePartRows_(sheet).rows, capacity);
   } catch (e) {
     console.warn("canonicalizeSubmissionParts_: " + (e && e.message));
     return payload;
   }
 }
 
-function canonicalizeSubmissionPartsFromRows_(payload, rows) {
+function canonicalizeSubmissionPartsFromRows_(payload, rows, capacity) {
   const out = Object.assign({}, payload);
   const tools = {}, parts = {}, names = {}, toolParts = {};
   rows.forEach(function(r) {
@@ -239,6 +314,13 @@ function canonicalizeSubmissionPartsFromRows_(payload, rows) {
   } else if (pk && tk && toolParts[tk]) {
     const longer = Object.keys(toolParts[tk]).filter(function(p) { const k = partSpellingKey_(p); return k !== pk && k.indexOf(pk) === 0; });
     if (longer.length === 1) out.partNo = longer[0];
+  }
+  const before = out.partNo, master = capacityPartFor_(capacity, out.partNo);
+  if (master) {
+    out.partNo = master;
+    if (partSpellingKey_(out.productName) === partSpellingKey_(before) || !String(out.productName || "").trim()) {
+      out.productName = usualPartName_(names, master, capacity) || out.productName;
+    }
   }
   const nk = partSpellingKey_(out.partNo) + "\u0001" + partSpellingKey_(out.productName);
   if (names[nk]) out.productName = partSpellingBest_(names[nk]);

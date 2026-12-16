@@ -1531,7 +1531,8 @@ function findProductionCapacity(report) {
       if (key === "meetingMinutes" && !manualMeeting) value = Math.max(value - 130, 0);
       return sum + value;
     }, 0);
-    const minutes = Number(log.workMinutes || 0) || Number(log.normalMinutes || 0) + downtime;
+    // Target time = planned production time: working time − planned stop (X).
+    const minutes = typeof globalThis.__JRTL_PPT_OF__ === "function" ? globalThis.__JRTL_PPT_OF__(log) : Math.max((Number(log.workMinutes || 0) || Number(log.normalMinutes || 0) + downtime) - Number(log.plannedStopMinutes || 0), 0);
     return minutes > 0 && Number.isFinite(minutes) ? rates[0] * minutes : null;
   }
     function findProductionLogs(report) {

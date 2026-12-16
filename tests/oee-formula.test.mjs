@@ -32,3 +32,41 @@ test("mixed Part No. periods weight P by each part's ideal time, not by an avera
   const crossCheck = (5300 / 20 + 800 / 10) / 600;
   assert.ok(Math.abs(m.oee - crossCheck) < 1e-9, `${m.oee} vs ${crossCheck}`);
 });
+
+test("planned stop (X) is outside planned time: not in the target, PPT or availability", () => {
+  // 10.5 h shift = 630 min: 400 run, 60 inspection, 50 repair, 120 planned stop → PPT 510 min.
+  const row = context.normalizeKpiLog({ ...example, workMinutes: 630, normalMinutes: 400, inspectionMinutes: 60,
+    equipmentRepairMinutes: 50, plannedStopMinutes: 120, goodQty: 7000, ngQty: 0 }, {});
+  assert.equal(row.plannedMinutes, 510);
+  assert.equal(row.targetQty, 20 * 510);
+  assert.ok(Math.abs(row.availability - 400 / 510) < 1e-9);
+  assert.equal(row.downtimeMinutes, 110);
+  assert.ok(Math.abs(row.oee - (7000 / 20) / 510) < 1e-9);
+  const m = context.aggregateKpiRows([row]);
+  assert.ok(Math.abs(m.availability - 400 / 510) < 1e-9);
+  assert.ok(Math.abs(m.oee - row.oee) < 1e-9);
+});
+
+test("machine sheet formulas: total time excludes planned stop, OEE = P × Q × A", () => {
+  const fake = { normalMinutes: 21, theoreticalEffectiveTime: 36, totalProductionTime: 37, equipmentUtilizationRate: 38, passRate: 39, timeUtilizationRate: 40, oeeRate: 41, totalQty: 33, theoreticalImpulse: 34, cavityQty: 35, goodQty: 30, ngQty: 31 };
+  const total = context.buildTotalProductionTimeFormula(4, fake);
+  assert.ok(!/\+MAX\(AC4/.test(total), total); // planned stop AC is not added
+  assert.ok(total.includes("630-MAX(AC4,0)"), total); // capped at 630 − X
+  assert.ok(total.includes("AB4"), total);
+  assert.equal(context.buildOeeRateFormula(4, fake), "=IFERROR(AL4*AM4*AN4,0)");
+});
+
+test("one machine-shift never plans more than 630 − planned stop; records are scaled together", () => {
+  const base = { ...example, equipmentRepairMinutes: 0, ngQty: 0 };
+  const logs = context.dedupeKpiLogs([
+    { ...base, partNo: "P1", workMinutes: 400, normalMinutes: 300, inspectionMinutes: 100, goodQty: 5000 },
+    { ...base, partNo: "P2", workMinutes: 360, normalMinutes: 300, plannedStopMinutes: 60, goodQty: 5000 },
+  ], {});
+  // Recorded without X: 400 + 300 = 700 > 630 − 60 = 570 → scaled by 570 / 700.
+  const planned = logs.reduce((sum, log) => sum + log.plannedMinutes, 0);
+  assert.ok(Math.abs(planned - 570) < 1e-9, String(planned));
+  assert.ok(Math.abs(logs.reduce((s, l) => s + l.targetQty, 0) - 20 * 570) < 1e-6);
+  // A shift within the plan is left as recorded.
+  const ok = context.dedupeKpiLogs([{ ...base, workMinutes: 500, normalMinutes: 500, goodQty: 5000 }], {});
+  assert.equal(ok[0].plannedMinutes, 500);
+});

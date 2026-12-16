@@ -4802,9 +4802,11 @@ function buildTotalProductionTimeFormula(row, layout) {
     "MAX(" + columnToLetter(downtimeColumn + 4) + row + ",0)",
     "MAX(" + columnToLetter(downtimeColumn + 5) + row + ",0)",
     "MAX(" + columnToLetter(downtimeColumn + 6) + row + ",0)",
-    "MAX(" + columnToLetter(downtimeColumn + 7) + row + ",0)",
+    // downtimeColumn + 7 is planned stop (X): not part of planned production time.
   ];
-  return "=IFERROR(" + cells.join("+") + ",0)";
+  // Never more than the 10.5-hour shift plan minus planned stop (630 − X).
+  const plannedStop = columnToLetter(downtimeColumn + 7) + row;
+  return "=IFERROR(MIN(" + cells.join("+") + ",MAX(" + KPI_SHIFT_PLAN_MINUTES + "-MAX(" + plannedStop + ",0),0)),0)";
 }
 
 function buildEquipmentUtilizationRateFormula(row, layout) {
@@ -4828,9 +4830,11 @@ function buildTimeUtilizationRateFormula(row, layout) {
     ",0)";
 }
 
+// OEE = A × P × Q (JRTL-PRD-PRO-OEE-001): performance × quality × availability.
 function buildOeeRateFormula(row, layout) {
   return "=IFERROR(" +
-    columnToLetter(layout.passRate) + row +
+    columnToLetter(layout.equipmentUtilizationRate) + row +
+    "*" + columnToLetter(layout.passRate) + row +
     "*" + columnToLetter(layout.timeUtilizationRate) + row +
     ",0)";
 }
@@ -5178,8 +5182,7 @@ function dedupeKpiLogs(rawLogs, capacityLookup) {
     map[key] = map[key] ? preferKpiLog(map[key], log) : log;
   });
 
-  return Object.keys(map)
-    .map(function(key) { return map[key]; })
+  return capKpiShiftPlan_(Object.keys(map).map(function(key) { return map[key]; }))
     .sort(function(a, b) {
       return (
         a.date.localeCompare(b.date) ||
@@ -5188,6 +5191,38 @@ function dedupeKpiLogs(rawLogs, capacityLookup) {
         a.step.localeCompare(b.step, undefined, { numeric: true })
       );
     });
+}
+
+// Planned time of one machine in one shift = everything recorded except planned stop (X), but never more than
+// the 10.5-hour shift plan minus that shift's planned stop. When the records of a shift add up to more, each
+// record's planned time (and its target) is scaled down so the shift total equals the cap.
+const KPI_SHIFT_PLAN_MINUTES = 630;
+function capKpiShiftPlan_(logs) {
+  const groups = {};
+  logs.forEach(function(log) {
+    const key = [log.date, log.shift, log.machineId].join("|");
+    const group = groups[key] || (groups[key] = { planned: 0, stop: 0, logs: [] });
+    group.planned += log.plannedMinutes;
+    group.stop += log.plannedStopMinutes;
+    group.logs.push(log);
+  });
+  Object.keys(groups).forEach(function(key) {
+    const group = groups[key];
+    const cap = Math.max(KPI_SHIFT_PLAN_MINUTES - group.stop, 0);
+    if (!(group.planned > cap) || group.planned <= 0) return;
+    const factor = cap / group.planned;
+    group.logs.forEach(function(log) {
+      log.plannedMinutes *= factor;
+      log.targetQty *= factor;
+      log.gapQty = log.actualOutput - log.targetQty;
+      log.kpi = log.targetQty > 0 ? log.actualOutput / log.targetQty : 0;
+      log.availability = log.plannedMinutes > 0 ? log.normalMinutes / log.plannedMinutes : 0;
+      log.oee = log.availability * log.performance * log.quality;
+      if (log.speedWorkMinutes > 0) log.speedWorkMinutes = log.plannedMinutes;
+      log.shiftPlanCapped = true;
+    });
+  });
+  return logs;
 }
 
 function normalizeKpiLog(raw, capacityLookup) {
@@ -5210,6 +5245,10 @@ function normalizeKpiLog(raw, capacityLookup) {
   ]);
   const rawNormalMinutes = numberValue(raw.normalMinutes);
   const normalMinutes = rawNormalMinutes > 0 ? rawNormalMinutes : Math.max(workMinutes - downtimeMinutes, 0);
+  // Planned production time (PPT) = working time − planned stop (X). Every other stop (inspection, repair,
+  // changeover, meeting, ...) stays in the plan; planned stop is not part of the target or of availability.
+  const plannedStopMinutes = Math.min(numberValue(raw.plannedStopMinutes), workMinutes);
+  const plannedMinutes = Math.max(workMinutes - plannedStopMinutes, 0);
   const machineId = normalizeKpiText(raw.machineId || raw.machineName, "unknown");
   const machineName = normalizeKpiText(raw.machineName, "Unknown machine");
   const productName = normalizeKpiText(raw.productName, "-");
@@ -5230,11 +5269,11 @@ function normalizeKpiLog(raw, capacityLookup) {
     stepKey: stepKey,
   });
   const speedPcsPerMinute = capacity ? capacity.speedPcsPerMinute : fallbackSpeed;
-  const targetQty = speedPcsPerMinute * workMinutes;
+  const targetQty = speedPcsPerMinute * plannedMinutes;
   const actualOutput = goodQty + ngQty + testQty;
   const target8h = capacity ? capacity.target8h : speedPcsPerMinute * 480;
   const kpi = targetQty > 0 ? actualOutput / targetQty : 0;
-  const availability = workMinutes > 0 ? normalMinutes / workMinutes : 0;
+  const availability = plannedMinutes > 0 ? normalMinutes / plannedMinutes : 0;
   const quality = goodQty + ngQty > 0 ? goodQty / (goodQty + ngQty) : 0;
   // OEE = A × P × Q (JRTL-PRD-PRO-OEE-001). kpi (output ÷ speed × work time) already includes A, so it is not
   // multiplied by A again. idealMinutes = Total ÷ ideal rate, summed per Part No. for mixed-model periods.
@@ -5258,8 +5297,10 @@ function normalizeKpiLog(raw, capacityLookup) {
     stepKey: stepKey,
     source: normalizeKpiText(raw.source, "unknown"),
     workMinutes: workMinutes,
+    plannedMinutes: plannedMinutes,
+    plannedStopMinutes: plannedStopMinutes,
     normalMinutes: normalMinutes,
-    downtimeMinutes: downtimeMinutes,
+    downtimeMinutes: Math.max(downtimeMinutes - plannedStopMinutes, 0),
     machineSpeed: machineSpeed,
     cavityQty: cavityQty,
     speedPcsPerMinute: speedPcsPerMinute,
@@ -5277,7 +5318,7 @@ function normalizeKpiLog(raw, capacityLookup) {
     idealMinutes: idealMinutes,
     speedNormalMinutes: speedPcsPerMinute > 0 ? normalMinutes : 0,
     goodIdealMinutes: goodIdealMinutes,
-    speedWorkMinutes: speedPcsPerMinute > 0 ? workMinutes : 0,
+    speedWorkMinutes: speedPcsPerMinute > 0 ? plannedMinutes : 0,
     oee: availability * performance * quality,
     speedSource: capacity ? capacity.source : (machineSpeed >= 1000 ? "machineSpeed / 480" : "machineSpeed x cavityQty"),
     createdAt: normalizeKpiText(raw.createdAt),
@@ -5476,6 +5517,7 @@ function aggregateKpiRows(rows) {
     firstDate: "",
     lastDate: "",
     workMinutes: 0,
+    plannedMinutes: 0,
     normalMinutes: 0,
     downtimeMinutes: 0,
     targetQty: 0,
@@ -5490,6 +5532,7 @@ function aggregateKpiRows(rows) {
   };
   rows.forEach(function(row) {
     metrics.workMinutes += row.workMinutes;
+    metrics.plannedMinutes += row.plannedMinutes != null ? row.plannedMinutes : row.workMinutes;
     metrics.normalMinutes += row.normalMinutes;
     metrics.downtimeMinutes += row.downtimeMinutes;
     metrics.targetQty += row.targetQty;
@@ -5504,11 +5547,11 @@ function aggregateKpiRows(rows) {
     if (!metrics.firstDate || row.date < metrics.firstDate) metrics.firstDate = row.date;
     if (!metrics.lastDate || row.date > metrics.lastDate) metrics.lastDate = row.date;
   });
-  metrics.speedPcsPerMinute = metrics.workMinutes > 0 ? metrics.targetQty / metrics.workMinutes : 0;
+  metrics.speedPcsPerMinute = metrics.plannedMinutes > 0 ? metrics.targetQty / metrics.plannedMinutes : 0;
   metrics.target8h = metrics.speedPcsPerMinute * 480;
   metrics.gapQty = metrics.actualOutput - metrics.targetQty;
   metrics.kpi = metrics.targetQty > 0 ? metrics.actualOutput / metrics.targetQty : 0;
-  metrics.availability = metrics.workMinutes > 0 ? metrics.normalMinutes / metrics.workMinutes : 0;
+  metrics.availability = metrics.plannedMinutes > 0 ? metrics.normalMinutes / metrics.plannedMinutes : 0;
   metrics.quality = metrics.goodQty + metrics.ngQty > 0 ? metrics.goodQty / (metrics.goodQty + metrics.ngQty) : 0;
   metrics.performance = metrics.speedNormalMinutes > 0 ? metrics.idealMinutes / metrics.speedNormalMinutes : 0;
   // Mixed Part No.: OEE = Σ(ICT × Good) ÷ Σ PPT (procedure section 8); for one part this equals A × P × Q.

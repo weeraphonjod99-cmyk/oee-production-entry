@@ -19,6 +19,9 @@
   const signKey = `jrtl-sorting-signer:${group.toLowerCase()}`;
 
   let unlocked = false, roster = [], picked = null, signer = null, products = [], sent = [], report = null, viewOnly = params.get("view") === "1";
+  const MAX_PHOTOS = 6;
+  // Photos per block, kept in memory (too large for the draft store): keep = Drive ids already saved, add = new JPEGs.
+  const photoState = new Map();
 
   const bkk = (d = new Date()) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
@@ -99,8 +102,17 @@
   const readDrafts = () => { try { return JSON.parse(localStorage.getItem(draftKey($("date").value, $("shift").value)) || "{}"); } catch { return {}; } };
   const writeDraft = (i, data) => { const all = readDrafts(); if (data) all[i] = data; else delete all[i]; try { localStorage.setItem(draftKey($("date").value, $("shift").value), JSON.stringify(all)); } catch {} };
   // A block's sent rows: by its id, or by its time label (rows sent from another link or device still count).
-  const sentOf = (i) => { const id = subId($("date").value, $("shift").value, i), label = blocksOf($("shift").value)[i]?.label;
-    return sent.filter((r) => r.submissionId === id || String(r.block || "").replace("-", "–") === label); };
+  const sentOf = (i) => {
+    const date = $("date").value, shift = $("shift").value, id = subId(date, shift, i), label = blocksOf(shift)[i]?.label;
+    const own = sent.filter((r) => r.submissionId === id);
+    if (own.length) return own;
+    // Rows sent from another link (another id): same time label, or a start time inside this block (time edited).
+    const ours = new Set(blocksOf(shift).map((b) => subId(date, shift, b.i))), from = base(shift) + i * BLOCK_MIN;
+    const inBlock = (t) => { const m = /^(\d{2}):(\d{2})/.exec(String(t || "")); return !!m && (+m[1] * 60 + +m[2] - from + 1440) % 1440 < BLOCK_MIN; };
+    const others = sent.filter((r) => !ours.has(r.submissionId));
+    const byLabel = others.filter((r) => String(r.block || "").replace("-", "–") === label);
+    return byLabel.length ? byLabel : others.filter((r) => inBlock(r.startTime));
+  };
   const emptyRow = () => ({ partNo: "", sortedQty: "", ngQty: "", goodQty: "", ngReason: "", workers: "" });
 
   function stateOf(i) {
@@ -114,11 +126,47 @@
 
   function formOf(i) {
     const draft = viewOnly ? null : readDrafts()[i];
-    if (draft) return draft;
-    const list = sentOf(i);
-    if (list.length) return { rows: list.map((r) => ({ partNo: r.partNo, sortedQty: r.sortedQty, ngQty: r.ngQty, goodQty: r.goodQty, ngReason: r.ngReason, workers: r.workers || "" })), problem: list[0].problem || "" };
-    return { rows: [emptyRow()], problem: "" };
+    const list = sentOf(i), [ds, de] = blocksOf($("shift").value)[i].label.split("–");
+    const saved = list.length ? { rows: list.map((r) => ({ partNo: r.partNo, sortedQty: r.sortedQty, ngQty: r.ngQty, goodQty: r.goodQty, ngReason: r.ngReason, workers: r.workers || "" })),
+      problem: list[0].problem || "", note: list[0].note || "", start: list[0].startTime || ds, end: list[0].endTime || de } : { rows: [emptyRow()], problem: "", note: "", start: ds, end: de };
+    return draft ? { ...saved, ...draft, start: draft.start || saved.start, end: draft.end || saved.end } : saved;
   }
+  // ---------- photos ----------
+  const photoKey = (i) => `${$("date").value}|${$("shift").value}|${i}`;
+  const sentPhotoIds = (i) => { const l = sentOf(i); return l.length ? String(l[0].photoIds || "").split(/\n+/).map((x) => x.trim()).filter(Boolean) : []; };
+  const photosOf = (i) => { const k = photoKey(i); if (!photoState.has(k)) photoState.set(k, { keep: sentPhotoIds(i), add: [] }); return photoState.get(k); };
+  const thumb = (id, w = 320) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
+  const viewUrl = (id) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+  function photosHtml(i) {
+    const ph = photosOf(i), n = ph.keep.length + ph.add.length;
+    const old = ph.keep.map((id, k) => `<figure><a href="${viewUrl(id)}" target="_blank" rel="noopener"><img src="${thumb(id)}" alt="รูปงาน / Work photo" loading="lazy"></a><button type="button" class="ph-del" data-del-keep="${k}" aria-label="ลบรูป / Remove photo">✕</button></figure>`);
+    const fresh = ph.add.map((p, k) => `<figure class="new"><img src="${p.data}" alt="${esc(p.name)}"><button type="button" class="ph-del" data-del-add="${k}" aria-label="ลบรูป / Remove photo">✕</button><figcaption>ยังไม่ส่ง / Not sent</figcaption></figure>`);
+    return `<span class="ph-title">รูปภาพงาน / Work photos <small>${n}/${MAX_PHOTOS}</small></span><div class="ph-list">${old.concat(fresh).join("")}${n < MAX_PHOTOS ? `<label class="ph-add">📷 เพิ่มรูป / Add photo<input type="file" accept="image/*" multiple data-photo-input hidden></label>` : ""}</div>`;
+  }
+  async function compress(file) {
+    if (!/^image\//.test(file.type)) throw new Error("ไฟล์นี้ไม่ใช่รูป / Not an image");
+    const bitmap = await createImageBitmap(file);
+    try {
+      let scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      for (let k = 0; k < 6; k++) {
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(bitmap.width * scale)); c.height = Math.max(1, Math.round(bitmap.height * scale));
+        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bitmap, 0, 0, c.width, c.height);
+        const data = c.toDataURL("image/jpeg", 0.8);
+        if (data.length <= 380000) return { name: file.name || "photo.jpg", data };
+        scale *= 0.75;
+      }
+      throw new Error("รูปใหญ่เกินไป / Photo too large");
+    } finally { bitmap.close?.(); }
+  }
+  async function addPhotos(el, files) {
+    const i = +el.dataset.i, ph = photosOf(i), room = MAX_PHOTOS - ph.keep.length - ph.add.length;
+    if (files.length > room) setStatus(`แนบได้อีก ${Math.max(0, room)} รูป / ${Math.max(0, room)} more photos allowed`, "error");
+    for (const f of [...files].slice(0, Math.max(0, room))) { try { ph.add.push(await compress(f)); } catch (e) { setStatus(e.message, "error"); } }
+    el.querySelector("[data-photos]").innerHTML = photosHtml(i);
+    if (ph.add.length) setStatus("เพิ่มรูปแล้ว กด “ส่งช่วงนี้” เพื่อบันทึก / Photo added; tap “Send block” to save it", "success");
+  }
+
   const productName = (part) => products.find((p) => p.partNo.toLowerCase() === clean(part).toLowerCase())?.productName || "";
 
   function rowHtml(r, n) {
@@ -140,11 +188,13 @@
       const st = stateOf(b.i), f = formOf(b.i), list = sentOf(b.i), [cls, text] = CHIP[st];
       const by = list[0] ? `${list[0].employeeName}${list[0].employeeId ? ` (${list[0].employeeId})` : ""} · ${stamp(list[0].updatedAt || list[0].submittedAt)}` : "";
       return `<article class="block state-${st}" data-i="${b.i}">
-        <header><b>${b.label}</b><span class="chip ${cls}">${text}</span></header>
+        <header><span class="times"><input type="time" data-t="start" value="${esc(f.start)}" step="300" aria-label="เวลาเริ่ม / Start time"><span>–</span><input type="time" data-t="end" value="${esc(f.end)}" step="300" aria-label="เวลาจบ / End time"><small class="time-hint">${f.start + "–" + f.end !== b.label ? `เดิม / Was ${b.label}` : "แก้เวลาได้ / Time editable"}</small></span><span class="chip ${cls}">${text}</span></header>
         <table class="parts"><thead><tr><th>Part No.</th><th>คัด / Sorted</th><th>NG</th><th>ดี / Good</th><th>สาเหตุ NG / NG reason</th><th>คน / People</th><th></th></tr></thead>
         <tbody>${f.rows.map(rowHtml).join("")}</tbody></table>
         <button type="button" class="link-btn" data-add>+ เพิ่มงาน / Add part</button>
         <label class="problem">ปัญหาในช่วงนี้ / Problems in this block<textarea data-f="problem" maxlength="500" placeholder="เช่น รองานจากเครื่องปั๊ม ขาดคน / e.g. waiting for parts, short of people">${esc(f.problem)}</textarea></label>
+        <label class="problem">หมายเหตุ / Note<textarea data-f="note" maxlength="500" placeholder="หมายเหตุเพิ่มเติม (ถ้ามี) / Other notes (optional)">${esc(f.note)}</textarea></label>
+        <div class="photos" data-photos>${photosHtml(b.i)}</div>
         <div class="block-foot"><span class="block-total"></span>${by ? `<span class="sent-by">ผู้รายงาน / Reported by: ${esc(by)}</span>` : ""}<button type="button" class="button primary small" data-send>${list.length ? "แก้ไขแล้วส่งใหม่ / Resend" : "ส่งช่วงนี้ / Send block"}</button></div>
       </article>`;
     }).join("");
@@ -157,7 +207,8 @@
 
   function readBlock(el) {
     const rows = [...el.querySelectorAll("tbody tr")].map((tr) => Object.fromEntries([...tr.querySelectorAll("[data-f]")].map((i) => [i.dataset.f, i.value.trim()])));
-    return { rows, problem: el.querySelector("textarea").value.trim() };
+    return { rows, problem: el.querySelector('[data-f="problem"]').value.trim(), note: el.querySelector('[data-f="note"]').value.trim(),
+      start: el.querySelector('[data-t="start"]').value, end: el.querySelector('[data-t="end"]').value };
   }
   function updateTotal(el) {
     const { rows } = readBlock(el);
@@ -180,6 +231,8 @@
     try {
       const ans = await get("sortingBlocks", { date: $("date").value, shift: $("shift").value, group });
       sent = ans.rows || []; report = ans.report || null;
+      // Saved photos follow the server unless this block has unsent photo changes.
+      for (const [k, v] of [...photoState]) if (!v.add.length && !v.dirty) photoState.delete(k);
       $("sum-note").textContent = `อัปเดต / Updated ${bkk().time}`;
     } catch (e) { $("sum-note").textContent = `โหลดไม่สำเร็จ / Could not load (${e.message})`; }
     if (!$("work").hidden) renderBlocks();
@@ -197,15 +250,17 @@
       if (r.goodQty !== "" && num(r.goodQty) + num(r.ngQty) > sortedQ) return setStatus(`${r.partNo}: ดี + NG มากกว่าจำนวนที่คัด / good + NG is more than sorted`, "error");
       if (num(r.ngQty) > 0 && !r.ngReason) return setStatus(`${r.partNo}: กรุณาระบุสาเหตุ NG / enter the NG reason`, "error");
     }
-    const b = blocksOf($("shift").value)[i];
-    btn.disabled = true; setStatus(`กำลังส่ง ${b.label}… / Sending…`);
+    if (!/^\d{2}:\d{2}$/.test(data.start) || !/^\d{2}:\d{2}$/.test(data.end) || data.start === data.end) return setStatus("กรุณาระบุเวลาเริ่มและเวลาจบของช่วงให้ถูกต้อง / Enter a valid start and end time", "error");
+    const b = { label: `${data.start}–${data.end}` }, ph = photosOf(i);
+    btn.disabled = true; setStatus(`กำลังส่ง ${b.label}${ph.add.length ? ` พร้อมรูป ${ph.add.length} รูป` : ""}… / Sending…`);
     try {
       await post({ action: "saveSortingBlock", payload: {
         submissionId: subId($("date").value, $("shift").value, i), date: $("date").value, shift: $("shift").value, group, block: b.label,
-        employeeId: signer.id, employeeName: signer.name, problem: data.problem,
+        employeeId: signer.id, employeeName: signer.name, problem: data.problem, note: data.note,
+        keepPhotoIds: ph.keep, photos: ph.add,
         rows: rows.map((r) => ({ ...r, productName: productName(r.partNo) })),
       } });
-      writeDraft(i, null);
+      writeDraft(i, null); photoState.delete(photoKey(i));
       setStatus(`ส่ง ${b.label} แล้ว / Sent ✔`, "success");
       await loadSent();
     } catch (e) { setStatus(`ส่งไม่สำเร็จ / Send failed: ${e.message}`, "error"); }
@@ -283,7 +338,9 @@
     const body = blocksOf(shift).map((b) => {
       const list = sentOf(b.i);
       if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="8">— ไม่มีรายงาน / No report —</td></tr>`;
-      return list.map((r, n) => `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${b.label}</td>` : ""}<td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
+      const lbl = list[0].block ? String(list[0].block).replace("-", "–") : b.label, pics = String(list[0].photoIds || "").split(/\n+/).filter(Boolean);
+      const extra = `${list[0].note ? `<div class="nt">หมายเหตุ / Note: ${esc(list[0].note)}</div>` : ""}${pics.length ? `<div class="pics">${pics.map((id) => `<img src="${thumb(id, 200)}" alt="">`).join("")}</div>` : ""}`;
+      return list.map((r, n) => `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${lbl}</td>` : ""}<td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}${extra}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
     }).join("");
     const parts = [...new Set(sent.map((r) => r.partNo))].map((p) => { const l = sent.filter((r) => r.partNo === p); return [p, l[0].productName || "", sum(l, "sortedQty"), sum(l, "goodQty"), sum(l, "ngQty")]; });
     const reasons = {}; sent.filter((r) => num(r.ngQty) > 0).forEach((r) => { const k = clean(r.ngReason) || "ไม่ระบุ / Not given"; reasons[k] = (reasons[k] || 0) + num(r.ngQty); });
@@ -294,12 +351,12 @@
       .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0f2a44;padding-bottom:6px}.hd h1{margin:0;font-size:18px}.hd p{margin:2px 0 0;color:#4a647d}.hd .r{text-align:right}
       .meta,.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}.meta div{border:1px solid #c9d8e8;border-radius:5px;padding:5px 7px}.kp div{background:#f1f6fb;border-radius:5px;padding:6px 8px}.meta span,.kp span{display:block;color:#5b7690;font-size:9px}.meta b{font-size:12px}.kp b{font-size:15px}
       table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #c9d8e8;padding:3px 5px;vertical-align:top}th{background:#0f2a44;color:#fff;font-size:9.5px;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}td.blk{font-weight:700;background:#f1f6fb;white-space:nowrap}tr.empty td{color:#8aa0b5;text-align:center}tr.empty td.blk{text-align:left;color:#0f2a44}small{color:#5b7690}.closed{margin:10px 0 0;padding:6px 8px;border-radius:5px;background:#e3f6ec;color:#05603a}.closed.open{background:#fff3d6;color:#7a5500}.bar{display:flex;gap:8px;padding:10px;background:#0f2a44;position:sticky;top:0}.bar button{font:inherit;font-weight:700;padding:8px 14px;border-radius:6px;border:0;cursor:pointer}.wrap{padding:12px}@media print{.bar{display:none}.wrap{padding:0}}
-      h2{font-size:12px;margin:10px 0 2px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}.sign div{border-top:1px solid #0f2a44;padding-top:4px;text-align:center;color:#4a647d}tfoot td{font-weight:700;background:#f1f6fb}.ft{margin-top:10px;color:#7890a6;font-size:9px}
+      .nt{margin-top:3px;color:#4a647d}.pics{display:flex;gap:3px;flex-wrap:wrap;margin-top:3px}.pics img{width:58px;height:44px;object-fit:cover;border-radius:3px;border:1px solid #c9d8e8}h2{font-size:12px;margin:10px 0 2px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}.sign div{border-top:1px solid #0f2a44;padding-top:4px;text-align:center;color:#4a647d}tfoot td{font-weight:700;background:#f1f6fb}.ft{margin-top:10px;color:#7890a6;font-size:9px}
     </style></head><body><div class="bar"><button onclick="print()">🖨 พิมพ์ / บันทึกเป็น PDF · Print / Save as PDF</button><button onclick="close()">ปิด / Close</button></div><div class="wrap">
       <div class="hd"><div><h1>ใบรายงานคัดงานประจำกะ / Sorting Shift Report</h1><p>แผนกคัดงาน / Sorting Section · JRTL-PS</p></div><div class="r"><b>${esc(group)}</b><p>พิมพ์ / Printed ${dateLabel(issued.date)} ${issued.time}</p></div></div>
       <div class="meta"><div><span>กลุ่ม / Group</span><b>${esc(group)}</b></div><div><span>วันที่ผลิต / Date</span><b>${dateLabel(date)}</b></div><div><span>กะ / Shift</span><b>${shiftLabel(shift)}</b></div><div><span>ผู้รายงาน / Reported by</span><b>${esc(people.join(", ") || "—")}</b></div></div>
       <div class="kp"><div><span>คัดแล้ว / Sorted</span><b>${fmt(S)}</b></div><div><span>งานดี / Good</span><b>${fmt(G)}</b></div><div><span>NG</span><b>${fmt(N)}</b></div><div><span>% NG</span><b>${S ? fmt(N / S * 100, 1) + "%" : "—"}</b></div></div>
-      <table><thead><tr><th>ช่วง / Block</th><th>Part No.</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th class="n">คน / People</th><th>ปัญหา / Problems</th><th>ผู้รายงาน / Reported by</th></tr></thead><tbody>${body}</tbody>
+      <table><thead><tr><th>ช่วง / Block</th><th>Part No.</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th class="n">คน / People</th><th>ปัญหา / หมายเหตุ / รูป · Problems / Notes / Photos</th><th>ผู้รายงาน / Reported by</th></tr></thead><tbody>${body}</tbody>
       <tfoot><tr><td colspan="2">รวมทั้งกะ / Shift total</td><td class="n">${fmt(S)}</td><td class="n">${fmt(G)}</td><td class="n">${fmt(N)}</td><td colspan="4"></td></tr></tfoot></table>
       <div class="two"><div><h2>สรุปตามงาน / By part</h2><table><thead><tr><th>Part No.</th><th>รุ่น / Product</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th></tr></thead><tbody>${parts.map(([p, n, s, g, x]) => `<tr><td>${esc(p)}</td><td>${esc(n)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td></tr>`).join("") || `<tr class="empty"><td colspan="5">—</td></tr>`}</tbody></table></div>
       <div><h2>สาเหตุ NG / NG reasons</h2><table><thead><tr><th>สาเหตุ / Reason</th><th class="n">ชิ้น / pcs</th></tr></thead><tbody>${Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${fmt(v)}</td></tr>`).join("") || `<tr class="empty"><td colspan="2">ไม่มี NG / No NG</td></tr>`}</tbody></table></div></div>
@@ -372,6 +429,11 @@
     $("prev").addEventListener("click", () => { unlocked = false; report = null; const p = prevShift($("date").value, $("shift").value); $("date").value = p.date; $("shift").value = p.shift; renderBlocks(); loadSent(); });
     $("now").addEventListener("click", () => { unlocked = false; report = null; const c = currentShift(); $("date").value = c.date; $("shift").value = c.shift; renderBlocks(); loadSent(); });
     ["date", "shift"].forEach((id) => $(id).addEventListener("change", () => { unlocked = false; report = null; renderBlocks(); loadSent(); }));
+    $("blocks").addEventListener("change", (e) => {
+      const el = e.target.closest(".block"); if (!el) return;
+      if (e.target.matches("[data-photo-input]")) { const files = e.target.files; if (files?.length) addPhotos(el, files); }
+      else if (e.target.dataset.t) { writeDraft(+el.dataset.i, readBlock(el)); const d = readBlock(el), def = blocksOf($("shift").value)[+el.dataset.i].label; el.querySelector(".time-hint").textContent = `${d.start}–${d.end}` !== def ? `เดิม / Was ${def}` : "แก้เวลาได้ / Time editable"; }
+    });
     $("blocks").addEventListener("input", (e) => {
       const el = e.target.closest(".block"); if (!el) return;
       if (e.target.dataset.f === "partNo") e.target.parentElement.querySelector(".prod").textContent = productName(e.target.value);
@@ -383,6 +445,12 @@
       if (e.target.closest("[data-add]")) { el.querySelector("tbody").insertAdjacentHTML("beforeend", rowHtml(emptyRow(), el.querySelectorAll("tbody tr").length)); writeDraft(+el.dataset.i, readBlock(el)); }
       else if (e.target.closest("[data-del]")) { const rows = el.querySelectorAll("tbody tr"); if (rows.length > 1) e.target.closest("tr").remove(); else rows[0].querySelectorAll("input").forEach((i) => { i.value = ""; }); writeDraft(+el.dataset.i, readBlock(el)); updateTotal(el); }
       else if (e.target.closest("[data-send]")) sendBlock(el);
+      else if (e.target.closest("[data-del-keep],[data-del-add]")) {
+        const b = e.target.closest("[data-del-keep],[data-del-add]"), ph = photosOf(+el.dataset.i);
+        if (b.dataset.delKeep != null) { if (!confirm("ลบรูปนี้ออกจากช่วงนี้? (มีผลเมื่อกดส่ง) / Remove this photo from the block? (applies when you send)")) return; ph.keep.splice(+b.dataset.delKeep, 1); ph.dirty = true; setStatus("ลบรูปแล้ว กด “ส่ง” เพื่อบันทึก / Photo removed; tap “Send” to save", "success"); }
+        else ph.add.splice(+b.dataset.delAdd, 1);
+        el.querySelector("[data-photos]").innerHTML = photosHtml(+el.dataset.i);
+      }
     });
     signer = loadSigner();
     if (viewOnly) showView(); else if (signer) showWork(); else showSignin();
