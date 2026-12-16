@@ -267,14 +267,10 @@ function saveSortingShiftReport_(p) {
   if (!rows.length) throw new Error("กะนี้ยังไม่มีรายงานที่ส่ง / Nothing has been sent for this shift");
   const sum = function(k) { return rows.reduce(function(a, r) { return a + (Number(r[k]) || 0); }, 0); };
   const sorted = sum("sortedQty"), good = sum("goodQty"), ng = sum("ngQty");
-  const base = shift === "night" ? 20 : 8;
-  const labels = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (base + i * 2) % 24, b = (base + i * 2 + 2) % 24;
-    labels.push((a < 10 ? "0" : "") + a + ":00–" + (b < 10 ? "0" : "") + b + ":00");
-  }
+  const slots = sortingSlots_(shift);
+  const labels = slots.map(function(x) { return x.label; });
   const sentBlocks = {};
-  rows.forEach(function(r) { sentBlocks[String(r.block).replace("-", "–")] = true; });
+  rows.forEach(function(r) { const i = sortingSlotOf_(r.block, shift); if (i >= 0) sentBlocks[labels[i]] = true; });
   const parts = {}, reasons = {}, people = {};
   rows.forEach(function(r) {
     parts[r.partNo] = (parts[r.partNo] || 0) + (Number(r.sortedQty) || 0);
@@ -320,4 +316,28 @@ function getSortingShiftReport_(params) {
   const o = {};
   headers.forEach(function(h, i) { if (h) o[h] = row[i]; });
   return o;
+}
+
+// Report slots, the same as docs/shift-slots.js: day 08:00–10:00, 10:00–12:00, 13:00–15:00, 15:00–17:00, 17:30–20:00;
+// night 20:00–22:00, 22:00–00:00, 01:00–03:00, 03:00–05:00, 05:30–08:00. A slot also owns the break before it.
+function sortingSlots_(shift) {
+  const def = shift === "night" ? [[1200, 1320], [1320, 1440], [1500, 1620], [1620, 1740], [1770, 1920]]
+    : [[480, 600], [600, 720], [780, 900], [900, 1020], [1050, 1200]];
+  const clock = function(m) { const x = m % 1440, h = Math.floor(x / 60), n = x % 60; return (h < 10 ? "0" : "") + h + ":" + (n < 10 ? "0" : "") + n; };
+  return def.map(function(d, i) { return { from: d[0], to: d[1], binFrom: i ? def[i - 1][1] : d[0], label: clock(d[0]) + "–" + clock(d[1]) }; });
+}
+
+// Slot of a block label ("HH:MM–HH:MM", older 2-hour blocks too): the slot holding the middle of its time.
+function sortingSlotOf_(block, shift) {
+  const m = String(block || "").match(/^(\d{2}):(\d{2})\s*[–-]\s*(\d{2}):(\d{2})$/);
+  if (!m) return -1;
+  const night = shift === "night";
+  let f = +m[1] * 60 + +m[2], t = +m[3] * 60 + +m[4];
+  if (night && f < 480) f += 1440;
+  if (night && t <= 480) t += 1440;
+  if (t <= f) t += 1440;
+  const mid = Math.floor((f + t) / 2);
+  const slots = sortingSlots_(shift);
+  for (let i = 0; i < slots.length; i++) if (mid >= slots[i].binFrom && mid < slots[i].to) return i;
+  return -1;
 }

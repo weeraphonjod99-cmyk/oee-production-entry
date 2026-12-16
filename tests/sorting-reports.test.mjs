@@ -93,6 +93,13 @@ function multiBackend() {
   return { context, grids };
 }
 
+test("sorting report slots match the press slots; older 2-hour labels fall in the slot holding their middle", () => {
+  const { context } = multiBackend();
+  assert.deepEqual(JSON.parse(JSON.stringify(context.sortingSlots_("night").map((x) => x.label))), ["20:00–22:00", "22:00–00:00", "01:00–03:00", "03:00–05:00", "05:30–08:00"]);
+  assert.deepEqual(["12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00", "13:00–15:00"].map((b) => context.sortingSlotOf_(b, "day")), [2, 3, 4, 4, 2]);
+  assert.deepEqual(["00:00–02:00", "02:00–04:00", "06:00–08:00", "22:00–00:00"].map((b) => context.sortingSlotOf_(b, "night")), [2, 3, 4, 1]);
+});
+
 test("end of shift saves one report per date, shift and group with totals from the sent blocks", () => {
   const { context, grids } = multiBackend();
   assert.throws(() => context.saveSortingShiftReport_({ date: "2026-12-16", shift: "day", group: "Sorting 1", employeeName: "กนกวรรณ" }), /Nothing has been sent/);
@@ -104,7 +111,7 @@ test("end of shift saves one report per date, shift and group with totals from t
   assert.equal(r.ngQty, 17);
   assert.equal(r.goodQty, 883);
   assert.equal(r.blocksSent, 2);
-  assert.equal(r.missingBlocks, "12:00–14:00, 14:00–16:00, 16:00–18:00, 18:00–20:00");
+  assert.equal(r.missingBlocks, "13:00–15:00, 15:00–17:00, 17:30–20:00");
   assert.equal(r.parts, "BRU53717 800, X1 100");
   context.saveSortingShiftReport_({ date: "2026-12-16", shift: "day", group: "Sorting 1", employeeId: "66054", employeeName: "สุวนันท์" });
   assert.equal(grids.sorting_shift_reports.length, 2, "saving again replaces the report");
