@@ -111,3 +111,19 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
 .blocks.locked input:disabled,.blocks.locked textarea:disabled{background:#f7fafc;color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1}
 .close-shift.stale{border-color:#f0c36b;background:#fff8e6}.close-shift.stale .cs-head b{color:#8a5a00}
 .blocks.locked input::placeholder,.blocks.locked textarea::placeholder{color:transparent}
+/* editable block time, note, photos */
+.block .times{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.block .times input{min-height:38px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:17px;font-weight:700;color:var(--ink);background:#fff;font-variant-numeric:tabular-nums}
+.block .times span{font-weight:700}
+.block .time-hint{font-size:11px;color:var(--muted);font-weight:600}
+.photos{margin-top:8px;display:grid;gap:6px}
+.photos .ph-title{font-size:12px;color:var(--muted);font-weight:600}.photos .ph-title small{font-weight:500}
+.photos .ph-list{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+.photos figure{position:relative;margin:0;width:104px}
+.photos figure img{width:104px;height:78px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block;background:#f3f7fb}
+.photos figure.new img{border-color:var(--warn)}
+.photos figcaption{font-size:10px;color:#8a5a00;font-weight:600;text-align:center}
+.photos .ph-del{position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(15,42,68,.75);color:#fff;cursor:pointer;font-size:13px;line-height:1}
+.photos .ph-add{display:inline-flex;align-items:center;justify-content:center;width:104px;height:78px;border:2px dashed #9cc3ea;border-radius:8px;color:var(--blue);font-weight:700;font-size:12px;text-align:center;padding:4px;cursor:pointer;background:#f4f9ff}
+.blocks.locked .ph-add,.blocks.locked .ph-del,.view-only .ph-add,.view-only .ph-del{display:none}
+.blocks.locked .times input:disabled,.view-only .times input:disabled{background:#f7fafc;color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1}

@@ -112,3 +112,20 @@ test("end of shift saves one report per date, shift and group with totals from t
   assert.equal(back.closedByName, "สุวนันท์");
   assert.equal(context.getSortingShiftReport_({ date: "2026-12-16", shift: "night", group: "Sorting 1" }), null);
 });
+
+test("a block's time can be edited; minutes follow it; note and kept photo ids are saved", () => {
+  const { context } = backend();
+  context.saveSortingBlock_(block({ block: "08:30–11:00", note: "ไลน์ 2 หยุด", keepPhotoIds: ["1AbCdEfGhIjKlMnOp", "bad id!"] }));
+  const [row] = context.getSortingBlocks_({ date: "2026-12-16", shift: "day", group: "Sorting 1" });
+  assert.equal(row.block, "08:30–11:00");
+  assert.equal(row.minutes, 150);
+  assert.equal(row.note, "ไลน์ 2 หยุด");
+  assert.equal(row.photoIds, "1AbCdEfGhIjKlMnOp");
+  context.saveSortingBlock_(block({ submissionId: "srt-87654321", block: "19:00–21:00" }));
+  assert.equal(context.getSortingBlocks_({ date: "2026-12-16", shift: "day", group: "Sorting 1" })[1].minutes, 120); // over midnight-safe
+  assert.throws(() => context.validateSortingBlock_(block({ block: "08:00–08:00" })), /differ/);
+  assert.throws(() => context.validateSortingBlock_(block({ block: "25:00–26:00" })), /Invalid block/);
+  assert.throws(() => context.validateSortingBlock_(block({ photos: [{ data: "data:image/png;base64,AAAA" }] })), /Invalid photo/);
+  const seven = Array.from({ length: 7 }, (_, i) => "1AbCdEfGhIjKlMn" + i);
+  assert.throws(() => context.validateSortingBlock_(block({ keepPhotoIds: seven })), /At most 6/);
+});

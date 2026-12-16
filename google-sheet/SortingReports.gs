@@ -4,8 +4,9 @@ const SORTING_SHEET = "sorting_blocks";
 const SORTING_HEADERS = [
   "submissionId", "productionDate", "shift", "sortingGroup", "block", "startTime", "endTime",
   "partNo", "productName", "sortedQty", "goodQty", "ngQty", "ngReason", "workers", "minutes",
-  "problem", "employeeId", "employeeName", "submittedAt", "updatedAt",
+  "problem", "employeeId", "employeeName", "submittedAt", "updatedAt", "note", "photoIds",
 ];
+const SORTING_MAX_PHOTOS_ = 6;
 const SORTING_NUMBER_HEADERS_ = { sortedQty: true, goodQty: true, ngQty: true, workers: true, minutes: true };
 
 function sortingText_(value, max) {
@@ -34,10 +35,23 @@ function validateSortingBlock_(p) {
   if (shift !== "day" && shift !== "night") throw new Error("กะไม่ถูกต้อง / Invalid shift");
   if (!group) throw new Error("ไม่ระบุกลุ่มคัดงาน / Sorting group is required");
   if (!m) throw new Error("ช่วงเวลาไม่ถูกต้อง / Invalid block");
+  // The time range can be edited (a block that started late or ran long); minutes follow it, up to 12 hours.
+  const toMin = function(t) { const x = t.split(":"); return +x[0] * 60 + +x[1]; };
+  if (+m[1].slice(0, 2) > 23 || +m[2].slice(0, 2) > 23 || +m[1].slice(3) > 59 || +m[2].slice(3) > 59) throw new Error("ช่วงเวลาไม่ถูกต้อง / Invalid block");
+  const span = (toMin(m[2]) - toMin(m[1]) + 1440) % 1440;
+  if (!span) throw new Error("เวลาเริ่มและเวลาจบต้องไม่เท่ากัน / Start and end time must differ");
   if (employeeName.length < 2) throw new Error("กรุณาลงชื่อผู้รายงานก่อน / Sign in before reporting");
   const raw = Array.isArray(p.rows) ? p.rows : [];
   if (!raw.length || raw.length > 30) throw new Error("ต้องมีงานอย่างน้อย 1 รายการ / At least one part is required");
   const problem = sortingText_(p.problem, 500);
+  const note = sortingText_(p.note, 500);
+  const keep = (Array.isArray(p.keepPhotoIds) ? p.keepPhotoIds : []).map(function(id) { return String(id || "").trim(); })
+    .filter(function(id) { return /^[A-Za-z0-9_-]{10,120}$/.test(id); });
+  const photos = Array.isArray(p.photos) ? p.photos : [];
+  if (keep.length + photos.length > SORTING_MAX_PHOTOS_) throw new Error("แนบรูปได้สูงสุด " + SORTING_MAX_PHOTOS_ + " รูปต่อช่วง / At most " + SORTING_MAX_PHOTOS_ + " photos per block");
+  photos.forEach(function(ph) {
+    if (!ph || typeof ph.data !== "string" || ph.data.length > 400000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(ph.data)) throw new Error("ข้อมูลรูปไม่ถูกต้อง / Invalid photo");
+  });
   return raw.map(function(r, i) {
     const partNo = sortingText_(r && r.partNo, 100);
     if (!partNo) throw new Error("แถว " + (i + 1) + ": ไม่ระบุ Part No. / Row " + (i + 1) + ": Part No. is required");
@@ -50,14 +64,37 @@ function validateSortingBlock_(p) {
       submissionId: submissionId, productionDate: date, shift: shift, sortingGroup: group, block: m[1] + "–" + m[2],
       startTime: m[1], endTime: m[2], partNo: partNo, productName: sortingText_(r.productName, 150),
       sortedQty: sorted, goodQty: good, ngQty: ng, ngReason: sortingText_(r.ngReason, 200),
-      workers: sortingNumber_(r.workers, "workers"), minutes: Math.min(120, sortingNumber_(r.minutes == null || r.minutes === "" ? 120 : r.minutes, "minutes")),
-      problem: problem, employeeId: sortingText_(p.employeeId, 40), employeeName: employeeName,
+      workers: sortingNumber_(r.workers, "workers"), minutes: Math.min(720, sortingNumber_(r.minutes == null || r.minutes === "" ? span : r.minutes, "minutes")),
+      problem: problem, note: note, photoIds: keep.join("\n"), employeeId: sortingText_(p.employeeId, 40), employeeName: employeeName,
     };
+  });
+}
+
+// New block photos go to the repair photo folder (Drive, anyone with the link can view) as JPEG files.
+function saveSortingPhotos_(payload, first) {
+  const photos = Array.isArray(payload.photos) ? payload.photos : [];
+  if (!photos.length) return [];
+  if (repairDriveNeedsAuthorization_()) {
+    throw new Error("ยังไม่ได้อนุญาต Google Drive ให้ Apps Script (เรียกใช้ setupRepairPhotos ในตัวแก้ไข Apps Script) / Google Drive is not authorised for Apps Script yet (run setupRepairPhotos in the Apps Script editor)");
+  }
+  const folder = repairPhotoFolder_();
+  return photos.map(function(ph, i) {
+    const bytes = Utilities.base64Decode(ph.data.slice(ph.data.indexOf(",") + 1));
+    const name = ["sorting", first.productionDate, first.shift, first.sortingGroup, first.startTime, Date.now(), i + 1].join("_").replace(/[\\/:*?"<>|#\s]+/g, "-") + ".jpg";
+    const file = folder.createFile(Utilities.newBlob(bytes, "image/jpeg", name));
+    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (ignore) {}
+    return file.getId();
   });
 }
 
 function saveSortingBlock_(payload) {
   const rows = validateSortingBlock_(payload);
+  // Photos are written before taking the lock (Drive calls are slow).
+  const added = saveSortingPhotos_(payload || {}, rows[0]);
+  if (added.length) {
+    const ids = (rows[0].photoIds ? rows[0].photoIds.split("\n") : []).concat(added).join("\n");
+    rows.forEach(function(r) { r.photoIds = ids; });
+  }
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -85,7 +122,7 @@ function saveSortingBlock_(payload) {
     });
     // Plain text cells, so dates and times stay as typed (no locale conversion).
     sheet.getRange(sheet.getLastRow() + 1, 1, values.length, headers.length).setNumberFormat("@").setValues(values);
-    return { submissionId: rows[0].submissionId, rows: rows.length, submittedAt: submittedAt, updatedAt: now };
+    return { submissionId: rows[0].submissionId, rows: rows.length, submittedAt: submittedAt, updatedAt: now, photoIds: rows[0].photoIds ? rows[0].photoIds.split("\n") : [] };
   } finally {
     lock.releaseLock();
   }
