@@ -113,7 +113,7 @@ if(code.includes(monthlySummaryAnchor))code=code.replace(monthlySummaryAnchor,mo
 // Production Capacity master for the machine + Part No. (the app's target is that speed × capacity %, default 85%),
 // else the speed × cavity entered on the record. Q = Good ÷ (Good + NG). Records without any speed are left out of P only.
 const __oeeHelperAnchor='function sM(e,t){';
-// Planned time of one machine in one shift = all recorded minutes except planned stop (X), at most 630 − X
+// Planned time of one machine in one shift = all recorded minutes except planned stop (X), at most 630
 // (10.5-hour plan). When a shift's records add up to more, each record's planned time is scaled by the same factor.
 globalThis.__JRTL_SHIFT_PLAN_MINUTES__=630;
 (()=>{const keys=["changeoverMinutes","inspectionMinutes","equipmentRepairMinutes","moldRepairMinutes","materialChangeMinutes","emergencyStopMinutes","meetingMinutes","newModelMinutes"];
@@ -123,7 +123,7 @@ globalThis.__JRTL_SHIFT_PLAN_MINUTES__=630;
  globalThis.__JRTL_PLAN_FACTOR__=(e)=>{const full=globalThis.__JRTL_WEEKLY_REPORT_SOURCE__,logs=Array.isArray(full)&&full.length?full:globalThis.__JRTL_REPORT_LOGS__;
   if(Array.isArray(logs)&&logs!==src){src=logs;groups=new Map();let list=logs;if(typeof globalThis.__JRTL_UNIQUE_LOGS__==="function"){try{list=globalThis.__JRTL_UNIQUE_LOGS__(logs)}catch{}}for(const l of list){if(!l)continue;const k=key(l),g=groups.get(k)||{p:0,x:0,ids:new Set()};g.p+=own(l);g.x+=n(l.plannedStopMinutes);g.ids.add(l.id||l);groups.set(k,g)}}
   let g=groups?.get(key(e));if(!g||!g.ids.has(e.id||e))g={p:own(e),x:n(e.plannedStopMinutes)};
-  const cap=Math.max(globalThis.__JRTL_SHIFT_PLAN_MINUTES__-g.x,0);return g.p>cap&&g.p>0?cap/g.p:1};})();
+  const cap=globalThis.__JRTL_SHIFT_PLAN_MINUTES__;return g.p>cap&&g.p>0?cap/g.p:1};})();
 const __oeeHelper='globalThis.__JRTL_IDEAL_RATE__=(e,t)=>{t=t||globalThis.__JRTL_CAPACITY_CONTEXT__||globalThis.__JRTL_CAPACITY__;let m=Bd(e,t),w=Ur(e),p=Number(t?.percent??kd)||kd;if(m.matched&&Number.isFinite(m.targetQty)&&m.targetQty>0&&w>0)return m.targetQty/w*100/p;let v=Number(e.machineSpeed||0),c=Number(e.cavityQty||0)||1;return v>=1e3?v/480:v>0?v*c:0};globalThis.__JRTL_PPT_OF__=e=>Ur(e);globalThis.__JRTL_OEE_OF__=(rows,t)=>{let run=0,down=0,good=0,ng=0,ideal=0,gIdeal=0,runP=0,pptP=0;for(let e of rows||[]){let r=Number(e.normalMinutes||0),d=Math.max(Ur(e)-r,0),g=Number(e.goodQty||0);run+=r;down+=d;good+=g;ng+=Number(e.ngQty||0);let q=globalThis.__JRTL_IDEAL_RATE__(e,t);if(q>0){ideal+=Ym(e)/q;gIdeal+=g/q;runP+=r;pptP+=r+d}}let A=run+down>0?run/(run+down):null,Q=good+ng>0?good/(good+ng):null,P=runP>0?ideal/runP:null;return{availability:A,performance:P,quality:Q,oee:pptP>0?gIdeal/pptP:null}};function sM(e,t){';
 const __oeePatches=[
  [__oeeHelperAnchor,__oeeHelper],

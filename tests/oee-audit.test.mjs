@@ -40,7 +40,7 @@ test("a correct row passes; a broken formula, a wrong OEE value and a missing sp
   assert.ok(!s.samples.value.some((x) => x.row === first));
 });
 
-test("rows of one shift that pass 630 − ΣX are scaled together, and A stays at or under 100%", () => {
+test("rows of one shift that pass 630 are scaled together, and A stays at or under 100%", () => {
   const layout = { hasStep: false, date: 2, shift: 3, productName: 4, partNo: 5, normalSlot: 6, downtimeStart: 7, normalMinutes: 15,
     goodQty: 24, ngQty: 25, testQty: 26, totalQty: 27, theoreticalImpulse: 28, cavityQty: 29, theoreticalEffectiveTime: 30,
     totalProductionTime: 31, equipmentUtilizationRate: 32, passRate: 33, timeUtilizationRate: 34, oeeRate: 35 };
