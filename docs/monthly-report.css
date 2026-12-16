@@ -66,3 +66,6 @@
 .mr-all-machine-result.unknown{background:#f3f6f8;color:#65798b}
 .mr-all-machine-note{margin:8px 0 0;color:#58738e;font-size:11px}
 @media(max-width:700px){.mr-all-machine-daily-report{padding:12px}.mr-all-machine-daily-heading h3{font-size:16px}.mr-all-machine-kpis{grid-template-columns:1fr}.mr-all-machine-kpi strong{font-size:16px}.mr-all-machine-chart-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:7px}.mr-all-machine-machine-card{padding:6px}}
+
+/* Dashboard: the 12-month output + OEE chart repeats the Machine performance tracker (Output vs target + OEE). */
+.dashboard-layout .mr-monthly-output-oee { display: none !important; }

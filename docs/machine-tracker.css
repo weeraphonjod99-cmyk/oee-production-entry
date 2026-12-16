@@ -131,7 +131,7 @@
 .mt-tip small { display: block; margin-top: 4px; color: #a9c3dd; }
 
 /* Selected period detail + downtime Pareto */
-.mt-row-detail { grid-template-columns: 1fr 1.25fr; }
+.mt-row-detail { grid-template-columns: 1fr; }
 .mt-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; margin: 0; }
 .mt-dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #e3edf7; }
 .mt-dl dt { color: #58738e; font-size: 12px; }

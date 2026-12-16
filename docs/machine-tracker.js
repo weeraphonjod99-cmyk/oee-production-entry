@@ -295,10 +295,6 @@
             </dl>` : `<p class="pd-empty">ไม่มีบันทึกการผลิตใน${PERIODS[state.period].one}นี้</p>`}
             <p class="mt-hint">กดที่กราฟเพื่อเลือก${PERIODS[state.period].one}อื่น</p>
           </section>
-          <section class="mt-chart">
-            <header><h4>สาเหตุการหยุดเครื่อง <span>Downtime Pareto · ทั้งช่วง</span></h4><span class="mt-legend">รวม ${h.fmt(downTotal / 60, 1)} ชม.</span></header>
-            ${reasonRows.length ? `<ol class="mt-pareto">${reasonRows.map((r) => { cum += r.min; return `<li><span class="mt-p-name">${h.esc(r.label)}</span><span class="mt-p-bar"><span style="width:${r.min / reasonRows[0].min * 100}%"></span></span><span class="mt-p-val">${h.fmt(r.min / 60, 1)} ชม.</span><span class="mt-p-pct">${h.pct(r.min / downTotal, 0)}<small> · สะสม ${h.pct(cum / downTotal, 0)}</small></span></li>`; }).join("")}</ol>` : `<p class="pd-empty">ไม่มีเวลาหยุดในช่วงนี้</p>`}
-          </section>
         </div>
       </div>
       ${jobsSection(sel, selLabel, PERIODS[state.period].one)}

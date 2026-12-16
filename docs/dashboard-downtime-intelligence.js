@@ -52,7 +52,7 @@
 .dtx-kpi small{display:block;margin-top:2px;color:#6a8196;font-size:11px}
 .dtx-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px;align-items:start}
 .dtx-card{min-width:0;padding:12px 14px;border:1px solid #d5e3ef;border-radius:10px;background:#fff}
-.dtx-card.wide{grid-column:1/-1}
+.dtx-card.wide{grid-column:1/-1}.dtx-grid.dtx-grid-one{grid-template-columns:1fr}
 .dtx-card h3{margin:0;color:#143e67;font-size:14px}
 .dtx-card>p{margin:2px 0 8px;color:#6a8196;font-size:11px}
 .dtx-cause{display:grid;grid-template-columns:minmax(120px,170px) minmax(60px,1fr) 64px 48px;align-items:center;gap:8px;width:100%;margin:0;padding:5px 6px;border:0!important;border-radius:6px;background:transparent!important;box-shadow:none!important;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:0}
@@ -219,7 +219,7 @@
     const maxBucket = Math.max(1, ...buckets.map(([, value]) => value));
     const trendCard = `<article class="dtx-card wide"><h3>${monthly ? "เวลาหยุดรายเดือน (12 เดือนล่าสุดในช่วงที่เลือก)" : "เวลาหยุดรายวัน"}</h3><p>${esc(scopeLabel)} · ชั่วโมงหยุดรวมทุกเครื่อง${monthly ? "ต่อเดือน · เลือกช่วงวันที่ไม่เกิน 31 วันในตัวกรองเพื่อดูรายวัน" : "ต่อวัน"}</p>${buckets.length ? `<div class="dtx-days">${buckets.map(([key, value]) => `<div class="dtx-day" title="${esc(`${bucketLabel(key)} · ${hrs(value)} ชม. (${num(value)} นาที)`)}"><span>${value >= 60 ? num(value / 60) : ""}</span><i style="height:${Math.max(value > 0 ? 2 : 0, (value / maxBucket) * 100 - 14)}%"></i><small>${esc(bucketLabel(key))}</small></div>`).join("")}</div>` : `<p class="dtx-empty">ไม่มีข้อมูล</p>`}</article>`;
 
-    const html = header + warn + kpis + `<div class="dtx-grid">${causeCard}${machineCard}${partCard}${trendCard}</div>`;
+    const html = header + warn + kpis + `<div class="dtx-grid dtx-grid-one">${causeCard}${partCard}${trendCard}</div>`;
     if (!panel) { panel = document.createElement("section"); filters.insertAdjacentElement("afterend", panel); }
     panel.className = "dashboard-downtime-intelligence dtx";
     panel.innerHTML = html;

@@ -140,6 +140,7 @@ body:not(.pd-expand-long) .dashboard-layout > .capacity-panel {
 .pd-status.pd-none { color: #58738e; } .pd-status.pd-none b { background: #9aaabb; }
 
 .pd-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; margin-top: 12px; }
+.pd-grid.pd-grid-one { grid-template-columns: 1fr; }
 .pd-card { border: 1px solid #d5e4f2; border-radius: 12px; padding: 12px 14px; background: #fff; min-width: 0; }
 .pd-card > header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .pd-card h4 { margin: 0; font-size: 15px; color: #17466f; }
