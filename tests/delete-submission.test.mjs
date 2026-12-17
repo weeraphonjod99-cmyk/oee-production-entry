@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+// An administrator deletes one sent round: its rows go, and the shift total for that Part No. drops by it.
+function backend() {
+  const context = vm.createContext({ LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, Utilities: { getUuid: () => "x" } });
+  for (const f of ["Code.gs", "TimeSheetCorrections.gs"]) vm.runInContext(readFileSync(new URL(`../google-sheet/${f}`, import.meta.url), "utf8"), context);
+  return context;
+}
+const H = ["submissionId", "productionDate", "shift", "machineId", "machineName", "productName", "partNo", "step", "entryUser", "startTime", "endTime", "activityCode", "minutes", "detail", "submittedAt", "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty"];
+const iv = (id, s, e, code, min, good) => H.map((h) => ({ submissionId: id, productionDate: "2026-12-17", shift: "day", machineName: "2# MHS-80T", partNo: "P1", step: "-", startTime: s, endTime: e, activityCode: code, minutes: min, goodQty: good, ngQty: 0, testQty: 0 }[h] ?? ""));
+
+function setup(app, rows) {
+  const deleted = [], writes = [], calls = {};
+  const interval = { getDataRange: () => ({ getValues: () => [H, ...rows] }), deleteRow: (r) => deleted.push(r) };
+  const logHeaders = ["date", "shift", "machineName", "partNo", "step", "goodQty", "ngQty", "testQty", "workMinutes", "normalMinutes", "inspectionMinutes"];
+  const log = ["2026-12-17", "day", "2# MHS-80T", "P1", "-", 1000, 0, 0, 600, 590, 10];
+  const logSheet = { getDataRange: () => ({ getValues: () => [logHeaders, log] }), deleteRow: (r) => (calls.logDeleted = r) };
+  app.requireDieSyncUser_ = (t) => ({ username: "boss", role: t === "admin" ? "admin" : "user" });
+  app.ensureSheet = (name) => (name === app.LOG_SHEET_NAME_FOR_TEST ? logSheet : name === "time_sheet_entries" ? interval : logSheet);
+  app.LOG_SHEET_NAME_FOR_TEST = vm.runInContext("LOG_SHEET", app);
+  app.writeSerializedLogRow = (_s, row, l) => writes.push({ row, ...l });
+  app.updateFormattedOeeRow = (l) => { calls.oee = { ...l }; return { row: 9 }; };
+  app.deleteOeeRowForLog_ = () => { calls.oeeDeleted = true; return true; };
+  app.appendSubmitHistory = (l, action) => (calls.history = action);
+  app.deleteShiftBlockRowsBySubmission_ = (id) => { calls.blocks = id; return 2; };
+  app.recordToolingShots_ = (id, l) => (calls.shots = [id, l.toolingNo]);
+  return { deleted, writes, calls };
+}
+
+test("only an administrator can delete a sent round", () => {
+  const app = backend(); setup(app, [iv("a", "08:00", "10:00", "A", 120, 400)]);
+  assert.throws(() => app.deleteTimeSheetSubmission_({ token: "user", id: "a" }), /administrator/);
+});
+
+test("deleting one round subtracts it and keeps the other rounds of the part", () => {
+  const app = backend();
+  const { deleted, writes, calls } = setup(app, [iv("a", "08:00", "10:00", "A", 120, 300), iv("b", "17:30", "19:50", "A", 140, 700), iv("b", "19:50", "20:00", "C", 10, 700)]);
+  const r = app.deleteTimeSheetSubmission_({ token: "admin", id: "b" });
+  assert.deepEqual([...deleted], [4, 3], "both rows of round b, bottom-up");
+  assert.equal(writes[0].goodQty, 300);
+  assert.equal(writes[0].workMinutes, 450);
+  assert.equal(writes[0].normalMinutes, 450);
+  assert.equal(writes[0].inspectionMinutes, 0);
+  assert.equal(calls.oee.goodQty, 300, "the OEE row is rewritten");
+  assert.equal(calls.blocks, "b"); assert.equal(calls.shots[0], "b");
+  assert.equal(r.logRow, "updated"); assert.equal(calls.logDeleted, undefined);
+});
+
+test("deleting the only round of a part removes its total rows", () => {
+  const app = backend();
+  const { calls } = setup(app, [iv("b", "17:30", "20:00", "A", 150, 1000)]);
+  const r = app.deleteTimeSheetSubmission_({ token: "admin", id: "b" });
+  assert.equal(calls.logDeleted, 2); assert.equal(calls.oeeDeleted, true); assert.equal(r.logRow, "deleted");
+});

@@ -847,6 +847,9 @@ function doPost(e) {
         if (body.action === "updateTimeSheetSubmission") {
       return jsonResponse({ ok: true, log: updateTimeSheetSubmission_(body.payload || {}) });
     }
+if (body.action === "deleteTimeSheetSubmission") {
+      return jsonResponse({ ok: true, deleted: deleteTimeSheetSubmission_(body.payload || {}) });
+    }
 if (body.action === "deleteTimeSheetReport") {
       return jsonResponse({ ok: true, deleted: deleteTimeSheetReport_(body.payload || {}) });
     }

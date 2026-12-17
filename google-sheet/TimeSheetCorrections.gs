@@ -64,3 +64,77 @@ function updateTimeSheetSubmission_(p) {
     return log;
   } finally { lock.releaseLock(); }
 }
+
+// An administrator removes one sent round (one submission) of a machine's shift: its time intervals,
+// its 2-hour slot rows and tooling shots go, and its quantities and minutes are taken off the shift's
+// total for that Part No. (the production log row and the machine's OEE row). When nothing of that
+// Part No. is left in the shift, those two rows are removed as well.
+function deleteTimeSheetSubmission_(p) {
+  var user = requireDieSyncUser_(p.token);
+  if (user.role !== 'admin') throw new Error('เฉพาะผู้ดูแลเท่านั้นที่ลบยอดได้ / Only an administrator can delete a sent round');
+  var id = String(p.id || '').trim();
+  if (!id) throw new Error('Missing submission');
+  var lock = LockService.getScriptLock(); lock.waitLock(90000);
+  try {
+    var timeSheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
+    var data = timeSheet.getDataRange().getValues(), old = [];
+    for (var i = 1; i < data.length; i++) if (String(data[i][0]) === id) old.push({ row: i + 1, entry: rowToObject(TIME_INTERVAL_HEADERS, data[i]) });
+    if (!old.length) throw new Error('ไม่พบรายการที่ส่งแล้ว กรุณาโหลดหน้าใหม่ / Sent round not found — please reload');
+    var first = old[0].entry;
+    var qty = { goodQty: Number(first.goodQty || 0), ngQty: Number(first.ngQty || 0), testQty: Number(first.testQty || 0) };
+    var fields = { A: 'normalMinutes', B: 'changeoverMinutes', C: 'inspectionMinutes', D: 'equipmentRepairMinutes', E: 'moldRepairMinutes', F: 'materialChangeMinutes', G: 'emergencyStopMinutes', H: 'meetingMinutes', X: 'plannedStopMinutes', N: 'newModelMinutes' };
+    var minutes = { workMinutes: 0 };
+    old.forEach(function(x) { var m = Number(x.entry.minutes || 0), f = fields[x.entry.activityCode]; minutes.workMinutes += m; if (f) minutes[f] = (minutes[f] || 0) + m; });
+
+    var logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS), logs = logSheet.getDataRange().getValues();
+    var key = buildDuplicateOeeLogKey({ date: first.productionDate, shift: first.shift, machineName: first.machineName, partNo: first.partNo, step: first.step });
+    var log = null, logRow = -1;
+    for (var j = 1; j < logs.length; j++) { var candidate = rowToObject(logs[0], logs[j]); if (buildDuplicateOeeLogKey(candidate) === key) { log = candidate; logRow = j + 1; break; } }
+
+    // Other rounds of the same Part No. in this shift still count.
+    var othersLeft = false;
+    for (var k = 1; k < data.length; k++) {
+      if (String(data[k][0]) === id || !data[k].some(function(c) { return c !== ''; })) continue;
+      var e = rowToObject(TIME_INTERVAL_HEADERS, data[k]);
+      if (buildDuplicateOeeLogKey({ date: e.productionDate, shift: e.shift, machineName: e.machineName, partNo: e.partNo, step: e.step }) === key) { othersLeft = true; break; }
+    }
+
+    var result = { id: id, timeIntervals: old.length, logRow: 'none', oeeRow: 'none' };
+    if (log) {
+      Object.keys(qty).forEach(function(f) { log[f] = Math.max(0, Number(log[f] || 0) - qty[f]); });
+      Object.keys(fields).forEach(function(code) { var f = fields[code]; if (minutes[f]) log[f] = Math.max(0, Number(log[f] || 0) - minutes[f]); });
+      log.workMinutes = Math.max(0, Number(log.workMinutes || 0) - minutes.workMinutes);
+      log.timeSlots = Number(log.minutesPerSlot) > 0 ? roundNumber(log.workMinutes / Number(log.minutesPerSlot)) : log.timeSlots;
+      log.updatedAt = new Date().toISOString();
+    }
+    appendSubmitHistory(Object.assign({}, first, { note: 'ลบรอบส่ง ' + id + ' โดย ' + user.username }), 'ลบยอดรอบส่งโดยผู้ดูแล / Admin deleted a sent round', { sheetName: TIME_INTERVAL_SHEET, row: old[0].row, requestedBy: user.username });
+
+    old.slice().reverse().forEach(function(x) { timeSheet.deleteRow(x.row); });
+    result.shiftBlockRows = deleteShiftBlockRowsBySubmission_(id);
+    recordToolingShots_(id, { toolingNo: '' }, false);
+    if (log && !othersLeft) {
+      logSheet.deleteRow(logRow); result.logRow = 'deleted';
+      result.oeeRow = deleteOeeRowForLog_(log) ? 'deleted' : 'none';
+    } else if (log) {
+      writeSerializedLogRow(logSheet, logRow, log); result.logRow = 'updated';
+      var formatted = updateFormattedOeeRow(log); result.oeeRow = formatted ? 'updated' : 'none';
+    }
+    return result;
+  } finally { lock.releaseLock(); }
+}
+
+// Removes the machine's OEE row of one date, shift and Part No.; true when a row was removed.
+function deleteOeeRowForLog_(log) {
+  var sheet = findOeeMachineSheet(getWorkbook(), log.machineName, log.machineId);
+  if (!sheet || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return false;
+  var layout = getOeeLayout(sheet);
+  var width = layout.hasStep ? layout.step : layout.partNo;
+  var values = sheet.getRange(OEE_FIRST_DATA_ROW, 1, sheet.getLastRow() - OEE_FIRST_DATA_ROW + 1, width).getValues();
+  var wanted = buildDuplicateOeeLogKey(Object.assign({}, log, { step: layout.hasStep ? log.step : '-' }));
+  for (var i = 0; i < values.length; i++) {
+    var c = values[i];
+    var key = buildDuplicateOeeLogKey({ date: c[layout.date - 1], shift: c[layout.shift - 1], machineName: log.machineName, partNo: c[layout.partNo - 1], step: layout.hasStep ? c[layout.step - 1] : '-' });
+    if (key === wanted) { sheet.deleteRow(OEE_FIRST_DATA_ROW + i); return true; }
+  }
+  return false;
+}
