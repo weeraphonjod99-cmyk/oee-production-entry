@@ -255,7 +255,7 @@
       <td class="n" data-l="คัด / Sorted"><input data-f="sortedQty" type="number" min="0" inputmode="numeric" value="${esc(r.sortedQty)}"></td>
       <td class="n" data-l="NG"><input data-f="ngQty" type="number" min="0" inputmode="numeric" value="${esc(r.ngQty)}"></td>
       <td class="n" data-l="ดี / Good"><input data-f="goodQty" type="number" min="0" inputmode="numeric" value="${esc(good)}" placeholder="${auto === "" ? "" : fmt(auto)}"></td>
-      <td class="reason" data-l="สาเหตุ NG / NG reason"><input data-f="ngReason" value="${esc(r.ngReason)}" placeholder="เช่น รอย บุบ ครีบ / e.g. scratch, dent, burr" maxlength="200"></td>
+      <td class="reason" data-l="สาเหตุ NG / NG reason"><input data-f="ngReason" list="ng-codes" value="${esc(r.ngReason)}" placeholder="เช่น รอย บุบ ครีบ / e.g. scratch, dent, burr" maxlength="200"></td>
       <td class="n" data-l="คน / People"><input data-f="workers" type="number" min="0" inputmode="numeric" value="${esc(r.workers)}"></td>
       <td><button type="button" class="icon-btn" data-del title="ลบแถว / Remove row">✕</button></td></tr>`;
   }
@@ -345,14 +345,15 @@
     const b = { label: `${data.start}–${data.end}` }, ph = photosOf(i);
     btn.disabled = true; setStatus(`กำลังส่ง ${b.label}${ph.add.length ? ` พร้อมรูป ${ph.add.length} รูป` : ""}… / Sending…`);
     try {
-      await post({ action: "saveSortingBlock", payload: {
+      const ans = await post({ action: "saveSortingBlock", payload: {
         submissionId: sendId, date: $("date").value, shift: $("shift").value, group, block: b.label,
         employeeId: signer.id, employeeName: signer.name, problem: data.problem, note: data.note,
         keepPhotoIds: ph.keep, photos: ph.add,
         rows: rows.map((r) => ({ ...r, productName: productName(r.partNo) })),
       } });
       writeDraft(i, null); photoState.delete(photoKey(i));
-      setStatus(`ส่ง ${b.label} แล้ว / Sent ✔`, "success");
+      const sync = ans.saved && ans.saved.oeeSync;
+      setStatus(`ส่ง ${b.label} แล้ว / Sent ✔${sync && sync.ok ? " · ลง Google Sheet (Sorting_OEE) แล้ว / Saved to Sorting_OEE" : sync ? ` · ยังลง Sorting_OEE ไม่ได้ / Not copied to Sorting_OEE (${sync.error})` : ""}`, "success");
       await loadSent();
     } catch (e) { setStatus(`ส่งไม่สำเร็จ / Send failed: ${e.message}`, "error"); }
     finally { btn.disabled = false; }
@@ -471,6 +472,67 @@
     setStatus("สร้าง PDF ไม่ได้ — เลือก “บันทึกเป็น PDF / Save as PDF” ในหน้าต่างพิมพ์แทน / Could not make the PDF; choose Save as PDF in the print window", "success");
   }
 
+  // ---------- daily report (whole sorting department, both shifts) ----------
+  // One sheet per production date: every person who reported, their group, time, parts, sorted / good / NG and
+  // problems, by shift; then totals by part and by NG reason. Built from the same records as Sorting_OEE.
+  async function dailyReport() {
+    const date = $("date").value, issued = bkk();
+    setStatus("กำลังสร้างใบรายงานประจำวัน… / Making the daily report…");
+    let shifts;
+    try { shifts = await Promise.all(["day", "night"].map(async (s) => ({ shift: s, rows: (await get("sortingBlocks", { date, shift: s })).rows || [] }))); }
+    catch (e) { setStatus(`โหลดข้อมูลไม่สำเร็จ / Could not load (${e.message})`, "error"); return; }
+    const all = shifts.flatMap((x) => x.rows);
+    if (!all.length && !confirm("วันนี้ยังไม่มีรายงานคัดงาน ต้องการพิมพ์ใบเปล่าหรือไม่? / Nothing reported on this date. Print an empty sheet?")) { setStatus(""); return; }
+    const sum = (l, k) => l.reduce((a, r) => a + num(r[k]), 0);
+    const who = (r) => `${r.employeeName}${r.employeeId ? ` (${r.employeeId})` : ""}`;
+    const onLine = (t, shift) => { const m = clockMin(String(t || "").slice(0, 5)); return m === null ? 0 : shift === "night" && m < 480 ? m + 1440 : m; };
+    const section = ({ shift, rows }) => {
+      const people = new Map();
+      rows.forEach((r) => { const k = personOf(r); if (!people.has(k)) people.set(k, []); people.get(k).push(r); });
+      const list = [...people.values()].sort((a, b) => String(a[0].sortingGroup).localeCompare(String(b[0].sortingGroup), "th") || who(a[0]).localeCompare(who(b[0]), "th"));
+      const body = list.map((l) => {
+        l.sort((a, b) => onLine(a.startTime, shift) - onLine(b.startTime, shift));
+        const s = sum(l, "sortedQty"), g = sum(l, "goodQty"), n = sum(l, "ngQty");
+        return l.map((r, i) => `<tr>${i === 0 ? `<td rowspan="${l.length + 1}"><b>${esc(r.employeeName)}</b><br><small>${esc(r.employeeId || "")} · ${esc(r.sortingGroup)}</small></td>` : ""}<td>${esc(r.startTime || "")}–${esc(r.endTime || "")}</td><td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td>${esc([r.problem, r.note].filter(Boolean).join("; "))}</td></tr>`).join("")
+          + `<tr class="sub"><td colspan="2">รวม / Total</td><td class="n">${fmt(s)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(n)}${s ? ` (${fmt(n / s * 100, 1)}%)` : ""}</td><td colspan="2"></td></tr>`;
+      }).join("");
+      const S = sum(rows, "sortedQty"), G = sum(rows, "goodQty"), N = sum(rows, "ngQty");
+      return `<h2>${shiftLabel(shift)} · ${fmt(list.length)} คน / people · คัด / Sorted ${fmt(S)} · ดี / Good ${fmt(G)} · NG ${fmt(N)}${S ? ` (${fmt(N / S * 100, 1)}%)` : ""}</h2>
+        <table><thead><tr><th>ผู้รายงาน / Reporter</th><th>เวลา / Time</th><th>Part No.</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th>ปัญหา / หมายเหตุ · Problems / Notes</th></tr></thead>
+        <tbody>${body || `<tr class="empty"><td colspan="8">— ไม่มีรายงาน / No report —</td></tr>`}</tbody></table>`;
+    };
+    // Spellings that differ only by spaces ("2567475-AD 3/3" / "2567475-AD3/3") count as one part.
+    const pk = (p) => String(p || "").replace(/\s+/g, "").toUpperCase();
+    const parts = [...new Set(all.map((r) => pk(r.partNo)))].map((p) => { const l = all.filter((r) => pk(r.partNo) === p); return [l[0].partNo, l[0].productName || "", sum(l, "sortedQty"), sum(l, "goodQty"), sum(l, "ngQty")]; }).sort((a, b) => b[2] - a[2]);
+    const reasons = {}; all.filter((r) => num(r.ngQty) > 0).forEach((r) => { const k = clean(r.ngReason) || "ไม่ระบุ / Not given"; reasons[k] = (reasons[k] || 0) + num(r.ngQty); });
+    const S = sum(all, "sortedQty"), G = sum(all, "goodQty"), N = sum(all, "ngQty"), P = new Set(all.map(personOf)).size;
+    const doc = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบรายงานคัดงานประจำวัน-${date}</title><style>
+      @page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;color:#0f2a44;font-size:10.5px;margin:0}.wrap{padding:12px}
+      .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0f2a44;padding-bottom:6px}.hd h1{margin:0;font-size:18px}.hd p{margin:2px 0 0;color:#4a647d}.hd .r{text-align:right}
+      .kp{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0}.kp div{background:#f1f6fb;border-radius:5px;padding:6px 8px}.kp span{display:block;color:#5b7690;font-size:9px}.kp b{font-size:15px}
+      table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #c9d8e8;padding:3px 5px;vertical-align:top}th{background:#0f2a44;color:#fff;font-size:9.5px;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+      tr.sub td{font-weight:700;background:#f1f6fb}tr.empty td{color:#8aa0b5;text-align:center}small{color:#5b7690}h2{font-size:12px;margin:12px 0 2px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}.sign div{border-top:1px solid #0f2a44;padding-top:4px;text-align:center;color:#4a647d}.ft{margin-top:10px;color:#7890a6;font-size:9px}
+    </style></head><body><div class="wrap">
+      <div class="hd"><div><h1>ใบรายงานคัดงานประจำวัน / Sorting Daily Report</h1><p>แผนกคัดงาน / Sorting Section · JRTL-PS</p></div><div class="r"><b>${dateLabel(date)}</b><p>พิมพ์ / Printed ${dateLabel(issued.date)} ${issued.time}</p></div></div>
+      <div class="kp"><div><span>ผู้รายงาน / People</span><b>${fmt(P)}</b></div><div><span>คัดแล้ว / Sorted</span><b>${fmt(S)}</b></div><div><span>งานดี / Good</span><b>${fmt(G)}</b></div><div><span>NG</span><b>${fmt(N)}</b></div><div><span>% NG</span><b>${S ? fmt(N / S * 100, 1) + "%" : "—"}</b></div></div>
+      ${shifts.map(section).join("")}
+      <div class="two"><div><h2>สรุปตามงาน / By part</h2><table><thead><tr><th>Part No.</th><th>รุ่น / Product</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th></tr></thead><tbody>${parts.map(([p, n, s, g, x]) => `<tr><td>${esc(p)}</td><td>${esc(n)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td></tr>`).join("") || `<tr class="empty"><td colspan="5">—</td></tr>`}</tbody></table></div>
+      <div><h2>สาเหตุ NG / NG reasons</h2><table><thead><tr><th>สาเหตุ / Reason</th><th class="n">ชิ้น / pcs</th></tr></thead><tbody>${Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${fmt(v)}</td></tr>`).join("") || `<tr class="empty"><td colspan="2">ไม่มี NG / No NG</td></tr>`}</tbody></table></div></div>
+      <div class="sign"><div>ผู้จัดทำ / Prepared by</div><div>หัวหน้าแผนก / Section head</div><div>QC / ผู้ตรวจสอบ / Checker</div></div>
+      <p class="ft">ข้อมูลเดียวกับแท็บ Sorting_OEE ใน Google Sheet / Same records as the Sorting_OEE tab in Google Sheets · ดี = คัด − NG เมื่อไม่ได้กรอก / Good = sorted − NG when not entered</p>
+    </div></body></html>`;
+    try {
+      const name = await window.JRTL_PDF.download(doc, `ใบรายงานคัดงานประจำวัน-${date}`);
+      setStatus(`ดาวน์โหลด PDF แล้ว / PDF downloaded: ${name}`, "success");
+      return;
+    } catch (e) { console.warn(e); }
+    const frame = $("print-frame");
+    frame.onload = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { setStatus("เปิดหน้าพิมพ์ไม่ได้ / Could not open print", "error"); } };
+    frame.srcdoc = doc;
+    setStatus("สร้าง PDF ไม่ได้ — เลือก “บันทึกเป็น PDF / Save as PDF” ในหน้าต่างพิมพ์แทน / Could not make the PDF; choose Save as PDF in the print window", "success");
+  }
+
   // ---------- products ----------
   const parseCsv = (csv) => {
     const out = []; let row = [], field = "", q = false;
@@ -521,6 +583,9 @@
     });
     $("switch").addEventListener("click", () => { try { localStorage.removeItem(signKey); } catch {} signer = null; showSignin(); });
     $("print").addEventListener("click", () => printReport());
+    $("daily").addEventListener("click", () => dailyReport());
+    // NG codes A–T from the Sorting_OEE tab, offered in the NG reason box ("K ครีบ").
+    get("sortingNgCodes").then((ans) => { $("ng-codes").innerHTML = (ans.codes || []).map((c) => `<option value="${esc(`${c.code} ${c.name}`)}"></option>`).join(""); }).catch(() => {});
     $("view-only").addEventListener("click", () => { const u = new URL(location.href); u.searchParams.set("view", "1"); history.replaceState(null, "", u); showView(); });
     $("view-signin").addEventListener("click", () => { const u = new URL(location.href); u.searchParams.delete("view"); history.replaceState(null, "", u); signer = loadSigner(); if (signer) showWork(); else showSignin(); });
     $("close-shift").addEventListener("click", (e) => { if (e.target.closest("[data-unlock]")) { unlocked = true; renderBlocks(); setStatus("เปิดแก้ไขแล้ว แก้ไขเสร็จให้กด “บันทึกใหม่” / Editing reopened; tap “Save again” when done", "success"); } else if (e.target.closest("[data-close]")) closeShift(); else if (e.target.closest("[data-open-report]")) printReport(); });

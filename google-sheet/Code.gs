@@ -663,6 +663,12 @@ function doGet(e) {
     if (action === "sortingPhoto") {
       return jsonResponse(Object.assign({ ok: true }, getSortingPhotos_(e.parameter || {})));
     }
+    if (action === "sortingNgCodes") {
+      return jsonResponse({ ok: true, codes: getSortingNgCodes_() });
+    }
+    if (action === "syncSortingOee") {
+      return jsonResponse({ ok: true, result: syncSortingOeeAction_(e.parameter || {}) });
+    }
     if (action === "sortingBlocks") {
       return jsonResponse({ ok: true, rows: getSortingBlocks_(e.parameter || {}), report: getSortingShiftReport_(e.parameter || {}) });
     }

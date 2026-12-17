@@ -23,7 +23,7 @@ function backend() {
     getWorkbook: () => ({ getSheetByName: () => (grid.length ? sheet : null) }),
     formatRecordDate: (v) => String(v).slice(0, 10),
   });
-  vm.runInContext(readFileSync("google-sheet/SortingReports.gs", "utf8"), context);
+  vm.runInContext(readFileSync("google-sheet/SortingReports.gs", "utf8") + "\n" + readFileSync("google-sheet/SortingOee.gs", "utf8"), context);
   return { context, grid };
 }
 const block = (o = {}) => ({ submissionId: "srt-12345678", date: "2026-12-16", shift: "day", group: "Sorting 1", block: "08:00–10:00", employeeId: "68004", employeeName: "กนกวรรณ", rows: [{ partNo: "BRU53717", sortedQty: 500, ngQty: 12, ngReason: "รอย", workers: 4 }], ...o });
@@ -89,7 +89,7 @@ function multiBackend() {
     getWorkbook: () => ({ getSheetByName: (name) => (grids[name] ? sheetOf(grids[name]) : null) }),
     formatRecordDate: (v) => String(v).slice(0, 10),
   });
-  vm.runInContext(readFileSync("google-sheet/SortingReports.gs", "utf8"), context);
+  vm.runInContext(readFileSync("google-sheet/SortingReports.gs", "utf8") + "\n" + readFileSync("google-sheet/SortingOee.gs", "utf8"), context);
   return { context, grids };
 }
 
