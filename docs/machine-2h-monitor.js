@@ -160,6 +160,8 @@
   }
   // A typed name: exact (without title and spaces), else the one person whose name starts with it.
   const staffOf = (name, id) => {
+    // Reports entered by employee ID save "ชื่อ (รหัส)".
+    const tagged = /\(([^()]+)\)\s*$/.exec(clean(name)); if (!clean(id) && tagged) { id = tagged[1]; name = clean(name).replace(/\s*\([^()]+\)\s*$/, ""); }
     if (clean(id) && staffById.has(clean(id).toLowerCase())) return staffById.get(clean(id).toLowerCase());
     const k = nameKey(name); if (k.length < 2) return null;
     if (staffByName.has(k)) return staffByName.get(k);
@@ -435,7 +437,7 @@
     $("m-blocks").innerHTML = `<div class="mon-board-head"><span>เครื่อง / งาน · Machine / job</span><span>ยอด / เป้า · Output / target · เป้า/ชม. Target/h</span>${head}</div>` + list.map((m) => {
       const t = tone(m.pct);
       return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
-        <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.map((n) => { const st = staffOf(n); return st ? `${n} (${st.id})` : n; }).join(", "))}</small>` : ""}</span>${whoHtml(m.users.map((n) => ({ name: n })))}</span>
+        <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.map((n) => { const st = staffOf(n); return st && !/\([^()]+\)\s*$/.test(n) ? `${n} (${st.id})` : n; }).join(", "))}</small>` : ""}</span>${whoHtml(m.users.map((n) => ({ name: n })))}</span>
         <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small></span>
         ${m.blocks.map((b) => {
           const p = b.target ? b.output / b.target : null;

@@ -165,3 +165,10 @@ select.auto-filled{animation:auto-filled-flash 1.6s ease-out}
 @keyframes jrtl-flash-ok{0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}20%,60%{box-shadow:0 0 0 4px rgba(22,163,74,.7)}}
 .flash-err{animation:jrtl-flash-err 1.3s ease 2;outline:2px solid #dc2626;outline-offset:2px;border-radius:8px}
 .flash-ok{animation:jrtl-flash-ok 1.3s ease 2;border-radius:8px}
+/* Reporter found from the employee ID: photo, name, ID. */
+.emp-field .who-card { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: #eef5fc; }
+.emp-field .who-card[hidden] { display: none; }
+.emp-field .who-card.bad { background: #fff1f0; color: #b42318; font-weight: 700; font-size: 13px; }
+.emp-field .who-card b { display: block; font-size: 15px; } .emp-field .who-card small { color: #55718c; font-size: 12px; }
+.emp-field .who-av { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #d8e6f4; font-weight: 800; color: #1d3a5f; }
+.emp-field .who-av img { width: 100%; height: 100%; object-fit: cover; }

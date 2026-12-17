@@ -311,13 +311,13 @@
   function validateHeader() {
     const h = header();
     if (!machineName) return "ไม่พบเครื่องจักร กรุณาเปิดจากบัตรเครื่องหรือ QR ประจำเครื่อง / Machine not found — open from the machine card or QR";
-    if (h.employee.length < 2) return "กรุณาระบุชื่อพนักงานผู้กรอก / Enter your name";
+    if (h.employee.length < 2) return clean($("emp-id").value) ? "ไม่พบรหัสพนักงานนี้ กรุณาตรวจสอบ / Employee ID not found, please check" : "กรุณากรอกรหัสพนักงาน / Enter your employee ID";
     if (!h.date) return "กรุณาระบุวันที่ผลิต / Enter the production date";
     return "";
   }
   async function sendBlock(i, { quiet = false } = {}) {
     const blk = blocks[i];
-    const headErr = validateHeader(); if (headErr) { setStatus(headErr, "error"); popup("error", headErr, () => $(headErr.includes("พนักงาน") ? "employee" : "date")); return false; }
+    const headErr = validateHeader(); if (headErr) { setStatus(headErr, "error"); popup("error", headErr, () => $(headErr.includes("พนักงาน") ? "emp-id" : "date")); return false; }
     const ev = evaluateBlock(blk, i);
     if (ev.errors.length) {
       setStatus(`ช่วง ${blk.label}: ${ev.errors[0]}`, "error"); blk.open = true; renderBlocks();
@@ -979,10 +979,32 @@
     // Opened from the report archive: ?date=YYYY-MM-DD&shift=day|night[&report=1]
     if (/^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "")) $("date").value = params.get("date");
     if (params.get("shift") === "day" || params.get("shift") === "night") $("shift").value = params.get("shift");
-    try { const f = JSON.parse(localStorage.getItem(`jrtl-shift-blocks-form-v1:${machineName.toLowerCase()}`) || "null"); if (f) { if (f.employee) $("employee").value = f.employee; } } catch {}
+    // The reporter is entered by employee ID; the report saves "ชื่อ (รหัส)". Older saved forms with a typed
+    // name only (no ID) ask for the ID again.
+    const STAFF = window.JRTL_STAFF;
+    try { const f = JSON.parse(localStorage.getItem(`jrtl-shift-blocks-form-v1:${machineName.toLowerCase()}`) || "null"); if (f && f.employee) $("emp-id").value = STAFF.idFromLabel(f.employee); } catch {}
     const qr = sessionStorage.getItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`);
-    if (qr) { $("employee").value = clean(qr); sessionStorage.removeItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`); }
-    else if (params.get("employee")) $("employee").value = clean(params.get("employee"));
+    if (qr) { try { const q = JSON.parse(qr); if (q && q.id) $("emp-id").value = clean(q.id); } catch {} sessionStorage.removeItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`); }
+    else if (/^[A-Za-z0-9_-]{2,20}$/.test(params.get("employee") || "")) $("emp-id").value = params.get("employee");
+    let staffTried = false;
+    const resolveEmployee = () => {
+      const id = clean($("emp-id").value), p = id ? STAFF.find(id) : null, card = $("who-card");
+      // The people list could not be loaded at all: the ID alone still identifies the reporter.
+      $("employee").value = p ? STAFF.label(p) : id && staffTried && !STAFF.ready() ? `พนักงาน (${id})` : "";
+      card.hidden = !id;
+      if (!id) return;
+      if (p) {
+        const ph = STAFF.photo(p);
+        card.className = "who-card";
+        card.innerHTML = `<span class="who-av">${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer">` : esc([...clean(p.name).replace(/^(นาย|นางสาว|นาง)\s*/, "")].slice(0, 2).join(""))}</span><span><b>${esc(p.name)}</b><small>${esc(p.id)}${p.section ? ` · ${esc(p.section)}` : ""}</small></span>`;
+      } else {
+        card.className = "who-card bad";
+        card.textContent = STAFF.ready() ? "ไม่พบรหัสพนักงานนี้ / Employee ID not found" : staffTried ? "โหลดรายชื่อไม่ได้ ใช้รหัสนี้บันทึก / Names could not load; this ID is used" : "กำลังโหลดรายชื่อ… / Loading names…";
+      }
+    };
+    resolveEmployee();
+    STAFF.load().then(() => { staffTried = true; resolveEmployee(); renderSummary(); });
+    $("emp-id").addEventListener("input", () => { resolveEmployee(); scheduleSave(); renderSummary(); });
     renderQtyMode();
     $("code-legend").innerHTML = CODES.map(([c, th]) => `<span><span class="code-chip code-${c}">${c}</span>${th}</span>`).join("");
     setMachineLabels(); loadDraft(); renderAll();
