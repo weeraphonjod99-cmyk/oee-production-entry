@@ -43,9 +43,8 @@ function updateTimeSheetSubmission_(p) {
     next.forEach(function(x) { var f = fields[x.code]; after.workMinutes += x.minutes; if (f) after[f] = (after[f] || 0) + x.minutes; });
     var logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS), logs = logSheet.getDataRange().getValues();
     var key = buildDuplicateOeeLogKey({ date: first.productionDate, shift: first.shift, machineName: first.machineName, partNo: first.partNo, step: first.step });
-    var log = null, logRow = -1;
-    for (var j = 1; j < logs.length; j++) { var candidate = rowToObject(logs[0], logs[j]); if (buildDuplicateOeeLogKey(candidate) === key) { log = candidate; logRow = j + 1; break; } }
-    if (!log) throw new Error('ไม่พบยอดรวมของรายการนี้ กรุณาให้ผู้ดูแลตรวจสอบ');
+    var found = findSubmissionLog_(logs, first), log = found.log, logRow = found.row;
+    if (!log) throw new Error('ไม่พบยอดรวมของรายการนี้ กรุณาให้ผู้ดูแลตรวจสอบ / The shift total of this round was not found — ask an administrator');
     Object.keys(afterQty).forEach(function(f) { var n = Number(log[f] || 0) - beforeQty[f] + afterQty[f]; if (n < 0) throw new Error('ยอดรวมไม่ตรงกับช่วงเวลาเดิม'); log[f] = n; });
     Object.keys(fields).forEach(function(code) { var f = fields[code], n = Number(log[f] || 0) - Number(before[f] || 0) + Number(after[f] || 0); if (n < 0) throw new Error('เวลารวมไม่ตรงกับช่วงเวลาเดิม'); log[f] = n; });
     log.workMinutes = Number(log.workMinutes || 0) - before.workMinutes + after.workMinutes;
@@ -88,15 +87,17 @@ function deleteTimeSheetSubmission_(p) {
 
     var logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS), logs = logSheet.getDataRange().getValues();
     var key = buildDuplicateOeeLogKey({ date: first.productionDate, shift: first.shift, machineName: first.machineName, partNo: first.partNo, step: first.step });
-    var log = null, logRow = -1;
-    for (var j = 1; j < logs.length; j++) { var candidate = rowToObject(logs[0], logs[j]); if (buildDuplicateOeeLogKey(candidate) === key) { log = candidate; logRow = j + 1; break; } }
+    var firstKey = key;
+    var found = findSubmissionLog_(logs, first), log = found.log, logRow = found.row;
+    if (log) key = buildDuplicateOeeLogKey(log);
 
     // Other rounds of the same Part No. in this shift still count.
     var othersLeft = false;
     for (var k = 1; k < data.length; k++) {
       if (String(data[k][0]) === id || !data[k].some(function(c) { return c !== ''; })) continue;
       var e = rowToObject(TIME_INTERVAL_HEADERS, data[k]);
-      if (buildDuplicateOeeLogKey({ date: e.productionDate, shift: e.shift, machineName: e.machineName, partNo: e.partNo, step: e.step }) === key) { othersLeft = true; break; }
+      var ek = buildDuplicateOeeLogKey({ date: e.productionDate, shift: e.shift, machineName: e.machineName, partNo: e.partNo, step: e.step });
+      if (ek === key || ek === firstKey) { othersLeft = true; break; }
     }
 
     var result = { id: id, timeIntervals: old.length, logRow: 'none', oeeRow: 'none' };
@@ -136,5 +137,38 @@ function deleteOeeRowForLog_(log) {
     var key = buildDuplicateOeeLogKey({ date: c[layout.date - 1], shift: c[layout.shift - 1], machineName: log.machineName, partNo: c[layout.partNo - 1], step: layout.hasStep ? c[layout.step - 1] : '-' });
     if (key === wanted) { sheet.deleteRow(OEE_FIRST_DATA_ROW + i); return true; }
   }
+  return false;
+}
+
+// The shift total (production log row) of a sent round. The round's time rows keep the Part No. as typed,
+// while the total can carry the machine's usual spelling (canonicalizeSubmissionParts_, e.g. 0135-080005
+// typed, 0135-0800005 stored). Exact key first; then the usual spelling; then the only total of that
+// machine, date and shift whose Part No. is the same part ignoring punctuation or a missing/extra digit.
+function findSubmissionLog_(logs, first) {
+  var base = { date: first.productionDate, shift: first.shift, machineName: first.machineName, step: first.step };
+  var keys = [buildDuplicateOeeLogKey(Object.assign({}, base, { partNo: first.partNo }))];
+  try {
+    var canon = canonicalizeSubmissionParts_({ machineName: first.machineName, machineId: first.machineId, partNo: first.partNo, step: first.step });
+    if (canon && canon.partNo) keys.push(buildDuplicateOeeLogKey(Object.assign({}, base, { partNo: canon.partNo })));
+  } catch (e) {}
+  var shiftKey = buildDuplicateOeeLogKey(Object.assign({}, base, { partNo: '' }));
+  var close = [];
+  for (var j = 1; j < logs.length; j++) {
+    var candidate = rowToObject(logs[0], logs[j]);
+    var k = buildDuplicateOeeLogKey(candidate);
+    if (keys.indexOf(k) >= 0) return { log: candidate, row: j + 1 };
+    if (buildDuplicateOeeLogKey(Object.assign({}, candidate, { partNo: '' })) === shiftKey && samePartLoosely_(candidate.partNo, first.partNo)) close.push({ log: candidate, row: j + 1 });
+  }
+  return close.length === 1 ? close[0] : { log: null, row: -1 };
+}
+
+// Same part when the spellings differ only by punctuation, case, or one digit added or missing.
+function samePartLoosely_(a, b) {
+  var x = partSpellingKey_(a), y = partSpellingKey_(b);
+  if (!x || !y) return false;
+  if (x === y || x.indexOf(y) === 0 || y.indexOf(x) === 0) return true;
+  if (Math.abs(x.length - y.length) !== 1) return false;
+  var s = x.length > y.length ? x : y, t = x.length > y.length ? y : x;
+  for (var i = 0; i < s.length; i++) if (s.slice(0, i) + s.slice(i + 1) === t) return true;
   return false;
 }

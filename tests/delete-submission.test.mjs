@@ -55,3 +55,19 @@ test("deleting the only round of a part removes its total rows", () => {
   const r = app.deleteTimeSheetSubmission_({ token: "admin", id: "b" });
   assert.equal(calls.logDeleted, 2); assert.equal(calls.oeeDeleted, true); assert.equal(r.logRow, "deleted");
 });
+
+test("a round finds its shift total when the total keeps another spelling of the Part No.", () => {
+  const app = backend();
+  vm.runInContext(readFileSync(new URL("../google-sheet/PartSpellingCleanup.gs", import.meta.url), "utf8"), app);
+  app.canonicalizeSubmissionParts_ = (p) => p;
+  app.formatLegacyDate = (d) => d; // keep dates as text in the test
+  assert.equal(app.samePartLoosely_("0135-080005", "0135-0800005"), true);
+  assert.equal(app.samePartLoosely_("0135-080005", "0135-080006"), false);
+  const headers = ["date", "shift", "machineName", "partNo", "step", "goodQty"];
+  const logs = [headers, ["2026-12-17", "day", "CNC-C5", "0135-0800005", "-", 336], ["2026-12-17", "night", "CNC-C5", "0135-0800005", "-", 240]];
+  const first = { productionDate: "2026-12-17", shift: "night", machineName: "CNC-C5", partNo: "0135-080005", step: "-" };
+  const found = app.findSubmissionLog_(logs, first);
+  assert.equal(found.row, 3);
+  assert.equal(found.log.goodQty, 240);
+  assert.equal(app.findSubmissionLog_(logs, { ...first, partNo: "9999" }).row, -1);
+});

@@ -1525,7 +1525,7 @@ function deleteTimeSheetReport_(payload) {
 
 function updateFormattedOeeRow(log) {
   const sheet = findOeeMachineSheet(getWorkbook(), log.machineName, log.machineId);
-  if (!sheet) throw new Error("Machine sheet not found: " + log.machineName);
+  if (!sheet) return appendFormattedOeeRow(log); // makes the machine's tab when it has none
   const layout = getOeeLayout(sheet);
   const lastRow = sheet.getLastRow();
   if (lastRow >= OEE_FIRST_DATA_ROW) {
@@ -3319,9 +3319,9 @@ function normalizeUsername(value) {
 
 function appendFormattedOeeRow(log) {
   const book = getWorkbook();
-  const sheet = findOeeMachineSheet(book, log.machineName, log.machineId);
+  const sheet = findOeeMachineSheet(book, log.machineName, log.machineId) || createOeeMachineSheet_(book, log.machineName, log.machineId);
   if (!sheet) {
-    throw new Error("Machine sheet not found: " + log.machineName);
+    throw new Error("ไม่พบแท็บของเครื่อง " + log.machineName + " ใน Google Sheet / Machine sheet not found: " + log.machineName);
   }
 
   ensureOeeEntryTimestampColumns(sheet);
