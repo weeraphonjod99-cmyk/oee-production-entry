@@ -663,6 +663,9 @@ function doGet(e) {
     if (action === "sortingPhoto") {
       return jsonResponse(Object.assign({ ok: true }, getSortingPhotos_(e.parameter || {})));
     }
+    if (action === "staffRoster") {
+      return jsonResponse(Object.assign({ ok: true }, getStaffRoster_(e.parameter || {})));
+    }
     if (action === "sortingNgCodes") {
       return jsonResponse({ ok: true, codes: getSortingNgCodes_() });
     }

@@ -139,6 +139,66 @@
   }
 
   // Sums the records into the five report slots of the shift.
+  // ---------- who reported: photo + employee ID ----------
+  // The time sheet keeps the typed name only; it is matched to the people system (staffRoster) by name.
+  let staffById = new Map(), staffByName = new Map(), staffList = [], staffAt = 0;
+  const nameKey = (v) => clean(v).replace(/^(นาย|นางสาว|นาง|น\.ส\.|mr\.?|ms\.?|mrs\.?|miss)\s*/i, "").replace(/\s+/g, "").toLowerCase();
+  async function loadStaff() {
+    if (Date.now() - staffAt < 10 * 60000) return;
+    staffAt = Date.now();
+    try {
+      const url = new URL(API); url.searchParams.set("action", "staffRoster");
+      const ans = await (await fetch(url, { cache: "no-store" })).json();
+      if (!ans || ans.ok === false || !Array.isArray(ans.people)) return;
+      staffList = ans.people; staffById = new Map(); staffByName = new Map();
+      for (const p of staffList) {
+        staffById.set(clean(p.id).toLowerCase(), p);
+        for (const n of [p.name, p.englishName]) { const k = nameKey(n); if (k && !staffByName.has(k)) staffByName.set(k, p); }
+      }
+      render();
+    } catch { staffAt = 0; }
+  }
+  // A typed name: exact (without title and spaces), else the one person whose name starts with it.
+  const staffOf = (name, id) => {
+    if (clean(id) && staffById.has(clean(id).toLowerCase())) return staffById.get(clean(id).toLowerCase());
+    const k = nameKey(name); if (k.length < 2) return null;
+    if (staffByName.has(k)) return staffByName.get(k);
+    const hits = staffList.filter((p) => nameKey(p.name).startsWith(k) || (nameKey(p.englishName) && nameKey(p.englishName).startsWith(k)) || nameKey(p.nickname) === k);
+    if (hits.length === 1) return hits[0];
+    if (hits.length) return null;
+    // A typo ("เฉลิเฉลิมวุฒิ" for "เฉลิมวุฒิ"): the one clearly closest name, at most about a third different.
+    let best = null, d1 = Infinity, d2 = Infinity;
+    for (const p of staffList) {
+      const n = nameKey(p.name); if (!n || Math.abs(n.length - k.length) > Math.ceil(k.length * 0.4)) continue;
+      const d = editDistance(k, n);
+      if (d < d1) { d2 = d1; d1 = d; best = p; } else if (d < d2) d2 = d;
+    }
+    return best && d1 <= Math.ceil(Math.max(k.length, nameKey(best.name).length) * 0.34) && d2 - d1 >= 3 ? best : null;
+  };
+  const editDistance = (a, b) => {
+    const x = [...a], y = [...b]; let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= x.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= y.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[y.length];
+  };
+  const initialsOf = (name) => [...clean(name).replace(/^(นาย|นางสาว|นาง|น\.ส\.)\s*/, "")].slice(0, 2).join("") || "?";
+  // Up to three reporters as photo + ID; more are counted.
+  const whoHtml = (people) => {
+    // The same person typed two ways counts once.
+    const seen = new Set(), list = people.filter((p) => { if (!clean(p.name)) return false; const s = staffOf(p.name, p.id), k = s ? s.id : nameKey(p.name); if (seen.has(k)) return false; seen.add(k); return true; });
+    if (!list.length) return "";
+    const shown = list.slice(0, 3).map((p) => {
+      const s = staffOf(p.name, p.id), id = clean(p.id) || (s && s.id) || "", photo = s && s.photoUrl;
+      return `<span class="mon-who" title="${esc(`${clean(p.name)}${id ? ` · ${id}` : ""}${s && s.section ? ` · ${s.section}` : ""}`)}">
+        <span class="mon-who-av">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initialsOf(p.name))}</span>
+        <small class="mon-who-id${id ? "" : " none"}">${id ? esc(id) : "ไม่พบรหัส<br>No ID"}</small></span>`;
+    }).join("");
+    return `<span class="mon-whos">${shown}${list.length > 3 ? `<small class="mon-who-more">+${list.length - 3}</small>` : ""}</span>`;
+  };
+
   // Sorting department reports (sorting-entry.html) of one shift, every group (Apps Script action sortingBlocks).
   async function fetchSorting(date, shift) {
     const url = new URL(API);
@@ -175,7 +235,7 @@
         const missing = cells.some((c) => c.state === "missing");
         const link = new URL("./sorting-entry.html", location.href); Object.entries({ group: users[0] || "", date, shift, view: "1" }).forEach(([k, v]) => link.searchParams.set(k, v));
         return `<a class="mon-row mon-sort-row mon-${missing ? "bad" : "good"}" href="${esc(link.href)}" target="_blank" rel="noopener" title="เปิดรายงานคัดงานของกลุ่มนี้ / Open this group's sorting report">
-          <span class="mon-row-name"><b>👤 ${esc(g)}</b>${users.length ? `<small class="mon-row-users">กลุ่ม / Group: ${esc(users.join(", "))}</small>` : ""}<small>${esc(last ? [...last.parts].join(" + ") : "—")}</small></span>
+          <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(g.split(" · ")[0])}</b>${users.length ? `<small class="mon-row-users">กลุ่ม / Group: ${esc(users.join(", "))}</small>` : ""}<small>${esc(last ? [...last.parts].join(" + ") : "—")}</small></span>${whoHtml([{ name: g.split(" · ")[0], id: g.split(" · ")[1] || "" }])}</span>
           <span class="mon-row-total"><b>${fmt(s)}</b><small>ดี / Good ${fmt(gd)}</small><em class="${n ? "mon-sort-ng" : ""}">NG ${fmt(n)}${s ? ` · ${(n / s * 100).toFixed(1)}%` : ""}</em></span>
           ${cells.map((c) => `<span class="mon-cell mon-state-${c.state} mon-${c.rows ? "good" : "none"}" title="${esc(`${c.label} · คัด / Sorted ${fmt(c.sorted)} · ดี / Good ${fmt(c.good)} · NG ${fmt(c.ng)}${c.parts.size ? ` · ${[...c.parts].join(", ")}` : ""}${c.users.size ? ` · กลุ่ม / Group ${[...c.users].join(", ")}` : ""}${c.problems.length ? "\n" + c.problems.join("; ") : ""}`)}">${c.rows
             ? `<b>${fmt(c.sorted)}</b><small>NG ${fmt(c.ng)}${c.sorted ? ` · ${(c.ng / c.sorted * 100).toFixed(1)}%` : ""}</small>${c.problems.length ? `<span class="mon-why-note">⚠ ${esc(c.problems[0])}</span>` : ""}`
@@ -375,7 +435,7 @@
     $("m-blocks").innerHTML = `<div class="mon-board-head"><span>เครื่อง / งาน · Machine / job</span><span>ยอด / เป้า · Output / target · เป้า/ชม. Target/h</span>${head}</div>` + list.map((m) => {
       const t = tone(m.pct);
       return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
-        <span class="mon-row-name"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.join(", "))}</small>` : ""}</span>
+        <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.map((n) => { const st = staffOf(n); return st ? `${n} (${st.id})` : n; }).join(", "))}</small>` : ""}</span>${whoHtml(m.users.map((n) => ({ name: n })))}</span>
         <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small></span>
         ${m.blocks.map((b) => {
           const p = b.target ? b.output / b.target : null;
@@ -458,6 +518,7 @@
     const req = ++request; loading = true; $("m-updated").textContent = "กำลังโหลด… / Loading…";
     try {
       if (isAll()) {
+        void loadStaff();
         const sortP = fetchSorting($("m-date").value, $("m-shift").value).catch(() => null);
         try { activity = await fetchActivity($("m-date").value, $("m-shift").value); needsDeploy = false; }
         catch (error) { if (!error.deploy) throw error; activity = []; needsDeploy = true; }

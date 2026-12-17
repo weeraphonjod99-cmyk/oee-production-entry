@@ -363,3 +363,42 @@ function sortingSlotOf_(block, shift) {
   for (let i = 0; i < slots.length; i++) if (mid >= slots[i].binFrom && mid < slots[i].to) return i;
   return -1;
 }
+
+// GET ?action=staffRoster: every current employee of the Production People Management System (all sections)
+// with their ID and photo, so pages can show who reported (the time sheet keeps the typed name only).
+// Cached for 5 minutes like the sorting roster.
+function getStaffRoster_(params) {
+  const key = "staff_roster_v1";
+  if (!(params && String(params.force || "") === "1")) {
+    const hit = cacheGetLarge_(key);
+    if (hit) return JSON.parse(hit);
+  }
+  const fetchJson = function(path) {
+    const res = UrlFetchApp.fetch(SORTING_PEOPLE_DB_ + path, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error("People system HTTP " + res.getResponseCode());
+    return JSON.parse(res.getContentText() || "null");
+  };
+  const rows = function(raw) {
+    if (Array.isArray(raw)) return raw.filter(function(x) { return x && typeof x === "object"; });
+    return Object.keys(raw || {}).map(function(k) { const v = raw[k]; if (v && typeof v === "object" && v.id == null) v.id = k; return v; }).filter(function(x) { return x && typeof x === "object"; });
+  };
+  const people = buildStaffRoster_(rows(fetchJson("/employees.json")), rows(fetchJson("/formerEmployees.json")), fetchJson("/deletedEmployeeIds.json"));
+  const result = { people: people, fetchedAt: new Date().toISOString() };
+  try { cachePutLarge_(key, JSON.stringify(result), 300); } catch (ignore) {}
+  return result;
+}
+
+function buildStaffRoster_(employees, former, deletedIds) {
+  const gone = {};
+  (Array.isArray(deletedIds) ? deletedIds : Object.keys(deletedIds || {}).map(function(k) { return deletedIds[k]; })).forEach(function(id) { gone[String(id)] = true; });
+  (former || []).forEach(function(f) {
+    if (f && (f.archived === true || String(f.archived) === "true" || /resign/i.test(String(f.employmentStatus || f.archiveReason || "")))) gone[String(f.id)] = true;
+  });
+  return (employees || []).filter(function(e) { return e && e.id != null && !gone[String(e.id)]; }).map(function(e) {
+    return {
+      id: String(e.id), name: sortingText_(e.thaiName || e.name, 100), englishName: sortingText_(e.thaiName ? e.name : "", 100),
+      nickname: sortingText_(e.nickname, 40), section: sortingText_(e.section || e.department, 60),
+      photoUrl: /^https:\/\//.test(String(e.photoUrl || "")) ? String(e.photoUrl).slice(0, 300) : "",
+    };
+  });
+}
