@@ -37,7 +37,7 @@
       <td>${esc(dmy(r.productionDate))}<br><small>${esc(r.startTime)}</small></td>
       <td><b>${esc(r.toolingNo || "—")}</b></td>
       <td>${esc(r.partNo)}${r.productName ? `<br><small>${esc(r.productName)}</small>` : ""}${r.step ? `<br><small>Step ${esc(r.step)}</small>` : ""}</td>
-      <td>${esc(r.machineName || "—")}</td>
+      <td>${esc(r.machineName || "—")}${r.repairLocation ? `<br><small>📍 ${esc(locText(r.repairLocation))}</small>` : ""}</td>
       <td>${esc(r.problem)}${r.cause ? `<br><small>สาเหตุ / Cause: ${esc(r.cause)}</small>` : ""}</td>
       <td>${(r.repairItems || []).filter(Boolean).length ? `<ol>${r.repairItems.filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : "—"}${r.partsUsed ? `<small>อะไหล่ / Parts: ${esc(r.partsUsed)}</small>` : ""}</td>
       <td>${r.endTime ? `${esc(dmy(r.endDate || r.productionDate))}<br><small>${esc(r.endTime)}</small>` : "—"}</td>
@@ -48,6 +48,8 @@
     </tr>`).join("") || `<tr><td colspan="11" class="mr-empty">ไม่มีงานซ่อมแม่พิมพ์ในช่วงนี้ / No mold repairs in this range</td></tr>`;
   }
 
+  // Where the repair was done: the technicians' area or at a machine.
+  const locText = (v) => (!v ? "" : /^พื้นที่ช่าง/.test(v) ? `🔧 ${v}` : `⚙️ ที่เครื่อง / At machine ${v}`);
   function sheet(r) {
     const el = $("m-sheet");
     el.innerHTML = `<h2>ใบรายงานซ่อมแม่พิมพ์ / Mold repair report</h2>
@@ -56,6 +58,7 @@
         <dt>เลขแม่พิมพ์ / Mold No.</dt><dd><b>${esc(r.toolingNo || "—")}</b></dd>
         <dt>Part No. / ชื่องาน / Part</dt><dd>${esc([r.partNo, r.productName].filter(Boolean).join(" · ") || "—")}${r.step ? ` · Step ${esc(r.step)}` : ""}</dd>
         <dt>ถอดมาจากเครื่อง / From machine</dt><dd>${esc(r.machineName || "—")}</dd>
+        <dt>สถานที่ซ่อม / Repair location</dt><dd>${esc(locText(r.repairLocation) || "—")}</dd>
         <dt>ผู้แจ้ง / Reported by</dt><dd>${esc(r.reportedBy || "—")}</dd>
         <dt>รับซ่อม / Received</dt><dd>${esc(dmy(r.productionDate))} ${esc(r.startTime)}</dd>
         <dt>ซ่อมเสร็จ / Finished</dt><dd>${r.endTime ? `${esc(dmy(r.endDate || r.productionDate))} ${esc(r.endTime)}` : "ยังไม่เสร็จ / Not finished"}</dd>

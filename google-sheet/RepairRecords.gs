@@ -25,7 +25,7 @@ const REPAIR_HEADERS_ = [
   "id", "type", "productionDate", "shift", "machineName", "partNo", "productName", "step", "toolingNo",
   "reportedBy", "problem", "repairItems", "cause", "partsUsed", "startTime", "endTime", "minutes",
   "status", "repairer", "signature", "checkedBy", "note", "photoIds", "createdAt", "updatedAt",
-  "place", "endDate",
+  "place", "endDate", "repairLocation",
 ];
 
 function repairSheet_() {
@@ -37,7 +37,7 @@ function repairSheet_() {
     sheet.getRange(2, 1, sheet.getMaxRows() - 1, REPAIR_HEADERS_.length).setNumberFormat("@");
     sheet.setFrozenRows(1);
   }
-  // Older sheets were made before the "place" and "endDate" columns: add the missing headers.
+  // Older sheets were made before the "place", "endDate" and "repairLocation" columns: add the missing headers.
   const width = REPAIR_HEADERS_.length;
   const head = sheet.getRange(1, 1, 1, width).getDisplayValues()[0];
   if (head[width - 1] !== REPAIR_HEADERS_[width - 1]) {
@@ -120,6 +120,8 @@ function validateRepairRecord_(raw) {
   if (out.signature && (out.signature.length > 45000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(out.signature))) {
     throw new Error("ลายเซ็นไม่ถูกต้อง / Invalid signature");
   }
+  // Where the repair was done: at a machine (its name) or in the technicians' area.
+  out.repairLocation = repairText_(r.repairLocation, 120, "สถานที่ซ่อม / Repair location", false);
   out.checkedBy = repairText_(r.checkedBy, 120, "ผู้ตรวจรับ / Checked by", false);
   out.note = repairText_(r.note, 2000, "หมายเหตุ / Note", false);
   const photos = Array.isArray(r.photos) ? r.photos : [];
@@ -230,7 +232,9 @@ function readRepairRecords_(filter) {
   const book = timeSheetBook_(false);
   const sheet = book && book.getSheetByName(REPAIR_SHEET_NAME_);
   if (!sheet || sheet.getLastRow() < 2) return [];
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, REPAIR_HEADERS_.length).getDisplayValues();
+  // A sheet not yet saved to since a column was added can be narrower than the headers.
+  const cols = Math.min(REPAIR_HEADERS_.length, sheet.getMaxColumns());
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getDisplayValues();
   const machine = String(filter.machine || "").trim().toLowerCase();
   return rows.map(repairRowToRecord_).filter(function (r) {
     if (!r.id) return false;
