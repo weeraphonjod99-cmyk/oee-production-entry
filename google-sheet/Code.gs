@@ -1088,8 +1088,10 @@ function pruneRoleNotifications(sheet, now) {
 
 function appendLog(payload) {
   payload = canonicalizeSubmissionParts_(payload || {});
+  // At the end of a report slot many machines send at once and queue for this lock: wait up to 90 s
+  // (was 30 s, which ran out as "Lock timeout" on busy slots). The page also retries a lock timeout.
   const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  lock.waitLock(90000);
   try {
     const now = new Date();
     const productionDate = formatRecordDate(payload.date) || todayBangkok(now);

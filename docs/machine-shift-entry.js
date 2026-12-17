@@ -228,6 +228,8 @@
   };
   // fetch() rejects with a TypeError ("Load failed" on iPhone, "Failed to fetch" elsewhere) or an abort when the
   // answer never arrives; an answer from Google Sheet with ok:false is a real refusal, not this.
+  // Apps Script's LockService gave up waiting ("Lock timeout" / "หมดเวลาการล็อก"): nothing was saved, safe to resend.
+  const lockBusy = (e) => /lock timeout|หมดเวลา.{0,10}ล็อก|holding the lock|lock.{0,20}timed out/i.test(String(e?.message || ""));
   const netError = (e) => e?.name === "AbortError" || e?.name === "TypeError" || /load failed|failed to fetch|network|เครือข่าย/i.test(String(e?.message || ""));
   const get = async (action, at) => {
     const url = new URL(API);
@@ -376,9 +378,17 @@
     };
     let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch {}
     try {
-      for (let attempt = 0; ; attempt++) {
+      for (let attempt = 0, busyTries = 0; ; attempt++) {
         try { await doSend(); break; }
         catch (error) {
+          // "Lock timeout": Google Sheet was busy saving other machines and wrote nothing; wait and send again.
+          if (lockBusy(error) && busyTries < 4) {
+            busyTries++; attempt--;
+            const wait = 4000 + Math.round(Math.random() * 8000) * busyTries;
+            setStatus(`ช่วง ${blk.label}: Google Sheet กำลังบันทึกของเครื่องอื่น รอคิวแล้วส่งใหม่อัตโนมัติ (${busyTries}/4)… / Google Sheet is busy with other machines — waiting to send again (${busyTries}/4)…`);
+            await new Promise((r) => setTimeout(r, wait));
+            continue;
+          }
           if (!netError(error)) throw error;
           let ok = false;
           for (const wait of [3000, 8000, 15000]) {
@@ -401,7 +411,7 @@
       return true;
     } catch (error) {
       blk.sending = false; saveDraft(); renderBlocks();
-      const why = netError(error) ? "สัญญาณขาดและยังไม่พบรายการนี้ใน Google Sheet / connection lost and the record is not in Google Sheet" : (error.message || "เครือข่ายขัดข้อง / network error");
+      const why = lockBusy(error) ? "Google Sheet มีเครื่องส่งพร้อมกันมาก รอคิวไม่ทัน / Google Sheet was too busy with other machines" : netError(error) ? "สัญญาณขาดและยังไม่พบรายการนี้ใน Google Sheet / connection lost and the record is not in Google Sheet" : (error.message || "เครือข่ายขัดข้อง / network error");
       const msg = `ช่วง ${blk.label} ยังส่งไม่สำเร็จ: ${why} · ร่างยังอยู่ กดส่งซ้ำได้ ระบบจะไม่บวกยอดซ้ำ / Slot ${blk.label} was not saved — the draft is kept, send again (nothing is counted twice)`;
       setStatus(msg, "error"); popup("error", msg, () => $(`block-${i}`));
       return false;
