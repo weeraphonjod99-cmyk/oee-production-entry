@@ -524,7 +524,7 @@
     return `<table class="sent"><thead><tr><th>เวลา</th><th>รหัส</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th>ผู้กรอก / หมายเหตุ</th><th></th></tr></thead><tbody>${rows.map((r) => {
       const first = rows.find((x) => x.submissionId === r.submissionId) === r;
       const showQty = !legacy || first;
-      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>${first && adminSession() ? ` <button type="button" class="link-btn danger-link" data-act="delete-sent" data-id="${esc(r.submissionId)}">ลบ / Delete</button>` : ""}` : ""}</td></tr>`;
+      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>${first ? ` <button type="button" class="link-btn danger-link" data-act="delete-sent" data-id="${esc(r.submissionId)}">ลบ / Delete</button>` : ""}` : ""}</td></tr>`;
     }).join("")}</tbody></table>${legacy && ids.length ? `<p class="hint">ยอดแสดงรวมต่อรอบส่ง (อัปเดต Apps Script แล้วจะแยกยอดทุกรายการ)</p>` : ""}`;
   }
   // ---------- overtime slot ----------
@@ -599,7 +599,7 @@
     $("code-bar").innerHTML = byCode.length ? `<span class="hint">เวลาหยุด/กิจกรรมอื่น:</span>${byCode.map(([c, th, m]) => `<span class="pill"><span class="code-chip code-${c}">${c}</span> ${th} <b>${dur(m)}</b></span>`).join("")}` : "";
     const src = { blocks: "ข้อมูลจาก Google Sheet", legacy: "ข้อมูลจาก Google Sheet (รูปแบบเดิม)", local: "แสดงรายการที่ส่งจากเครื่องนี้", offline: "เชื่อมต่อ Google Sheet ไม่ได้", "": "" }[sentSource] || "";
     $("sum-note").textContent = `${dateLabel(h.date)} · ${shiftLabel(h.shift)}${src ? ` · ${src}` : ""}`;
-    const session = adminSession(); $("admin-panel").hidden = !session; $("clear-shift").disabled = !sent.length || (sentSource !== "blocks" && sentSource !== "legacy");
+    const session = adminSession(); $("admin-panel").hidden = !session && $("clear-auth").hidden; $("clear-shift").disabled = !sent.length || (sentSource !== "blocks" && sentSource !== "legacy");
   }
   function renderAll() { renderSummary(); renderBlocks(); }
 
@@ -695,13 +695,23 @@
       const ans = await call({ action: "signIn", payload: { username, passwordHash } }, 30000);
       if (ans.session?.role !== "admin" || !ans.session?.dieSyncToken) throw new Error("บัญชีนี้ไม่มีสิทธิ์ผู้ดูแล");
       localStorage.setItem("oee-production-session-v1", JSON.stringify(ans.session)); $("clear-auth").hidden = true;
-      setStatus("เข้าสู่ระบบผู้ดูแลแล้ว กดล้างรายงานอีกครั้งเพื่อยืนยัน", "success");
+      setStatus("เข้าสู่ระบบผู้ดูแลแล้ว / Signed in as administrator", "success");
+      renderAll();
+      if (pendingDelete) { const [pi, pid] = pendingDelete; pendingDelete = null; void deleteSent(pi, pid); }
     } catch (e) { $("clear-auth-status").textContent = e.message || "ยืนยันบัญชีไม่สำเร็จ"; }
   }
   // Admin only: delete one sent round (all its rows) from the system and Google Sheet.
+  // Anyone sees the button; deleting needs an administrator sign-in, asked for here when missing.
+  let pendingDelete = null;
+  function askAdmin(s, why) {
+    $("admin-panel").hidden = false; $("clear-auth").hidden = false;
+    $("clear-auth-title").textContent = why;
+    if (s?.username) $("clear-auth-user").value = s.username;
+    $("clear-auth").scrollIntoView({ behavior: "smooth", block: "center" }); $("clear-auth-user").focus();
+  }
   async function deleteSent(i, id) {
-    const s = adminSession(); if (!s) return;
-    if (tokenExpired(s)) { $("clear-auth").hidden = false; $("clear-auth-user").value = s.username || ""; $("clear-auth").scrollIntoView({ behavior: "smooth" }); return; }
+    const s = adminSession();
+    if (!s || tokenExpired(s)) { pendingDelete = [i, id]; askAdmin(s, "เข้าสู่ระบบผู้ดูแลเพื่อลบยอด / Sign in as administrator to delete"); setStatus("ต้องเข้าสู่ระบบผู้ดูแลก่อนลบ / Administrator sign-in needed to delete", "error"); return; }
     const rows = sent.filter((r) => r.submissionId === id); if (!rows.length) return;
     const tot = (k) => (sentSource === "legacy" ? num(rows[0][k]) : rows.reduce((t, r) => t + num(r[k]), 0));
     const good = tot("goodQty"), ng = tot("ngQty");
