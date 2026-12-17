@@ -191,14 +191,14 @@
     blk.rows.forEach((r, n) => { const d = qmap.get(r.id); if (d?.err) errors.push(`รายการ ${n + 1}: ${d.err}`); });
     blk.rows.forEach((r, n) => {
       const from = toShift(r.start), to = toShiftEnd(r.end);
-      if (from === null || to === null) { errors.push(`รายการ ${n + 1}: ใส่เวลาเริ่มและสิ้นสุด`); return; }
+      if (from === null || to === null) { errors.push(`รายการ ${n + 1}: ใส่เวลาเริ่มและสิ้นสุด / Row ${n + 1}: enter start and end`); return; }
       if (from < blk.binFrom || to > blk.to || to <= from) { errors.push(`รายการ ${n + 1}: เวลาต้องอยู่ใน ${blk.binFrom < blk.from ? `${clockOf(blk.binFrom)}–${blk.end} (รวมเวลาพักก่อนช่วง / incl. the break before)` : blk.label} / time must be inside this slot`); return; }
       if (r.code === "A") {
-        if (!clean(r.partNo)) errors.push(`รายการ ${n + 1}: ผลิตงาน (A) ต้องมี Part No.`);
-        if (!(num(r.speed) > 0)) errors.push(`รายการ ${n + 1}: ผลิตงาน (A) ต้องมีความเร็ว`);
+        if (!clean(r.partNo) && !clean(blk.editing?.partNo)) errors.push(`รายการ ${n + 1}: ผลิตงาน (A) ต้องมี Part No. / Row ${n + 1}: production (A) needs a Part No.`);
+        if (!(num(r.speed) > 0)) errors.push(`รายการ ${n + 1}: ผลิตงาน (A) ต้องมีความเร็ว / Row ${n + 1}: production (A) needs a speed`);
       }
-      for (const k of ["good", "ng", "test"]) { const v = r[k]; if (v !== "" && (!Number.isInteger(Number(v)) || Number(v) < 0)) errors.push(`รายการ ${n + 1}: ยอดต้องเป็นจำนวนเต็มไม่ติดลบ`); }
-      if (r.code !== "A" && (num(r.good) || num(r.ng))) errors.push(`รายการ ${n + 1}: ใส่ยอดได้เฉพาะรหัส A ผลิตงาน`);
+      for (const k of ["good", "ng", "test"]) { const v = r[k]; if (v !== "" && (!Number.isInteger(Number(v)) || Number(v) < 0)) errors.push(`รายการ ${n + 1}: ยอดต้องเป็นจำนวนเต็มไม่ติดลบ / Row ${n + 1}: quantities must be whole numbers ≥ 0`); }
+      if (r.code !== "A" && (num(r.good) || num(r.ng))) errors.push(`รายการ ${n + 1}: ใส่ยอดได้เฉพาะรหัส A ผลิตงาน / Row ${n + 1}: only code A can have output`);
       spans.push({ from, to, n, code: r.code, part: r.partNo });
     });
     // Do not overlap activities that were already sent for this block (unless we are editing that submission).
@@ -264,7 +264,8 @@
   // ---------- submit ----------
   function groupsFor(blk) {
     const h = header();
-    const rows = blk.rows.map((r) => ({ ...r, partNo: clean(r.partNo) || h.partNo, speed: num(r.speed) || num(productForPart(r.partNo)?.machineSpeed) }));
+    const fallback = clean(blk.editing?.partNo) || h.partNo || lastJob().partNo;
+    const rows = blk.rows.map((r) => { const partNo = clean(r.partNo) || fallback; return { ...r, partNo, speed: num(r.speed) || num(productForPart(partNo)?.machineSpeed) }; });
     const groups = [];
     const keyOf = (r) => `${r.partNo.toLowerCase()}|${r.speed}`;
     rows.filter((r) => r.code === "A").forEach((r) => { let g = groups.find((x) => x.key === keyOf(r)); if (!g) groups.push(g = { key: keyOf(r), partNo: r.partNo, speed: r.speed, rows: [] }); g.rows.push(r); });
@@ -276,7 +277,8 @@
   }
   function payloadFor(blk, g, id) {
     const h = header(), now = new Date(), t = bkk(now);
-    const spec = jobSpec(g.partNo);
+    const ed = blk.editing && blk.editing.id === id ? blk.editing : null;
+    const spec = { ...jobSpec(g.partNo), ...(ed ? { step: ed.step || "-", ...(ed.toolingNo ? { toolingNo: ed.toolingNo } : {}), ...(ed.cavity ? { cavity: ed.cavity } : {}), ...(ed.productName ? { productName: ed.productName } : {}) } : {}) };
     const { productName, step, toolingNo } = spec;
     const rows = [...g.rows].sort((a, b) => toShift(a.start) - toShift(b.start));
     const mins = (r) => toShiftEnd(r.end) - toShift(r.start);
@@ -303,16 +305,22 @@
   }
   function validateHeader() {
     const h = header();
-    if (!machineName) return "ไม่พบเครื่องจักร กรุณาเปิดจากบัตรเครื่องหรือ QR ประจำเครื่อง";
-    if (h.employee.length < 2) return "กรุณาระบุชื่อพนักงานผู้กรอก";
-    if (!h.date) return "กรุณาระบุวันที่ผลิต";
+    if (!machineName) return "ไม่พบเครื่องจักร กรุณาเปิดจากบัตรเครื่องหรือ QR ประจำเครื่อง / Machine not found — open from the machine card or QR";
+    if (h.employee.length < 2) return "กรุณาระบุชื่อพนักงานผู้กรอก / Enter your name";
+    if (!h.date) return "กรุณาระบุวันที่ผลิต / Enter the production date";
     return "";
   }
   async function sendBlock(i, { quiet = false } = {}) {
     const blk = blocks[i];
-    const headErr = validateHeader(); if (headErr) { setStatus(headErr, "error"); $(headErr.includes("พนักงาน") ? "employee" : "date").focus(); return false; }
+    const headErr = validateHeader(); if (headErr) { setStatus(headErr, "error"); popup("error", headErr, () => $(headErr.includes("พนักงาน") ? "employee" : "date")); return false; }
     const ev = evaluateBlock(blk, i);
-    if (ev.errors.length) { setStatus(`ช่วง ${blk.label}: ${ev.errors[0]}`, "error"); blk.open = true; renderBlocks(); return false; }
+    if (ev.errors.length) {
+      setStatus(`ช่วง ${blk.label}: ${ev.errors[0]}`, "error"); blk.open = true; renderBlocks();
+      const row = /รายการ (\d+)/.exec(ev.errors[0]);
+      const field = /Part No\./.test(ev.errors[0]) ? "partNo" : /ความเร็ว/.test(ev.errors[0]) ? "speed" : /ยอด/.test(ev.errors[0]) ? "good" : /เวลา/.test(ev.errors[0]) ? "start" : "";
+      popup("error", `ช่วง ${blk.label} / Slot ${blk.label}\n${ev.errors[0]}`, () => (row && document.querySelector(`#block-${i} [data-row="${+row[1] - 1}"]`)) || $(`block-${i}`), field === "start" ? '[data-tp="start"] select' : field ? `[data-k="${field}"]` : "");
+      return false;
+    }
     const groups = groupsFor(blk);
     // Editing a sent round: rows of its Part No. update that round (spelling and speed differences included);
     // rows of other Part Nos. in the same block are sent as new rounds.
@@ -322,7 +330,11 @@
       const ek = key(blk.editing.partNo || groups[0]?.partNo);
       const same = (p) => { const k = key(p); return !!k && (k === ek || ek.startsWith(k) || k.startsWith(ek)); };
       const hits = groups.filter((g) => same(g.partNo));
-      if (!hits.length) { setStatus(`ช่วง ${blk.label}: รอบเดิมเป็น Part No. ${blk.editing.partNo} ต้องมีแถวของ Part No. นี้อยู่ด้วย (ใส่ยอด 0 ได้) / Keep a row for the sent Part No. ${blk.editing.partNo}`, "error"); return false; }
+      if (!hits.length) {
+        const msg = `ช่วง ${blk.label}: รอบเดิมเป็น Part No. ${blk.editing.partNo} ต้องมีแถวของ Part No. นี้อยู่ด้วย (ใส่ยอด 0 ได้) · ถ้าจะเปลี่ยน Part No. ให้ผู้ดูแลแก้ / Keep a row for the sent Part No. ${blk.editing.partNo} (0 is fine) · a Part No. change needs an admin`;
+        setStatus(msg, "error"); popup("error", msg, () => document.querySelector(`#block-${i} [data-k="partNo"]`)?.closest("[data-row]") || $(`block-${i}`));
+        return false;
+      }
       const partNo = blk.editing.partNo || hits[0].partNo;
       edit = { ...hits[0], partNo, rows: hits.flatMap((g) => g.rows).map((r) => ({ ...r, partNo })) };
       fresh = groups.filter((g) => !hits.includes(g));
@@ -347,12 +359,15 @@
       const wasEdit = !!blk.editing;
       Object.assign(blk, { rows: [newRow(blk)], touched: false, pending: [], editing: null, sending: false, open: false });
       saveDraft();
-      if (!quiet) setStatus(`${wasEdit ? "แก้ไข" : "ส่ง"}ช่วง ${blk.label} เข้า Google Sheet แล้ว · ${machineName} · ${header().employee}`, "success");
+      const okMsg = `${wasEdit ? "แก้ไข" : "ส่ง"}ช่วง ${blk.label} เข้า Google Sheet แล้ว · ${machineName} · ${header().employee} / Slot ${blk.label} ${wasEdit ? "updated" : "saved"}`;
+      if (!quiet) setStatus(okMsg, "success");
       await loadSent();
+      if (!quiet) popup("success", okMsg, () => $(`block-${i}`));
       return true;
     } catch (error) {
       blk.sending = false; saveDraft(); renderBlocks();
-      setStatus(`ช่วง ${blk.label} ยังส่งไม่สำเร็จ: ${error.message || "เครือข่ายขัดข้อง"} · ร่างยังอยู่ กดส่งซ้ำได้ ระบบจะไม่บวกยอดซ้ำ`, "error");
+      const msg = `ช่วง ${blk.label} ยังส่งไม่สำเร็จ: ${error.message || "เครือข่ายขัดข้อง"} · ร่างยังอยู่ กดส่งซ้ำได้ ระบบจะไม่บวกยอดซ้ำ / Slot ${blk.label} was not saved — the draft is kept, send again (nothing is counted twice)`;
+      setStatus(msg, "error"); popup("error", msg, () => $(`block-${i}`));
       return false;
     }
   }
@@ -362,7 +377,8 @@
     if (!todo.length) setStatus("ยังไม่มีช่วงที่กรอกยอดหรือแก้ไข", "error");
     let ok = 0;
     for (const i of todo) { if (await sendBlock(i, { quiet: true })) ok++; else break; }
-    if (todo.length && ok === todo.length) setStatus(`ส่งแล้ว ${ok} ช่วง · ${machineName}`, "success");
+    if (!todo.length) popup("error", "ยังไม่มีช่วงที่กรอกยอดหรือแก้ไข / Nothing filled in yet", () => $("blocks"));
+    if (todo.length && ok === todo.length) { setStatus(`ส่งแล้ว ${ok} ช่วง · ${machineName} / ${ok} slot(s) saved`, "success"); popup("success", `ส่งแล้ว ${ok} ช่วง · ${machineName} / ${ok} slot(s) saved`, () => $(`block-${todo[todo.length - 1]}`)); }
     busy = false; $("send-all").disabled = false;
   }
   function beginEdit(i, submissionId) {
@@ -373,7 +389,9 @@
     const legacy = sentSource === "legacy";
     blk.rows = rows.map((r, n) => ({ id: uid(), start: r.startTime, end: r.endTime, code: r.activityCode, partNo: r.partNo, speed: clean(r.machineSpeed),
       good: legacy && n > 0 ? "" : clean(r.goodQty), ng: legacy && n > 0 ? "" : clean(r.ngQty), test: legacy && n > 0 ? "" : clean(r.testQty), detail: r.detail || "" }));
-    blk.editing = { id: submissionId, version: rows[0].version || rows[0].submittedAt || "", partNo: rows[0].partNo || "" };
+    const a = rows.find((r) => r.activityCode === "A") || rows[0];
+    blk.editing = { id: submissionId, version: rows[0].version || rows[0].submittedAt || "", partNo: a.partNo || rows[0].partNo || "", step: clean(a.step) || "-", toolingNo: clean(a.toolingNo), cavity: num(a.cavityQty) || 0, productName: clean(a.productName) };
+    blk.rows.forEach((r) => { if (!clean(r.partNo)) r.partNo = blk.editing.partNo; });
     // In "latest total" mode show each sent quantity as the job's running total at that time.
     if (qtyMode() === "total" && !legacy) {
       const deltas = blk.rows.map((r) => Object.fromEntries(QTY_KEYS.map((k) => [k, r[k]])));
@@ -383,6 +401,35 @@
     blk.touched = true; blk.open = true; blk.pending = []; saveDraft(); renderBlocks();
     $(`block-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
     setStatus(`กำลังแก้ไขรอบที่ส่งแล้วในช่วง ${blk.label} · กด “บันทึกแก้ไข” เพื่อปรับยอดเดิม (ไม่บวกซ้ำ)`);
+  }
+
+  // ---------- popup ----------
+  // Saved or not: a dialog says so; closing it scrolls to the slot or row concerned and flashes it.
+  function popup(kind, message, target, focusSel = "") {
+    let dlg = $("result-popup");
+    if (!dlg) {
+      dlg = document.createElement("dialog"); dlg.id = "result-popup"; dlg.className = "result-popup";
+      dlg.innerHTML = `<div class="rp-icon"></div><h3></h3><p></p><button type="button" class="button primary">ตกลง / OK</button>`;
+      document.body.append(dlg);
+      dlg.querySelector("button").addEventListener("click", () => dlg.close());
+      dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+      dlg.addEventListener("close", () => {
+        const el = typeof dlg._target === "function" ? dlg._target() : null; if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.remove("flash-ok", "flash-err"); void el.offsetWidth; el.classList.add(dlg._kind === "success" ? "flash-ok" : "flash-err");
+        setTimeout(() => el.classList.remove("flash-ok", "flash-err"), 2600);
+        if (dlg._kind !== "success") (el.matches("input,select") ? el : (dlg._focus && el.querySelector(dlg._focus)) || el.querySelector("input:not([type=hidden]):not(:disabled),select:not(:disabled)"))?.focus({ preventScroll: true });
+      });
+    }
+    dlg._kind = kind; dlg._target = target;
+    dlg.className = `result-popup ${kind}`;
+    dlg.querySelector(".rp-icon").textContent = kind === "success" ? "✓" : "!";
+    dlg.querySelector("h3").textContent = kind === "success" ? "บันทึกแล้ว / Saved" : "ยังบันทึกไม่ได้ / Not saved";
+    dlg.querySelector("p").textContent = message;
+    if (dlg.open) dlg.close();
+    dlg._target = target; dlg._kind = kind; dlg._focus = focusSel;
+    try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); }
+    dlg.querySelector("button").focus();
   }
 
   // ---------- render ----------
@@ -421,7 +468,7 @@
     return `<table class="sent"><thead><tr><th>เวลา</th><th>รหัส</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th>ผู้กรอก / หมายเหตุ</th><th></th></tr></thead><tbody>${rows.map((r) => {
       const first = rows.find((x) => x.submissionId === r.submissionId) === r;
       const showQty = !legacy || first;
-      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${first && sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข</button>` : ""}</td></tr>`;
+      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>` : ""}</td></tr>`;
     }).join("")}</tbody></table>${legacy && ids.length ? `<p class="hint">ยอดแสดงรวมต่อรอบส่ง (อัปเดต Apps Script แล้วจะแยกยอดทุกรายการ)</p>` : ""}`;
   }
   function renderBlocks() {
