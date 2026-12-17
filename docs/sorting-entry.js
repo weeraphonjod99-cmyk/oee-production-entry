@@ -121,8 +121,15 @@
   }
 
   // ---------- blocks ----------
-  // "-s<i>" = a report slot; ids ending in a bare number were the older six 2-hour blocks.
-  const subId = (date, shift, i) => `srt-${date.replace(/-/g, "")}-${shift}-${slug}-s${i}`;
+  // Reports belong to the person who sends them (name + employee ID), so people of the same group sorting the
+  // same part in the same slot each keep their own report. "-e<person>-s<i>" = that person's report slot;
+  // "-s<i>" without "-e" = the older one-report-per-group slot; a bare number = the older six 2-hour blocks.
+  const personOf = (r) => clean(r && (r.employeeId || r.id)).toLowerCase() || "n:" + clean(r && (r.employeeName || r.name)).toLowerCase();
+  const personSlug = (k) => (k.replace(/[^A-Za-z0-9]+/g, "").slice(0, 12) || "p") + [...k].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+  const me = () => (signer ? personOf(signer) : "");
+  const subId = (date, shift, i) => `srt-${date.replace(/-/g, "")}-${shift}-${slug}-e${personSlug(me())}-s${i}`;
+  // The rows this screen works on: the signed-in person's own (sign-in) or everyone's (view only).
+  const ownRows = () => (viewOnly || !signer ? sent : sent.filter((r) => personOf(r) === me()));
   // Slot of a submission sent from another link or with the older blocks: the middle of its time range.
   const slotOfRow = (r, shift) => {
     const lbl = /^(\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2})$/.exec(String(r.block || ""));
@@ -130,24 +137,30 @@
     if (f === null) return -1; if (t === null || t <= f) t = t === null ? f : t + 1440;
     return SLOTS.indexAt(Math.floor((f + t) / 2), shift);
   };
-  const foreignOf = (i) => { const date = $("date").value, shift = $("shift").value, ours = new Set(blocksOf(shift).map((b) => subId(date, shift, b.i)));
-    const bySub = new Map(); sent.filter((r) => !ours.has(r.submissionId)).forEach((r) => { if (!bySub.has(r.submissionId)) bySub.set(r.submissionId, []); bySub.get(r.submissionId).push(r); });
-    return [...bySub.values()].filter((list) => slotOfRow(list[0], shift) === i); };
-  const draftKey = (date, shift) => `jrtl-sorting-draft:${group.toLowerCase()}:${date}:${shift}`;
+  // Slot of a submission: from its id when it was sent from this page, else the middle of its time range.
+  const slotOfSub = (r, date, shift) => {
+    const m = new RegExp(`^srt-${date.replace(/-/g, "")}-${shift}-.*-s(\\d+)$`).exec(String(r.submissionId || ""));
+    return m ? +m[1] : slotOfRow(r, shift);
+  };
+  // Submissions (lists of rows) in slot i, from the rows given.
+  const subsIn = (i, rows = ownRows()) => { const date = $("date").value, shift = $("shift").value;
+    const bySub = new Map(); rows.forEach((r) => { if (!bySub.has(r.submissionId)) bySub.set(r.submissionId, []); bySub.get(r.submissionId).push(r); });
+    return [...bySub.values()].filter((list) => slotOfSub(list[0], date, shift) === i); };
+  const groupSentIn = (i) => subsIn(i, sent).length > 0;
+  const draftKey = (date, shift) => `jrtl-sorting-draft:${group.toLowerCase()}:${me()}:${date}:${shift}`;
   const readDrafts = () => { try { return JSON.parse(localStorage.getItem(draftKey($("date").value, $("shift").value)) || "{}"); } catch { return {}; } };
   const writeDraft = (i, data) => { const all = readDrafts(); if (data) all[i] = data; else delete all[i]; try { localStorage.setItem(draftKey($("date").value, $("shift").value), JSON.stringify(all)); } catch {} };
-  // A block's sent rows: by its id, or by its time label (rows sent from another link or device still count).
+  // A block's sent rows: the person's own report in that slot (view only: everyone's).
   const sentOf = (i) => {
-    const date = $("date").value, shift = $("shift").value, id = subId(date, shift, i);
-    const own = sent.filter((r) => r.submissionId === id);
-    if (own.length) return own;
-    // Rows sent from another link or with the older 2-hour blocks: the slot holding the middle of their time.
-    return foreignOf(i).flat();
+    const subs = subsIn(i), id = signer && subId($("date").value, $("shift").value, i);
+    const own = subs.find((l) => l[0].submissionId === id);
+    return viewOnly || !own ? subs.flat() : own;
   };
-  // The id a slot is sent with: its own, or the one older/other submission shown in it (so a resend replaces it).
-  const sendIdOf = (i) => { const date = $("date").value, shift = $("shift").value, id = subId(date, shift, i);
-    if (sent.some((r) => r.submissionId === id)) return id;
-    const f = foreignOf(i); return f.length === 1 ? f[0][0].submissionId : f.length ? null : id; };
+  // The id a slot is sent with: the person's own, or their one older report in it (so a resend replaces it).
+  // Someone else's report in the same slot is never touched.
+  const sendIdOf = (i) => { const id = subId($("date").value, $("shift").value, i), subs = subsIn(i);
+    if (subs.some((l) => l[0].submissionId === id)) return id;
+    return subs.length === 1 ? subs[0][0].submissionId : subs.length ? null : id; };
   const emptyRow = (start = "", end = "") => ({ start, end, partNo: "", sortedQty: "", ngQty: "", goodQty: "", ngReason: "", workers: "" });
   const clockMin = (t) => { const m = /^(\d{2}):(\d{2})$/.exec(String(t || "")); return m ? +m[1] * 60 + +m[2] : null; };
   // Minutes from the block's start (across midnight); each part row's time must sit inside the block.
@@ -175,7 +188,7 @@
     return f;
   }
   // ---------- photos ----------
-  const photoKey = (i) => `${$("date").value}|${$("shift").value}|${i}`;
+  const photoKey = (i) => `${$("date").value}|${$("shift").value}|${me()}|${i}`;
   const sentPhotoIds = (i) => { const l = sentOf(i); return l.length ? String(l[0].photoIds || "").split(/\n+/).map((x) => x.trim()).filter(Boolean) : []; };
   const photosOf = (i) => { const k = photoKey(i); if (!photoState.has(k)) photoState.set(k, { keep: sentPhotoIds(i), add: [] }); return photoState.get(k); };
   const thumb = (id, w = 320) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
@@ -251,7 +264,9 @@
     const shift = $("shift").value;
     $("blocks").innerHTML = blocksOf(shift).map((b) => {
       const st = stateOf(b.i), f = formOf(b.i), list = sentOf(b.i), [cls, text] = CHIP[st];
-      const by = list[0] ? `${list[0].employeeName}${list[0].employeeId ? ` (${list[0].employeeId})` : ""} · ${stamp(list[0].updatedAt || list[0].submittedAt)}` : "";
+      const others = viewOnly ? [] : subsIn(b.i, sent.filter((r) => personOf(r) !== me())).map((l) => l[0]);
+      const by = [...new Map(list.map((r) => [personOf(r), r])).values()].map((r) => `${r.employeeName}${r.employeeId ? ` (${r.employeeId})` : ""}${stamp(r.updatedAt || r.submittedAt) ? ` · ${stamp(r.updatedAt || r.submittedAt)}` : ""}`).join(", ");
+      const otherNote = others.length ? `<span class="sent-by others">คนอื่นในกลุ่มส่งช่วงนี้แล้ว / Others in the group sent this slot: ${esc(others.map((r) => `${r.employeeName}${r.employeeId ? ` (${r.employeeId})` : ""}`).join(", "))}</span>` : "";
       return `<article class="block state-${st}" data-i="${b.i}">
         <header><span class="times"><input type="time" data-t="start" data-prev="${esc(f.start)}" value="${esc(f.start)}" step="300" aria-label="เวลาเริ่ม / Start time"><span>–</span><input type="time" data-t="end" data-prev="${esc(f.end)}" value="${esc(f.end)}" step="300" aria-label="เวลาจบ / End time"><small class="time-hint">${f.start + "–" + f.end !== b.label ? `เดิม / Was ${b.label}` : "แก้เวลาได้ / Time editable"}</small></span><span class="chip ${cls}">${text}</span></header>
         <table class="parts"><thead><tr><th>เวลา / Time</th><th>Part No.</th><th>คัด / Sorted</th><th>NG</th><th>ดี / Good</th><th>สาเหตุ NG / NG reason</th><th>คน / People</th><th></th></tr></thead>
@@ -260,7 +275,7 @@
         <label class="problem">ปัญหาในช่วงนี้ / Problems in this block<textarea data-f="problem" maxlength="500" placeholder="เช่น รองานจากเครื่องปั๊ม ขาดคน / e.g. waiting for parts, short of people">${esc(f.problem)}</textarea></label>
         <label class="problem">หมายเหตุ / Note<textarea data-f="note" maxlength="500" placeholder="หมายเหตุเพิ่มเติม (ถ้ามี) / Other notes (optional)">${esc(f.note)}</textarea></label>
         <div class="photos" data-photos>${photosHtml(b.i)}</div>
-        <div class="block-foot"><span class="block-total"></span>${by ? `<span class="sent-by">ผู้รายงาน / Reported by: ${esc(by)}</span>` : ""}<button type="button" class="button primary small" data-send>${list.length ? "แก้ไขแล้วส่งใหม่ / Resend" : "ส่งช่วงนี้ / Send block"}</button></div>
+        <div class="block-foot"><span class="block-total"></span>${by ? `<span class="sent-by">ผู้รายงาน / Reported by: ${esc(by)}</span>` : ""}${otherNote}<button type="button" class="button primary small" data-send>${list.length ? "แก้ไขแล้วส่งใหม่ / Resend" : "ส่งช่วงนี้ / Send block"}</button></div>
       </article>`;
     }).join("");
     $("blocks").querySelectorAll(".block").forEach(updateTotal);
@@ -282,13 +297,15 @@
     el.querySelector(".block-total").innerHTML = `รวม / Total: คัด / Sorted <b>${fmt(sorted)}</b> · NG <b>${fmt(ng)}</b>${sorted ? ` (${fmt(ng / sorted * 100, 1)}%)` : ""}`;
   }
   function renderKpis() {
-    const sorted = sent.reduce((a, r) => a + num(r.sortedQty), 0), ng = sent.reduce((a, r) => a + num(r.ngQty), 0), good = sent.reduce((a, r) => a + num(r.goodQty), 0);
+    const rows = ownRows(), mine = !viewOnly && signer;
+    const sorted = rows.reduce((a, r) => a + num(r.sortedQty), 0), ng = rows.reduce((a, r) => a + num(r.ngQty), 0), good = rows.reduce((a, r) => a + num(r.goodQty), 0);
     const blocksSent = blocksOf($("shift").value).filter((b) => sentOf(b.i).length).length;
+    const all = sent.reduce((a, r) => a + num(r.sortedQty), 0);
     $("kpis").innerHTML = [
-      ["คัดแล้ว / Sorted", fmt(sorted), "ชิ้น / pcs"],
+      [mine ? "ฉันคัดแล้ว / I sorted" : "คัดแล้ว / Sorted", fmt(sorted), mine ? `ชิ้น / pcs · ทั้งกลุ่ม / whole group ${fmt(all)}` : "ชิ้น / pcs"],
       ["งานดี / Good", fmt(good), "ชิ้น / pcs"],
       ["NG", fmt(ng), sorted ? `${fmt(ng / sorted * 100, 1)}% ของที่คัด / of sorted` : "—"],
-      ["ช่วงที่ส่งแล้ว / Blocks sent", `${blocksSent}/${NB}`, shiftLabel($("shift").value)],
+      [mine ? "ช่วงที่ฉันส่ง / My blocks sent" : "ช่วงที่ส่งแล้ว / Blocks sent", `${blocksSent}/${NB}`, shiftLabel($("shift").value)],
     ].map(([l, v, s]) => `<div class="kpi"><span>${l}</span><strong>${v}</strong><small>${s}</small></div>`).join("");
   }
 
@@ -388,7 +405,7 @@
     const drafts = Object.entries(readDrafts()).filter(([, d]) => d && d.rows && d.rows.some((r) => r.partNo || num(r.sortedQty)));
     if (drafts.length) { setStatus(`มีช่วงที่กรอกแล้วแต่ยังไม่กดส่ง: ${drafts.map(([i]) => blocksOf(shift)[i].label).join(", ")} — กดส่งก่อนปิดกะ / Some blocks are filled in but not sent; send them first`, "error"); return; }
     if (!sent.length) { setStatus("กะนี้ยังไม่มีรายงานที่ส่ง / Nothing has been sent for this shift", "error"); return; }
-    const missing = blocksOf(shift).filter((b) => !sentOf(b.i).length).map((b) => b.label);
+    const missing = blocksOf(shift).filter((b) => !groupSentIn(b.i)).map((b) => b.label);
     let ask = `ปิดกะ ${dateLabel(date)} ${shiftLabel(shift)} และบันทึกใบรายงาน? / End this shift and save its report?`;
     if (!lastBlockReached()) ask = `ยังไม่ถึงช่วงสุดท้ายของกะ ต้องการปิดกะเลยหรือไม่? / The shift is not at its last block yet. End it now?\n\n` + ask;
     if (missing.length) ask += `\n\nช่วงที่ยังไม่ได้ส่ง / Blocks not sent: ${missing.join(", ")}`;
@@ -411,11 +428,14 @@
     await loadPhotos(sent.flatMap((r) => String(r.photoIds || "").split(/\n+/).filter(Boolean)));
     const sum = (l, k) => l.reduce((a, r) => a + num(r[k]), 0);
     const body = blocksOf(shift).map((b) => {
-      const list = sentOf(b.i);
-      if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="9">— ไม่มีรายงาน / No report —</td></tr>`;
-      const lbl = list[0].block ? String(list[0].block).replace("-", "–") : b.label, pics = String(list[0].photoIds || "").split(/\n+/).filter(Boolean);
-      const extra = `${list[0].note ? `<div class="nt">หมายเหตุ / Note: ${esc(list[0].note)}</div>` : ""}${pics.length ? `<div class="pics">${pics.map((id) => `<img src="${esc(photoSrc(id, 200))}" alt="">`).join("")}</div>` : ""}`;
-      return list.map((r, n) => `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${lbl}</td>` : ""}<td>${esc(r.startTime || "")}–${esc(r.endTime || "")}</td><td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}${extra}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
+      // The shift report holds the whole group: every person's report in the slot, one under the other.
+      const subs = subsIn(b.i, sent), total = subs.reduce((a, l) => a + l.length, 0);
+      if (!total) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="9">— ไม่มีรายงาน / No report —</td></tr>`;
+      return subs.map((list, k) => {
+        const lbl = list[0].block ? String(list[0].block).replace("-", "–") : b.label, pics = String(list[0].photoIds || "").split(/\n+/).filter(Boolean);
+        const extra = `${list[0].note ? `<div class="nt">หมายเหตุ / Note: ${esc(list[0].note)}</div>` : ""}${pics.length ? `<div class="pics">${pics.map((id) => `<img src="${esc(photoSrc(id, 200))}" alt="">`).join("")}</div>` : ""}`;
+        return list.map((r, n) => `<tr>${k === 0 && n === 0 ? `<td class="blk" rowspan="${total}">${lbl}</td>` : ""}<td>${esc(r.startTime || "")}–${esc(r.endTime || "")}</td><td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}${extra}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
+      }).join("");
     }).join("");
     const parts = [...new Set(sent.map((r) => r.partNo))].map((p) => { const l = sent.filter((r) => r.partNo === p); return [p, l[0].productName || "", sum(l, "sortedQty"), sum(l, "goodQty"), sum(l, "ngQty")]; });
     const reasons = {}; sent.filter((r) => num(r.ngQty) > 0).forEach((r) => { const k = clean(r.ngReason) || "ไม่ระบุ / Not given"; reasons[k] = (reasons[k] || 0) + num(r.ngQty); });
