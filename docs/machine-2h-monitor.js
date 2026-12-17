@@ -153,7 +153,8 @@
     if (sorting === null) return title("") + `<p class="mon-empty">โหลดรายงานคัดงานไม่ได้ จะลองใหม่ / Could not load sorting reports, retrying</p>`;
     const groups = new Map();
     for (const r of sorting) {
-      const g = clean(r.employeeName) || "ไม่ระบุชื่อ / No name";
+      // A person is their employee ID with their name (two people can share a name, one person a group).
+      const g = `${clean(r.employeeName) || "ไม่ระบุชื่อ / No name"}${clean(r.employeeId) ? ` · ${clean(r.employeeId)}` : ""}`;
       if (!groups.has(g)) groups.set(g, SLOTS.slots(shift).map((sl) => ({ binFrom: sl.binFrom, to: sl.to, label: sl.label, rows: 0, sorted: 0, good: 0, ng: 0, parts: new Set(), users: new Set(), problems: [] })));
       const at = SLOTS.place(r, shift).sort((a, b) => b.frac - a.frac)[0]; if (!at) continue;
       const c = groups.get(g)[at.i];
