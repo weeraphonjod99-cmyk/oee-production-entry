@@ -176,3 +176,16 @@ test("block photos are stored as data in their own spreadsheet and read back by 
   assert.equal(back[saved.photoIds[0]], big);
   assert.equal(back[saved.photoIds[1]], "data:image/jpeg;base64,QUJD");
 });
+
+test("staff roster keeps every current employee with ID and photo, all sections", () => {
+  const { context } = backend();
+  const people = context.buildStaffRoster_([
+    { id: "NCN101", thaiName: "นายเกียรติศักดิ์ แล่เพ็ชร", name: "Kiattisak", section: "Stamping Section", photoUrl: "https://x/a.jpg" },
+    { id: "NCN543", thaiName: "นางสาว นิตยา", section: "Sorting Section", photoUrl: "javascript:alert(1)" },
+    { id: "9", thaiName: "ลาออก", section: "Stamping Section" },
+  ], [{ id: "9", archived: true }], []);
+  assert.equal(people.map((p) => p.id).join(","), "NCN101,NCN543");
+  assert.equal(people[0].photoUrl, "https://x/a.jpg");
+  assert.equal(people[1].photoUrl, "");
+  assert.equal(people[0].englishName, "Kiattisak");
+});

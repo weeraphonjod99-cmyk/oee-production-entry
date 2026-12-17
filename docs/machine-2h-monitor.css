@@ -171,3 +171,14 @@ a.mon-sort-row { text-decoration: none; }
 .mon-sum-stop { display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 2px 0; white-space: nowrap; }
 .mon-sum-note { margin-top: 2px; color: #7a4b00; font-size: 12px; } .mon-sum-none { color: #a36b00; font-size: 12px; }
 @media (max-width: 760px) { .mon-sum-bar { grid-template-columns: 1fr 90px; } .mon-sum-track, .mon-sum-bar small { grid-column: 1 / -1; } }
+/* Who reported: photo + employee ID beside the machine / sorting name. */
+.mon-row-name.mon-has-who { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.mon-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.mon-whos { display: flex; gap: 6px; flex-shrink: 0; align-items: flex-start; }
+.mon-who { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 54px; }
+.mon-who-av { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: #dfe7f3; color: #1d3a5f; font-weight: 800; font-size: 15px; border: 2px solid #fff; box-shadow: 0 0 0 1px #c9d6e6; }
+.mon-who-av img { width: 100%; height: 100%; object-fit: cover; }
+.mon-who-id { font-size: 10.5px; font-weight: 800; color: #1d3a5f; text-align: center; line-height: 1.1; word-break: break-all; }
+.mon-who-id.none { font-weight: 600; color: #a36b00; font-size: 9.5px; }
+.mon-who-more { align-self: center; font-weight: 800; color: var(--muted); }
+@media (max-width: 760px) { .mon-who { width: 44px; } .mon-who-av { width: 34px; height: 34px; font-size: 12px; } }
