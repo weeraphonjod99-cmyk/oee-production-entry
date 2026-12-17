@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f2a44">
+<title>WI-PRD-001 การกรอกยอดผลิตประจำเครื่อง / Production entry work instruction · JRTL-PS</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf3f9;color:#0f2a44;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:14.5px;line-height:1.55}
+.bar{position:sticky;top:0;z-index:5;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:10px 16px;background:#0f2a44;color:#fff}
+.bar a,.bar button{border:0;border-radius:9px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none;background:#e7f1fb;color:#0f2a44}
+.bar .primary{background:#2f80d1;color:#fff}.bar span{font-weight:700}
+.wrap{max-width:860px;margin:0 auto;padding:18px 14px 40px}
+.doc{background:#fff;border:1px solid #cbdaea;border-radius:12px;padding:26px 28px}
+.head{display:grid;grid-template-columns:1fr auto;gap:12px;border-bottom:3px solid #0f2a44;padding-bottom:10px}
+.head h1{margin:0;font-size:22px;line-height:1.3}.head p{margin:3px 0 0;color:#4a647d}
+table.ctl{border-collapse:collapse;font-size:12px}table.ctl td{border:1px solid #c9d8e8;padding:3px 8px}table.ctl td:first-child{color:#5b7690;background:#f4f8fc}
+h2{margin:26px 0 8px;font-size:17.5px;padding:6px 10px;background:#eaf2fb;border-radius:7px;break-after:avoid}
+h3{margin:16px 0 6px;font-size:15.5px}
+p,li{margin:4px 0}ol,ul{padding-left:22px;margin:6px 0}
+.en{color:#4f6a85;font-size:.93em}
+table.t{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px}
+table.t th,table.t td{border:1px solid #c9d8e8;padding:5px 7px;text-align:left;vertical-align:top}
+table.t th{background:#0f2a44;color:#fff;font-weight:600}
+.step{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start;margin:12px 0;padding:12px;border:1px solid #dbe6f1;border-radius:10px;break-inside:avoid}
+.step.noimg{grid-template-columns:1fr}
+.step h3{margin:0 0 6px;display:flex;gap:8px;align-items:baseline}
+.num{flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#2f80d1;color:#fff;font-size:14px}
+.step img{width:100%;border:1px solid #cbdaea;border-radius:8px;display:block}
+.note{margin:8px 0;padding:8px 10px;border-left:4px solid #e0a106;background:#fff8e6;border-radius:6px}
+.warn{margin:8px 0;padding:8px 10px;border-left:4px solid #dc2626;background:#fff1f1;border-radius:6px}
+.chip{display:inline-block;min-width:22px;padding:0 5px;border-radius:5px;color:#fff;font-weight:700;text-align:center;font-size:12px}
+.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px}.sign div{border:1px solid #c9d8e8;border-radius:6px;padding:8px;height:84px;font-size:12px;color:#5b7690}
+.sign b{display:block;color:#0f2a44}
+@media(max-width:640px){.doc{padding:16px 14px}.head{grid-template-columns:1fr}.step{grid-template-columns:1fr}.step img{max-width:340px}.sign{grid-template-columns:1fr}}
+@page{size:A4;margin:12mm}
+@media print{body{background:#fff;font-size:12.5px}.bar{display:none}.wrap{padding:0;max-width:none}.doc{border:0;padding:0}.step{grid-template-columns:minmax(0,1fr) 240px}}
+</style></head>
+<body>
+<div class="bar"><span>WI-PRD-001 · การกรอกยอดผลิต / Production entry</span>
+<span><a href="./index.html">← หน้าหลัก / Home</a> <button type="button" id="pdf" class="primary">⤓ ดาวน์โหลด PDF / Download PDF</button> <button type="button" onclick="print()">🖨 พิมพ์ / Print</button></span></div>
+<div class="wrap"><article class="doc" id="doc">
+
+<header class="head">
+  <div><h1>วิธีการกรอกยอดผลิตประจำเครื่อง (ใบลงเวลา 2 ชม.)<br><span class="en">Work Instruction: Machine production entry (2-hour time sheet)</span></h1>
+  <p>JRTL Production System (JRTL-PS)</p></div>
+  <table class="ctl"><tr><td>เลขที่ / No.</td><td><b>WI-PRD-001</b></td></tr><tr><td>แก้ไขครั้งที่ / Rev.</td><td>00</td></tr><tr><td>วันที่บังคับใช้ / Effective</td><td>17/12/2026</td></tr><tr><td>หน้า / Page</td><td>1 ชุด / 1 set</td></tr></table>
+</header>
+
+<h2>1. วัตถุประสงค์ / Purpose</h2>
+<p>เพื่อให้พนักงานบันทึกเวลาทำงานของเครื่อง ยอดงานดี NG และงานทดลอง ทุกช่วงเวลาอย่างถูกต้องและทันเวลา ข้อมูลนี้ใช้คำนวณ OEE รายงานประจำวัน และหน้า Dashboard<br>
+<span class="en">So that operators record machine time, good, NG and trial pieces for every report slot, correctly and on time. The data feeds OEE, the daily reports and the dashboard.</span></p>
+
+<h2>2. ขอบเขต / Scope</h2>
+<p>ใช้กับเครื่องจักรทุกเครื่องที่มี QR ประจำเครื่อง ทั้งกะกลางวันและกะกลางคืน<br><span class="en">All machines with a machine QR label, day and night shifts.</span></p>
+
+<h2>3. ผู้รับผิดชอบ / Responsibilities</h2>
+<table class="t"><tr><th>ตำแหน่ง / Role</th><th>หน้าที่ / Duty</th></tr>
+<tr><td>พนักงานประจำเครื่อง<br><span class="en">Operator</span></td><td>กรอกและส่งยอดทุกช่วงเวลา แก้ไขเมื่อกรอกผิด ดาวน์โหลดใบรายงานกะเมื่อจบกะ<br><span class="en">Fill in and send every slot, correct mistakes, download the shift report at the end of the shift.</span></td></tr>
+<tr><td>หัวหน้างาน / หัวหน้ากะ<br><span class="en">Leader / shift supervisor</span></td><td>ตรวจว่าทุกเครื่องส่งครบ 5 ช่วง (มอนิเตอร์ 2 ชม.) ตรวจใบรายงานกะ และลงชื่อ<br><span class="en">Check every machine has all 5 slots sent (2-hour monitor), check and sign the shift report.</span></td></tr>
+<tr><td>ผู้ดูแลระบบ<br><span class="en">Admin</span></td><td>แก้ไข Part No. หรือ Step ของรอบที่ส่งแล้ว ล้างรายงานกะที่ผิดทั้งกะ<br><span class="en">Change the Part No. or Step of a sent round, clear a wrong shift report.</span></td></tr></table>
+
+<h2>4. ช่วงเวลาที่ต้องรายงาน / Report slots</h2>
+<table class="t"><tr><th>ช่วง / Slot</th><th>กะกลางวัน / Day</th><th>กะกลางคืน / Night</th></tr>
+<tr><td>1</td><td>08:00–10:00</td><td>20:00–22:00</td></tr>
+<tr><td>2</td><td>10:00–12:00</td><td>22:00–00:00</td></tr>
+<tr><td>3</td><td>13:00–15:00 <span class="en">(รวมพัก 12:00–13:00 / incl. break)</span></td><td>01:00–03:00 <span class="en">(รวมพัก 00:00–01:00 / incl. break)</span></td></tr>
+<tr><td>4</td><td>15:00–17:00</td><td>03:00–05:00</td></tr>
+<tr><td>5</td><td>17:30–20:00 <span class="en">(รวมพัก 17:00–17:30 / incl. break)</span></td><td>05:30–08:00 <span class="en">(รวมพัก 05:00–05:30 / incl. break)</span></td></tr></table>
+<ul><li>ส่งยอดทุกช่วงเมื่อจบช่วง ไม่ต้องรอจบกะ <span class="en">/ Send each slot when it ends; do not wait for the end of the shift.</span></li>
+<li>ถ้าเครื่องเดินหรือหยุดในเวลาพัก ให้กรอกไว้ในช่วงถัดไป <span class="en">/ Work or stops during a break go into the next slot.</span></li>
+<li>กะที่แล้วที่ยังส่งไม่ครบ ส่งต่อได้ภายใน 6 ชั่วโมงหลังจบกะ ระบบจะเปิดให้อัตโนมัติ <span class="en">/ An unfinished previous shift opens automatically for 6 hours after it ends.</span></li></ul>
+
+<h2>5. รหัสกิจกรรม / Activity codes</h2>
+<table class="t"><tr><th>รหัส / Code</th><th>ความหมาย / Meaning</th><th>นับในเวลาวางแผน / In planned time</th></tr>
+<tr><td><span class="chip" style="background:#16a34a">A</span></td><td>ผลิตงาน / Running</td><td>นับ / Yes</td></tr>
+<tr><td><span class="chip" style="background:#2f6fd6">B</span></td><td>เปลี่ยนรุ่น / Changeover</td><td>นับ / Yes</td></tr>
+<tr><td><span class="chip" style="background:#7c4dce">C</span></td><td>ตรวจสอบ / Inspection</td><td>นับ / Yes</td></tr>
+<tr><td><span class="chip" style="background:#d9473b">D</span></td><td>ซ่อมเครื่อง / Machine repair</td><td>นับ / Yes</td></tr>
+<tr><td><span class="chip" style="background:#b83a2e">E</span></td><td>ซ่อมแม่พิมพ์ / Mold repair</td><td>นับ / Yes</td></tr>
+<tr><td><span class="chip" style="background:#c98a0b">F</span></td><td>เปลี่ยนวัตถุดิบ / Material change</td><td>นับ / Yes</td></tr>
+<tr><td><span class="chip" style="background:#8f1d1d">G</span></td><td>หยุดไม่ทราบสาเหตุ / Unplanned stop</td><td>นับ / Yes</td></tr>
+<tr><td><span class="chip" style="background:#5b6b7c">H</span></td><td>ประชุม / 5S / เปลี่ยนกะ / Meeting / 5S</td><td>นับ / Yes</td></tr>
+<tr><td><span class="chip" style="background:#334155">X</span></td><td>หยุดตามแผน / Planned stop</td><td><b>ไม่นับ / No</b></td></tr>
+<tr><td><span class="chip" style="background:#0e8f8a">N</span></td><td>ทดลองงานใหม่ / New model trial</td><td>—</td></tr></table>
+<p class="note">เวลาวางแผน = ทุกนาทีที่กรอก ยกเว้น X และไม่เกิน 630 นาทีต่อกะ ใช้คำนวณเป้าหมายและ OEE ห้ามกรอกเวลาหยุดเป็น X ถ้าไม่ได้อยู่ในแผน<br><span class="en">Planned time = every minute entered except X, at most 630 min per shift; it sets the target and OEE. Use X only for stops that are in the plan.</span></p>
+
+<h2>6. ขั้นตอนการกรอก / Procedure</h2>
+
+<section class="step pdf-keep"><div><h3><span class="num">1</span>สแกน QR ประจำเครื่อง / Scan the machine QR</h3>
+<ol><li>สแกน QR ที่ติดหน้าเครื่องด้วยโทรศัพท์ <span class="en">/ Scan the QR label on the machine with your phone.</span></li>
+<li>ตรวจชื่อเครื่องบนจอให้ตรงกับเครื่องที่ทำงาน <span class="en">/ Check the machine name matches your machine.</span></li>
+<li>กรอกชื่อ–นามสกุล แล้วกด "เปิดใบลงเวลา" <span class="en">/ Enter your full name and open the time sheet.</span></li></ol></div>
+<img src="./assets/wi/01-scan.jpg" alt="หน้าสแกน QR / QR entry page"></section>
+
+<section class="step pdf-keep"><div><h3><span class="num">2</span>ตรวจข้อมูลกะ / Check the shift info</h3>
+<ul><li>ชื่อผู้กรอก วันที่ผลิต กะ และเครื่องจักร ต้องถูกต้อง <span class="en">/ Name, date, shift and machine must be right.</span></li>
+<li>กะกลางคืนหลังเที่ยงคืน วันที่ผลิตคือวันที่เริ่มกะ <span class="en">/ After midnight on the night shift, the date is the day the shift started.</span></li>
+<li>ปุ่ม "กะที่แล้ว / กะปัจจุบัน" ใช้สลับไปส่งกะที่ยังไม่ครบ <span class="en">/ Use Previous / Current shift to finish an earlier shift.</span></li></ul></div>
+<img src="./assets/wi/02-shift-info.jpg" alt="ข้อมูลกะ / Shift info"></section>
+
+<section class="step pdf-keep"><div><h3><span class="num">3</span>เลือกวิธีกรอกยอด / Choose how to enter quantities</h3>
+<ul><li><b>ยอดสะสมล่าสุดของงาน</b> (ค่าเริ่มต้น): กรอกตัวเลขจากเครื่องนับ ระบบหักยอดที่ส่งไปแล้วของงานเดียวกันให้เอง <span class="en">/ <b>Latest job total</b> (default): type the counter reading; the system subtracts what was already sent for the same job.</span></li>
+<li><b>ยอดของช่วงนี้เท่านั้น</b>: กรอกเฉพาะที่ผลิตในช่วงนี้ <span class="en">/ <b>This block only</b>: type only what was made in this slot.</span></li></ul>
+<p class="warn">ห้ามบวกยอดของช่วงก่อนหน้าเองเมื่อใช้แบบ "ยอดสะสม" ยอดจะซ้ำ <span class="en">/ In "latest total" mode never add earlier slots yourself — it double-counts.</span></p></div>
+<img src="./assets/wi/03-qty-mode.jpg" alt="วิธีกรอกยอด / Quantity mode"></section>
+
+<section class="step pdf-keep"><div><h3><span class="num">4</span>กรอกแต่ละช่วงเวลา / Fill in the slot</h3>
+<ol><li>ตั้งเวลาเริ่ม–ถึง ของแต่ละกิจกรรม <span class="en">/ Set start and end of each activity.</span></li>
+<li>เลือกรหัส (A–N) <span class="en">/ Choose the code (A–N).</span></li>
+<li>ใส่ Part No. และความเร็ว (ชิ้น/นาที) ระบบเติมจากงานล่าสุดให้ ตรวจให้ตรงงานจริง <span class="en">/ Part No. and speed are filled from the last job; check them.</span></li>
+<li>รหัส A: ใส่งานดี NG และงานทดลอง <span class="en">/ Code A: enter good, NG and trial pieces.</span></li>
+<li>มีหยุดเครื่องในช่วง: กด "+ แบ่งช่วง / เพิ่มกิจกรรม" แล้วเลือกรหัสและใส่สาเหตุ <span class="en">/ A stop in the slot: press "+ split" and give the code and the cause.</span></li>
+<li>เครื่องผลิตหลาย Part พร้อมกัน: กด "+ งานที่ผลิตพร้อมกัน" <span class="en">/ Several parts at once: press "+ Same-time job".</span></li>
+<li>ตัวเลข "x / 120 นาที" ต้องเต็มก่อนส่ง <span class="en">/ The "x / 120 min" count should be full before sending.</span></li></ol></div>
+<img src="./assets/wi/04-slot.jpg" alt="กรอกช่วงเวลา / Filling a slot"></section>
+
+<section class="step pdf-keep"><div><h3><span class="num">5</span>กด "ส่งช่วงนี้" / Press "Send this slot"</h3>
+<ul><li>บันทึกสำเร็จ: ขึ้นป็อปอัป ✓ "บันทึกแล้ว / Saved" กด "ตกลง" <span class="en">/ Success shows a ✓ popup; press OK.</span></li>
+<li>ส่งซ้ำได้ถ้าเน็ตหลุด ระบบไม่บวกยอดซ้ำ <span class="en">/ Resending after a network error never counts twice.</span></li>
+<li>ช่วงที่ส่งแล้วขึ้น "ส่งแล้ว ✓" และแถบความคืบหน้าเป็นสีเขียว <span class="en">/ Sent slots show "Sent ✓" and turn green on the progress bar.</span></li></ul></div>
+<img src="./assets/wi/06-popup-ok.jpg" alt="บันทึกแล้ว / Saved popup"></section>
+
+<section class="step pdf-keep"><div><h3><span class="num">6</span>ถ้าบันทึกไม่ได้ / If it is not saved</h3>
+<ul><li>ป็อปอัป ! "ยังบันทึกไม่ได้ / Not saved" บอกเหตุผล <span class="en">/ A ! popup gives the reason.</span></li>
+<li>กด "ตกลง" ระบบเลื่อนไปที่แถวที่ผิด กรอบแดงกระพริบ และเคอร์เซอร์อยู่ช่องที่ต้องแก้ <span class="en">/ Press OK: the page moves to the wrong row, flashes it red and puts the cursor in the field to fix.</span></li>
+<li>แก้แล้วกด "ส่งช่วงนี้" อีกครั้ง <span class="en">/ Fix it and send again.</span></li></ul></div>
+<img src="./assets/wi/07-popup-err.jpg" alt="ยังบันทึกไม่ได้ / Not saved popup"></section>
+
+<section class="step pdf-keep"><div><h3><span class="num">7</span>แก้ไขรายการที่ส่งแล้ว / Edit a sent record</h3>
+<ol><li>กด "แก้ไข / Edit" ที่แถวที่ต้องการ <span class="en">/ Press Edit on the row.</span></li>
+<li>แก้เวลา ยอด หรือหมายเหตุ แล้วกด "บันทึกแก้ไข" ยอดเดิมถูกแทนที่ ไม่บวกซ้ำ <span class="en">/ Change times, quantities or notes and press Save edit; the old figures are replaced, not added.</span></li>
+<li>เปลี่ยน Part No. หรือ Step ของรอบที่ส่งแล้ว ต้องแจ้งผู้ดูแลระบบ <span class="en">/ A Part No. or Step change of a sent round needs the admin.</span></li></ol></div>
+<img src="./assets/wi/05-sent.jpg" alt="รายการที่ส่งแล้ว / Sent records"></section>
+
+<section class="step pdf-keep"><div><h3><span class="num">8</span>จบกะ / End of shift</h3>
+<ol><li>ตรวจว่าส่งครบ 5/5 ช่วง ที่การ์ด "ช่วงที่ส่งครบ" <span class="en">/ Check "slots complete" shows 5/5.</span></li>
+<li>กด "⤓ ดาวน์โหลด PDF ใบรายงานกะ" <span class="en">/ Press "Shift report PDF".</span></li>
+<li>ส่งใบรายงานให้หัวหน้ากะตรวจและลงชื่อ <span class="en">/ Give the report to the shift supervisor to check and sign.</span></li>
+<li>เครื่องเสียหรือแม่พิมพ์เสีย: ใช้ปุ่ม "ซ่อมเครื่อง" หรือ "ซ่อมแม่พิมพ์ (ช็อป)" บนหน้าเดียวกัน <span class="en">/ Breakdowns: use Machine repair or Mold repair on the same page.</span></li></ol></div>
+<img src="./assets/wi/09-header.jpg" alt="ปุ่มด้านบน / Top buttons"></section>
+
+<h2>7. ปัญหาที่พบบ่อย / Common problems</h2>
+<table class="t"><tr><th>ข้อความ / Message</th><th>สาเหตุ / Cause</th><th>วิธีแก้ / Fix</th></tr>
+<tr><td>ผลิตงาน (A) ต้องมี Part No. / needs a Part No.</td><td>แถว A ไม่มี Part No.<br><span class="en">No Part No. on an A row</span></td><td>เลือก Part No. จากรายการ<br><span class="en">Pick the Part No. from the list</span></td></tr>
+<tr><td>ผลิตงาน (A) ต้องมีความเร็ว / needs a speed</td><td>Part ใหม่ที่ยังไม่มีประวัติ<br><span class="en">New part with no history</span></td><td>ใส่ความเร็วตามใบสั่งงาน แจ้งหัวหน้างาน<br><span class="en">Enter the speed from the job order; tell the leader</span></td></tr>
+<tr><td>เวลาทับกัน / times overlap</td><td>สองแถวใช้เวลาเดียวกัน<br><span class="en">Two rows share the same minutes</span></td><td>แก้เวลาเริ่ม–ถึง ให้ต่อกันพอดี (ยกเว้นงานผลิตพร้อมกันคนละ Part)<br><span class="en">Make the rows follow each other (except same-time jobs of different parts)</span></td></tr>
+<tr><td>เวลาต้องอยู่ในช่วง / time must be inside this slot</td><td>เวลาเกินขอบช่วง<br><span class="en">Time goes past the slot</span></td><td>ส่วนที่เกินให้กรอกในช่วงถัดไป<br><span class="en">Put the rest in the next slot</span></td></tr>
+<tr><td>รอบเดิมเป็น Part No. … / Keep a row for the sent Part No.</td><td>แก้ไขแล้วเปลี่ยน Part No.<br><span class="en">The edit changed the Part No.</span></td><td>คง Part No. เดิมไว้ ถ้าต้องเปลี่ยนแจ้งผู้ดูแล<br><span class="en">Keep the original part; ask the admin to change it</span></td></tr>
+<tr><td>ส่งไม่สำเร็จ / was not saved</td><td>เน็ตหลุด<br><span class="en">Network dropped</span></td><td>ร่างยังอยู่ กดส่งซ้ำได้ ไม่บวกซ้ำ<br><span class="en">The draft is kept; send again</span></td></tr></table>
+
+<div class="pdf-keep"><h2>8. ประวัติการแก้ไข / Revision history</h2>
+<table class="t"><tr><th>Rev.</th><th>วันที่ / Date</th><th>รายละเอียด / Details</th></tr>
+<tr><td>00</td><td>17/12/2026</td><td>ออกครั้งแรก / First issue</td></tr></table>
+
+<div class="sign"><div><b>จัดทำโดย / Prepared by</b><br>วันที่ / Date</div><div><b>ตรวจสอบโดย / Checked by</b><br>วันที่ / Date</div><div><b>อนุมัติโดย / Approved by</b><br>วันที่ / Date</div></div></div>
+</article></div>
+<script src="./pdf-export.js?v=keep-20261217" defer></script>
+<script>
+document.getElementById("pdf").addEventListener("click", async (e) => {
+  const btn = e.currentTarget, label = btn.textContent;
+  btn.disabled = true; btn.textContent = "กำลังสร้าง PDF… / Making PDF…";
+  try { await window.JRTL_PDF.download("<!doctype html>" + document.documentElement.outerHTML, "WI-PRD-001-การกรอกยอดผลิต"); }
+  catch { print(); }
+  finally { btn.disabled = false; btn.textContent = label; }
+});
+</script>
+</body></html>

@@ -36,7 +36,9 @@
     d.body.querySelectorAll("tr, h1, h2, p, .hd, .meta, .kp, .sign, .two, .pics, figure, table, section, .block, li").forEach((el) => {
       const r = el.getBoundingClientRect(); if (r.height > 0) out.add(Math.round(r.bottom - top));
     });
-    return [...out].sort((a, b) => a - b);
+    // Never cut through a block marked .pdf-keep (e.g. a WI step with its picture).
+    const keep = [...d.body.querySelectorAll(".pdf-keep")].map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.top - top), Math.round(r.bottom - top)]; });
+    return [...out].filter((v) => !keep.some(([a, b]) => v > a + 1 && v < b - 1)).sort((a, b) => a - b);
   }
 
   async function download(docHtml, fileName) {
