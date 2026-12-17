@@ -524,7 +524,7 @@
     return `<table class="sent"><thead><tr><th>เวลา</th><th>รหัส</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th>ผู้กรอก / หมายเหตุ</th><th></th></tr></thead><tbody>${rows.map((r) => {
       const first = rows.find((x) => x.submissionId === r.submissionId) === r;
       const showQty = !legacy || first;
-      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>` : ""}</td></tr>`;
+      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>${first && adminSession() ? ` <button type="button" class="link-btn danger-link" data-act="delete-sent" data-id="${esc(r.submissionId)}">ลบ / Delete</button>` : ""}` : ""}</td></tr>`;
     }).join("")}</tbody></table>${legacy && ids.length ? `<p class="hint">ยอดแสดงรวมต่อรอบส่ง (อัปเดต Apps Script แล้วจะแยกยอดทุกรายการ)</p>` : ""}`;
   }
   // ---------- overtime slot ----------
@@ -697,6 +697,27 @@
       localStorage.setItem("oee-production-session-v1", JSON.stringify(ans.session)); $("clear-auth").hidden = true;
       setStatus("เข้าสู่ระบบผู้ดูแลแล้ว กดล้างรายงานอีกครั้งเพื่อยืนยัน", "success");
     } catch (e) { $("clear-auth-status").textContent = e.message || "ยืนยันบัญชีไม่สำเร็จ"; }
+  }
+  // Admin only: delete one sent round (all its rows) from the system and Google Sheet.
+  async function deleteSent(i, id) {
+    const s = adminSession(); if (!s) return;
+    if (tokenExpired(s)) { $("clear-auth").hidden = false; $("clear-auth-user").value = s.username || ""; $("clear-auth").scrollIntoView({ behavior: "smooth" }); return; }
+    const rows = sent.filter((r) => r.submissionId === id); if (!rows.length) return;
+    const tot = (k) => (sentSource === "legacy" ? num(rows[0][k]) : rows.reduce((t, r) => t + num(r[k]), 0));
+    const good = tot("goodQty"), ng = tot("ngQty");
+    const what = `${machineName} · ${blocks[i].label} · ${rows[0].partNo || ""} · ${rows.map((r) => `${r.startTime}–${r.endTime}`).join(", ")} · งานดี / Good ${fmt(good)}${ng ? ` · NG ${fmt(ng)}` : ""}`;
+    if (!confirm(`ลบยอดรอบนี้ออกจากระบบและ Google Sheet ใช่หรือไม่? / Delete this sent round from the system and Google Sheet?\n\n${what}`)) return;
+    if (prompt("พิมพ์ ลบ เพื่อยืนยัน / Type ลบ to confirm") !== "ลบ") return;
+    setStatus("กำลังลบ… / Deleting…");
+    try {
+      await call({ action: "deleteTimeSheetSubmission", payload: { token: s.dieSyncToken, id } }, 90000);
+      await loadSent();
+      setStatus(`ลบยอดแล้ว / Deleted · ${what}`, "success");
+    } catch (e) {
+      if (String(e.message).includes("SYNC_LOGIN_REQUIRED")) { $("clear-auth").hidden = false; setStatus("สิทธิ์ผู้ดูแลหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง / Admin sign-in expired — please sign in again", "error"); }
+      else if (/Unknown action|deleteTimeSheetSubmission/i.test(e.message || "")) setStatus("ต้องอัปเดต Apps Script ก่อน / Apps Script needs updating", "error");
+      else setStatus(`ลบไม่สำเร็จ / Delete failed: ${e.message}`, "error");
+    }
   }
   async function clearShift() {
     const s = adminSession(); if (!s) return;
@@ -909,6 +930,7 @@
     }
     if (act === "send") { void sendBlock(i); return; }
     if (act === "edit") { beginEdit(i, btn.dataset.id); return; }
+    if (act === "delete-sent") { void deleteSent(i, btn.dataset.id); return; }
     if (act === "open") { blk.open = true; const used = sentRowsOf(i).reduce((a, r) => Math.max(a, toShiftEnd(r.endTime) || 0), blk.from); blk.rows = [newRow(blk, Math.min(used, blk.to - 5), blk.to)]; }
     if (act === "split") {
       const last = blk.rows[blk.rows.length - 1];
