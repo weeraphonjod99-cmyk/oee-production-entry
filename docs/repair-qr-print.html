@@ -10,7 +10,6 @@
 .card{padding:26px 22px;border:3px solid var(--c);border-radius:20px;background:#fff;text-align:center;break-inside:avoid;page-break-inside:avoid}
 .card.machine{--c:#2b7fd6}.card.mold{--c:#8a4fd6}
 .card .where{margin-top:6px;color:#52718f;font-size:15px;font-weight:700}
-body.no-machine .card.machine,body.no-machine .all{display:none}
 .kind{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--c);color:#fff;font-weight:800;font-size:18px}
 .machine-name{margin:14px 0 4px;font-size:clamp(26px,4.4vw,40px);font-weight:850;color:#0f2a44;overflow-wrap:anywhere}
 .qr{width:280px;height:280px;max-width:100%;margin:16px auto;padding:10px;border:1px solid #d6e5f3;border-radius:14px;display:grid;place-items:center}
@@ -26,10 +25,10 @@ button,a.btn{border:0;border-radius:10px;background:var(--c,#146cb4);color:#fff;
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
-<header class="head"><div>JRTL Production System</div><h1>QR ใบบันทึกการซ่อม / Repair record QR codes</h1><p>QR ซ่อมเครื่องจักร ติดไว้ที่เครื่อง · QR ซ่อมแม่พิมพ์ ติดไว้ที่ช็อปซ่อมแม่พิมพ์ (ใบเดียวใช้ได้ทุกแม่พิมพ์) / Machine repair QR goes on the machine · Mold repair QR goes in the mold repair shop (one QR for every mold)</p></header>
+<header class="head"><div>JRTL Production System</div><h1>QR ใบบันทึกการซ่อม / Repair record QR codes</h1><p>QR ซ่อมเครื่องจักร ติดที่ Workshop ใบเดียวใช้ได้ทุกเครื่อง (เลือกเครื่องในฟอร์ม) · QR ซ่อมแม่พิมพ์ ติดที่ช็อปซ่อมแม่พิมพ์ ใบเดียวใช้ได้ทุกแม่พิมพ์ / One machine repair QR for the workshop (pick the machine in the form) · one mold repair QR for the mold shop</p></header>
 <main class="cards">
- <section class="card machine"><span class="kind">🔧 ซ่อมเครื่องจักร / Machine repair</span><div class="machine-name" data-name>…</div><div class="qr" id="qr-machine"></div>
-  <div class="steps">สแกน → กรอกอาการ รายการซ่อม เวลา รูปถ่าย → ลงชื่อ → บันทึก<br>Scan → problem, repair items, time, photos → sign → save</div>
+ <section class="card machine"><span class="kind">🔧 ซ่อมเครื่องจักร / Machine repair</span><div class="machine-name">Workshop<br><small>ช่างซ่อมเครื่องจักร / Maintenance</small></div><div class="where">ติดที่ Workshop ใช้ได้ทุกเครื่อง · เลือกเครื่องในฟอร์ม / For the workshop · every machine, pick it in the form</div><div class="qr" id="qr-machine"></div>
+  <div class="steps">สแกน → เลือกเครื่อง → กรอกอาการ รายการซ่อม เวลา รูปถ่าย → ลงชื่อ → บันทึก<br>Scan → choose machine → problem, repair items, time, photos → sign → save</div>
   <div class="tools"><button type="button" data-download="machine">⤓ PNG</button><button type="button" class="secondary" data-print="machine">🖨 พิมพ์ใบนี้ / Print this</button><a class="btn secondary" data-open="machine" target="_blank" rel="noopener">เปิดฟอร์ม / Open form</a></div></section>
  <section class="card mold"><span class="kind">🧰 ซ่อมแม่พิมพ์ / Mold repair</span><div class="machine-name">ช็อปซ่อมแม่พิมพ์<br><small>Mold repair shop</small></div><div class="where">ติดที่ช็อปซ่อม ใช้ได้ทุกแม่พิมพ์ / For the repair shop · every mold</div><div class="qr" id="qr-mold"></div>
   <div class="steps">สแกน → เลือกเลขแม่พิมพ์ → วันที่รับซ่อม อาการ รายการซ่อม รูปถ่าย → วันเวลาซ่อมเสร็จ → ลงชื่อ → บันทึก<br>Scan → Mold No. → date received, problem, repair items, photos → date and time finished → sign → save</div>
@@ -38,20 +37,17 @@ button,a.btn{border:0;border-radius:10px;background:var(--c,#146cb4);color:#fff;
 <div class="all"><button type="button" class="secondary" onclick="window.print()">🖨 พิมพ์ทั้งสองใบ / Print both</button><a class="btn secondary" href="./mold-repair-report.html" target="_blank" rel="noopener">📋 ใบรายงานซ่อมแม่พิมพ์ / Mold repair reports</a></div>
 <script>
 (() => {
- const name=(new URLSearchParams(location.search).get("name")||"").trim();
- // The mold QR is for the repair shop: the same QR for every mold, not tied to a machine.
- // Opened without ?name=, the page shows only the shop QR.
- document.querySelectorAll("[data-name]").forEach(el=>el.textContent=name||"ไม่พบชื่อเครื่อง / No machine name");
- if(!name)document.body.classList.add("no-machine");
- document.title=name?"QR ซ่อม / Repair · "+name:"QR ช็อปซ่อมแม่พิมพ์ / Mold repair shop QR";
- const urlFor=type=>{const u=new URL("repair-entry.html",location.href);if(type==="mold"){u.searchParams.set("type","mold");u.searchParams.set("place","shop");return u.href}u.searchParams.set("name",name);u.searchParams.set("type",type);return u.href};
+ // One QR per repair team, not per machine: the machine QR opens the form without a machine
+ // (the technician picks it there); the mold QR is for the mold repair shop.
+ document.title="QR ใบบันทึกการซ่อม / Repair QR codes";
+ const urlFor=type=>{const u=new URL("repair-entry.html",location.href);u.searchParams.set("type",type);if(type==="mold")u.searchParams.set("place","shop");return u.href};
  document.querySelectorAll("[data-open]").forEach(a=>a.href=urlFor(a.dataset.open));
  const make=()=>{if(!window.QRCode)return false;for(const type of ["machine","mold"])new QRCode(document.getElementById("qr-"+type),{text:urlFor(type),width:260,height:260,colorDark:"#0f2a44",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});return true};
  if(!make()){let n=0;const t=setInterval(()=>{n++;if(make()||n>25)clearInterval(t)},200)}
  document.querySelectorAll("[data-download]").forEach(b=>b.addEventListener("click",()=>{
   const box=document.getElementById("qr-"+b.dataset.download),canvas=box.querySelector("canvas"),img=box.querySelector("img");
   const data=canvas?canvas.toDataURL("image/png"):img?.src;if(!data){alert("QR ยังโหลดไม่เสร็จ / QR is still loading");return}
-  const a=document.createElement("a");a.href=data;a.download=b.dataset.download==="mold"?"QR-ช็อปซ่อมแม่พิมพ์-mold-repair-shop.png":"QR-ซ่อมเครื่อง-machine-repair-"+(name||"machine").replace(/[^\p{L}\p{N}_-]+/gu,"-")+".png";a.click();
+  const a=document.createElement("a");a.href=data;a.download=b.dataset.download==="mold"?"QR-ช็อปซ่อมแม่พิมพ์-mold-repair-shop.png":"QR-ซ่อมเครื่อง-Workshop-machine-repair.png";a.click();
  }));
  document.querySelectorAll("[data-print]").forEach(b=>b.addEventListener("click",()=>{document.body.classList.add("only-"+b.dataset.print);window.print();setTimeout(()=>document.body.classList.remove("only-"+b.dataset.print),500)}));
 })();

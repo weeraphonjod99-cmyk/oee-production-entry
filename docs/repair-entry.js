@@ -39,6 +39,8 @@
   const shop = type === "mold";
   let machineName = clean(params.get("name"));
   let machineId = clean(params.get("id"));
+  // One technician QR in the workshop: opened without a machine, the form asks which machine was repaired.
+  const workshop = !shop && !machineName && !machineId;
   let editing = null;        // record being continued (from the server)
   let photos = [];           // new photos: {name, data}
   let signed = false;        // signature pad has strokes
@@ -48,11 +50,12 @@
 
   // ---------- setup ----------
   document.body.classList.add(`type-${type}`);
+  if (workshop) document.body.classList.add("workshop");
   $("r-title").textContent = `${T.icon} ${T.title}`;
   $("r-eyebrow").textContent = T.eyebrow;
   const linkWith = (page, extra = {}) => { const u = new URL(page, location.href); if (machineName) u.searchParams.set("name", machineName); if (machineId) u.searchParams.set("id", machineId); Object.entries(extra).forEach(([k, v]) => u.searchParams.set(k, v)); return u.href; };
   const setLinks = () => {
-    $("r-machine").textContent = shop ? `ช็อปซ่อมแม่พิมพ์ / Mold repair shop${fromMachine() ? ` · ถอดมาจาก / from ${fromMachine()}` : ""}` : machineName || "ไม่พบเครื่องจักร — เปิดจาก QR ของเครื่อง / No machine — open from the machine's QR";
+    $("r-machine").textContent = shop ? `ช็อปซ่อมแม่พิมพ์ / Mold repair shop${fromMachine() ? ` · ถอดมาจาก / from ${fromMachine()}` : ""}` : machineName ? `${machineName}${workshop ? " · Workshop" : ""}` : workshop ? "Workshop · เลือกเครื่องที่ซ่อมด้านล่าง / Choose the machine below" : "ไม่พบเครื่องจักร — เปิดจาก QR ของเครื่อง / No machine — open from the machine's QR";
     document.title = `${!shop && machineName ? machineName + " · " : ""}${T.title} · JRTL-PS`;
     $("r-other").hidden = shop && !machineName;
     $("r-other").textContent = T.otherLabel;
@@ -150,10 +153,11 @@
 
   // ---------- draft (text only) ----------
   const FIELDS = ["r-end-date", "r-from-machine", "r-reporter", "r-part", "r-product", "r-step", "r-tooling", "r-problem", "r-cause", "r-parts", "r-start", "r-end", "r-repairer", "r-checker", "r-note"];
-  const draftKey = () => shop ? "jrtl-repair-draft-v1:mold:shop" : `jrtl-repair-draft-v1:${type}:${machineName.toLowerCase()}`;
+  const draftKey = () => shop ? "jrtl-repair-draft-v1:mold:shop" : workshop ? "jrtl-repair-draft-v1:machine:workshop" : `jrtl-repair-draft-v1:${type}:${machineName.toLowerCase()}`;
   const saveDraft = () => {
     const d = Object.fromEntries(FIELDS.map((id) => [id, $(id).value]));
     d.items = items(); d.status = document.querySelector('input[name="r-status"]:checked')?.value; d.editingId = editing?.id || ""; d.date = $("r-date").value; d.shift = $("r-shift").value;
+    if (workshop) d.machine = machineName;
     try { localStorage.setItem(draftKey(), JSON.stringify(d)); } catch {}
   };
   const loadDraft = () => {
@@ -242,7 +246,7 @@
     e.preventDefault();
     if (busy) return;
     const status = document.querySelector('input[name="r-status"]:checked')?.value || "done";
-    const need = [[shop || machineName, "เครื่องจักร / Machine"], [$("r-date").value, "วันที่ / Date"], [clean($("r-problem").value), "อาการเสีย / Problem"], [$("r-start").value, "เวลาเริ่ม / Start time"], [clean($("r-repairer").value), "ผู้ซ่อม / Repaired by"]];
+    const need = [[shop || machineName, workshop ? "เครื่องจักร (เลือกด้านบน) / Machine (choose above)" : "เครื่องจักร / Machine"], [$("r-date").value, "วันที่ / Date"], [clean($("r-problem").value), "อาการเสีย / Problem"], [$("r-start").value, "เวลาเริ่ม / Start time"], [clean($("r-repairer").value), "ผู้ซ่อม / Repaired by"]];
     if (type === "mold") need.push([clean($("r-part").value), "Part No."]);
     if (shop) need.push([clean($("r-tooling").value), "เลขแม่พิมพ์ / Mold No."]);
     if (shop && status === "done" && $("r-end").value && shopMinutes() == null) { setMsg("วันและเวลาซ่อมเสร็จต้องหลังเวลาเริ่ม / The finish must be after the start", "error"); return; }
@@ -296,6 +300,10 @@
       const machines = parseCsv(await (await fetch("./assets/machine-time-sheet-machines.csv", { cache: "no-store" })).text());
       const m = machines.find((x) => x.id === machineId) || machines.find((x) => clean(x.name).toLowerCase() === machineName.toLowerCase());
       if (m) { machineId = m.id; machineName = m.name; }
+      if (workshop) {
+        $("r-pick-machine").innerHTML = `<option value="">— เลือกเครื่อง / Choose machine —</option>` + machines.map((x) => `<option value="${esc(x.id)}"${x.name === machineName ? " selected" : ""}>${esc(x.name)}</option>`).join("");
+        allMachines = machines;
+      }
       if (shop) {
         const keep = fromMachine() || machineName;
         $("r-from-machine").innerHTML = `<option value="">ไม่ระบุ / Not specified</option>` + machines.map((x) => `<option>${esc(x.name)}</option>`).join("");
@@ -304,7 +312,7 @@
     } catch {}
     setLinks();
     try {
-      const all = parseCsv(await (await fetch("./assets/machine-time-sheet-products.csv", { cache: "no-store" })).text());
+      const all = allProducts = parseCsv(await (await fetch("./assets/machine-time-sheet-products.csv", { cache: "no-store" })).text());
       // In the shop any mold can come in: offer every part, one entry per Part No.
       products = shop ? [...new Map(all.filter((p) => clean(p.partNo)).map((p) => [clean(p.partNo).toLowerCase(), p])).values()]
         : all.filter((p) => p.machineId === machineId || clean(p.machineName).toLowerCase() === machineName.toLowerCase());
@@ -316,6 +324,14 @@
     if (p) { if (!$("r-product").value) $("r-product").value = p.productName || ""; if (!$("r-step").value && p.step && p.step !== "-") $("r-step").value = p.step; }
   });
 
+  let allMachines = [], allProducts = [];
+  function pickMachine() {
+    const m = allMachines.find((x) => x.id === $("r-pick-machine").value);
+    machineId = m?.id || ""; machineName = m?.name || "";
+    products = allProducts.filter((p) => machineName && (p.machineId === machineId || clean(p.machineName).toLowerCase() === machineName.toLowerCase()));
+    $("r-part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
+    setLinks(); saveDraft(); void loadList();
+  }
   function setFromMachine(name) {
     const sel = $("r-from-machine");
     if (name && ![...sel.options].some((o) => o.value === name)) sel.add(new Option(name, name));
@@ -375,6 +391,11 @@
     }));
     for (const id of ["r-start", "r-end", "r-date", "r-end-date"]) $(id).addEventListener("input", updateMinutes);
     $("r-from-machine").addEventListener("change", setLinks);
+    if (workshop) {
+      $("r-pick-machine").addEventListener("change", pickMachine);
+      // A draft keeps the machine it was started for.
+      try { const d0 = JSON.parse(localStorage.getItem(draftKey()) || "null"); if (d0?.machine) machineName = d0.machine; } catch {}
+    }
     $("r-end").addEventListener("change", () => { if (shop && $("r-end").value && !$("r-end-date").value) $("r-end-date").value = bkk().date; updateMinutes(); });
     $("r-form").addEventListener("input", saveDraft);
     $("r-form").addEventListener("change", saveDraft);
