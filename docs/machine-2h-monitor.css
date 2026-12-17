@@ -182,3 +182,6 @@ a.mon-sort-row { text-decoration: none; }
 .mon-who-id.none { font-weight: 600; color: #a36b00; font-size: 9.5px; }
 .mon-who-more { align-self: center; font-weight: 800; color: var(--muted); }
 @media (max-width: 760px) { .mon-who { width: 44px; } .mon-who-av { width: 34px; height: 34px; font-size: 12px; } }
+/* Overtime slot not added: not expected, no target. */
+.mon-cell.mon-state-ot { background: #f6f7f9; border: 1px dashed #d5dbe3; } .mon-cell.mon-state-ot small { color: #8a97a8; }
+.mon-block.mon-state-ot { opacity: .6; }
