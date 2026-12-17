@@ -151,7 +151,7 @@ function saveSortingBlock_(payload) {
     rows.forEach(function(r) { r.photoIds = ids; });
   }
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  lock.waitLock(45000);
   try {
     const sheet = ensureSheet(SORTING_SHEET, SORTING_HEADERS);
     const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
@@ -163,6 +163,20 @@ function saveSortingBlock_(payload) {
       const idCol = headers.indexOf("submissionId") + 1, atCol = headers.indexOf("submittedAt") + 1;
       const ids = sheet.getRange(2, idCol, last - 1, 1).getValues();
       const at = atCol > 0 ? sheet.getRange(2, atCol, last - 1, 1).getDisplayValues() : [];
+      // A report belongs to the person who sent it: someone else's report is never replaced (an older page
+      // that still sends one id per group and slot gets this message instead of overwriting a colleague).
+      const empCol = headers.indexOf("employeeId") + 1, nameCol = headers.indexOf("employeeName") + 1;
+      const emp = empCol > 0 ? sheet.getRange(2, empCol, last - 1, 1).getDisplayValues() : [];
+      const names = nameCol > 0 ? sheet.getRange(2, nameCol, last - 1, 1).getDisplayValues() : [];
+      const me = sortingOeePerson_(rows[0]);
+      for (let i = 0; i < ids.length; i++) {
+        if (String(ids[i][0]) !== rows[0].submissionId) continue;
+        const owner = sortingOeePerson_({ employeeId: emp[i] && emp[i][0], employeeName: names[i] && names[i][0] });
+        if (owner !== me && owner !== "n:") {
+          throw new Error("ช่วงนี้เป็นรายงานของ " + (names[i] && names[i][0]) + " — กรุณารีเฟรชหน้า (Ctrl+F5) แล้วส่งเป็นรายงานของคุณเอง / This slot is "
+            + (names[i] && names[i][0]) + "'s report — refresh the page and send it as your own report");
+        }
+      }
       for (let i = ids.length - 1; i >= 0; i--) {
         if (String(ids[i][0]) === rows[0].submissionId) {
           if (at[i] && at[i][0]) submittedAt = at[i][0];
@@ -177,7 +191,15 @@ function saveSortingBlock_(payload) {
     });
     // Plain text cells, so dates and times stay as typed (no locale conversion).
     sheet.getRange(sheet.getLastRow() + 1, 1, values.length, headers.length).setNumberFormat("@").setValues(values);
-    return { submissionId: rows[0].submissionId, rows: rows.length, submittedAt: submittedAt, updatedAt: now, photoIds: rows[0].photoIds ? rows[0].photoIds.split("\n") : [] };
+    // Copy the person's rows of the shift into the Sorting_OEE tab (the report above is saved either way).
+    let oeeSync;
+    try {
+      const sync = syncSortingOee_(rows[0].productionDate, rows[0].shift, sortingOeePerson_(rows[0]), true);
+      oeeSync = { ok: sync.ok, error: sync.error || "" };
+    } catch (err) {
+      oeeSync = { ok: false, error: String(err && err.message || err) };
+    }
+    return { oeeSync: oeeSync, submissionId: rows[0].submissionId, rows: rows.length, submittedAt: submittedAt, updatedAt: now, photoIds: rows[0].photoIds ? rows[0].photoIds.split("\n") : [] };
   } finally {
     lock.releaseLock();
   }
