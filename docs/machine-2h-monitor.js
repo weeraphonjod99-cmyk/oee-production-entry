@@ -288,6 +288,53 @@
     return "";
   };
 
+  // End-of-shift summary under the board: the whole shift against its target, the problems that cost the most
+  // minutes, and one line per machine. Shown once the selected shift is over; a running shift gets a short note.
+  function shiftSummaryHtml(list, date, shift, live) {
+    const cur = currentShift();
+    const over = !live && `${date}${shift === "night" ? "2" : "1"}` < `${cur.date}${cur.shift === "night" ? "2" : "1"}`;
+    const title = `<h2 class="mon-sum-title">📋 สรุปการทำงานของกะ / Shift summary <small>${esc(date)} · ${shift === "night" ? "กะกลางคืน / Night" : "กะกลางวัน / Day"}</small></h2>`;
+    if (!over) return `<section class="mon-sum">${title}<p class="mon-empty">สรุปจะแสดงเมื่อจบกะ (${shift === "night" ? "08:00" : "20:00"}) — ระหว่างกะดูตัวเลขจากตารางด้านบน / The summary appears when the shift ends — meanwhile follow the board above</p></section>`;
+    const stopLabel = (c) => (CODES[c] || [c, c]).join(" / ");
+    const rows = list.map((m) => {
+      const good = m.blocks.reduce((a, b) => a + b.good, 0), ng = m.blocks.reduce((a, b) => a + b.ng, 0);
+      const stops = {}, notes = [];
+      for (const b of m.blocks) {
+        for (const [c, min] of b.stops) if (!PLANNED_CODES.includes(c)) stops[c] = (stops[c] || 0) + min;
+        for (const [c, l] of b.notes) if (!PLANNED_CODES.includes(c)) for (const n of l) if (!notes.includes(n)) notes.push(n);
+      }
+      const missing = m.blocks.filter((b) => b.state === "missing").length;
+      return { m, good, ng, stops: Object.entries(stops).sort((a, b) => b[1] - a[1]), notes, missing, stopMin: Object.values(stops).reduce((a, x) => a + x, 0) };
+    });
+    const tot = (f) => rows.reduce((a, r) => a + f(r), 0);
+    const out = tot((r) => r.m.out), good = tot((r) => r.good), ng = tot((r) => r.ng), target = tot((r) => r.m.toNow);
+    const pct = target ? out / target : null, missing = tot((r) => r.missing), stopMin = tot((r) => r.stopMin);
+    const reached = rows.filter((r) => r.m.pct !== null && r.m.pct >= 1).length, behind = rows.filter((r) => r.m.pct !== null && r.m.pct < 0.85).length;
+    const byCode = {};
+    for (const r of rows) for (const [c, min] of r.stops) { const x = byCode[c] || (byCode[c] = { min: 0, machines: [] }); x.min += min; x.machines.push(r.m.name); }
+    const top = Object.entries(byCode).sort((a, b) => b[1].min - a[1].min), maxMin = Math.max(1, ...top.map(([, x]) => x.min));
+    const kpi = (label, value, note, t = "") => `<div class="mon-kpi${t ? " mon-" + t : ""}"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
+    const kpis = `<div class="mon-kpis mon-sum-kpis">${[
+      kpi("ยอดผลิตรวม / Total output", fmt(out), `ดี / Good ${fmt(good)} · NG ${fmt(ng)}${out ? ` (${(ng / out * 100).toFixed(1)}%)` : ""}`),
+      kpi("เป้าทั้งกะ / Shift target", target ? fmt(target) : "—", out >= target ? `เกินเป้า / Above +${fmt(out - target)}` : `ขาดเป้า / Short −${fmt(target - out)}`),
+      kpi("ถึงเป้า / Attainment", pct === null ? "—" : Math.round(pct * 100) + "%", `ถึงเป้า / On target ${fmt(reached)} · ต่ำกว่า 85% / Below 85% ${fmt(behind)} จาก / of ${fmt(rows.length)} เครื่อง / machines`, tone(pct)),
+      kpi("เวลาหยุด / Stop time", `${fmt(stopMin)} <small>นาที / min</small>`, `ไม่รวมหยุดตามแผน / excl. planned · ช่วงที่ไม่ส่งยอด / slots not sent ${fmt(missing)}`, stopMin || missing ? "warn" : "good"),
+    ].join("")}</div>`;
+    const problems = top.length ? `<div class="mon-sum-problems"><h3>ปัญหาที่เสียเวลามากที่สุด / Problems that cost the most time</h3>${top.map(([c, x]) => `
+      <div class="mon-sum-bar"><span><i class="mon-code mon-code-${esc(c)}">${esc(c)}</i>${esc(stopLabel(c))}</span><span class="mon-sum-track"><i style="width:${x.min / maxMin * 100}%"></i></span><b>${fmt(x.min)} นาที / min</b><small>${esc(x.machines.join(", "))}</small></div>`).join("")}</div>`
+      : `<p class="mon-empty">ไม่มีเวลาหยุดนอกแผนในกะนี้ / No unplanned stops this shift</p>`;
+    const table = `<div class="mon-sum-scroll"><table class="mon-sum-table"><thead><tr>
+      <th>เครื่อง / Machine</th><th>งาน / Job</th><th>ยอด / Output</th><th>ดี / Good</th><th>NG</th><th>เป้า / Target</th><th>ถึงเป้า / Att.</th><th>เป้า/ชม. / Target/h</th><th>ไม่ส่ง / Not sent</th><th>ปัญหา / Problems</th>
+      </tr></thead><tbody>${[...rows].sort((a, b) => (a.m.pct ?? 9) - (b.m.pct ?? 9)).map((r) => `<tr class="mon-${tone(r.m.pct)}">
+        <td><b>${esc(r.m.name)}</b></td><td>${esc(r.m.part || "—")}</td><td class="n">${fmt(r.m.out)}</td><td class="n">${fmt(r.good)}</td>
+        <td class="n${r.m.out && r.ng / r.m.out >= 0.02 ? " mon-sum-ng" : ""}">${fmt(r.ng)}</td><td class="n">${r.m.toNow ? fmt(r.m.toNow) : "—"}</td>
+        <td class="n mon-sum-pct">${r.m.pct === null ? "—" : Math.round(r.m.pct * 100) + "%"}</td><td class="n">${r.m.perHour === null ? "—" : fmt(r.m.perHour)}</td>
+        <td class="n">${r.missing ? `<span class="mon-sum-miss">${r.missing}</span>` : "0"}</td>
+        <td>${r.stops.map(([c, min]) => `<span class="mon-sum-stop"><i class="mon-code mon-code-${esc(c)}">${esc(c)}</i>${esc(stopLabel(c))} ${fmt(min)} น./min</span>`).join(" ")}${r.notes.length ? `<div class="mon-sum-note">${esc(r.notes.join("; "))}</div>` : ""}${!r.stops.length && !r.notes.length ? (r.m.pct !== null && r.m.pct < 0.85 ? `<span class="mon-sum-none">ไม่ระบุสาเหตุ / No reason</span>` : "—") : ""}</td>
+      </tr>`).join("")}</tbody></table></div>`;
+    return `<section class="mon-sum">${title}${kpis}${problems}<h3>รายเครื่อง / By machine <small>เรียงจากถึงเป้าน้อยไปมาก / lowest attainment first</small></h3>${table}</section>`;
+  }
+
   // One row per machine: shift output against the target so far, and the five slots as small cells.
   function renderAll() {
     const date = $("m-date").value, shift = $("m-shift").value, cur = currentShift();
@@ -334,7 +381,7 @@
           return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small>${p === null ? "" : Math.round(p * 100) + "%"}${b.perHour === null ? "" : ` · ${fmt(b.perHour)}/ชม.·h`}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
         }).join("")}
       </button>`;
-    }).join("") + `<section class="mon-sort">${sortingHtml(date, shift)}</section>`;
+    }).join("") + shiftSummaryHtml(list, date, shift, live) + `<section class="mon-sort">${sortingHtml(date, shift)}</section>`;
     $("m-note").textContent = "แผนกคัดงาน: แยกรายคนที่รายงาน ยอดคัด ดี NG ต่อช่วง กดที่ชื่อเพื่อเปิดรายงาน / Sorting: one row per reporter, sorted, good and NG per slot, tap a name to open the report · แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ เรียงตามชื่อ · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (KPI 85% จาก Production Capacity × นาทีที่ใช้ได้; งานที่ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, by name · tap a machine for its detail · % = output vs target (Production Capacity KPI 85% × available minutes; parts not in Capacity use speed × cavity × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
   }
 
