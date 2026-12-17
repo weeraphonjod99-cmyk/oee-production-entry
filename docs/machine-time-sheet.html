@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ใบลงเวลาประจำเครื่อง · JRTL-PS</title><link rel="stylesheet" href="./machine-shift-entry.css?v=delsent-20261217"></head>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ใบลงเวลาประจำเครื่อง · JRTL-PS</title><link rel="stylesheet" href="./machine-shift-entry.css?v=delbtn-20261217"></head>
 <body><main class="page">
   <header class="top">
     <div><p class="eyebrow">JRTL PRODUCTION · ใบลงเวลาประจำเครื่อง</p><h1 id="machine-name">กำลังโหลดชื่อเครื่อง…</h1><p class="top-sub" id="top-sub">บันทึกทีละช่วง (08–10 · 10–12 · 13–15 · 15–17 · 17:30–20) · ใช้รหัส A–N บอกว่าช่วงนั้นทำอะไร / Record slot by slot with codes A–N</p></div>
@@ -43,7 +43,7 @@
 
   <section class="panel admin" id="admin-panel" hidden>
     <div class="panel-head"><h2>ผู้ดูแล</h2><button class="button danger" id="clear-shift" type="button" disabled>ล้างรายงานกะนี้ / Clear shift</button></div>
-    <div class="clear-auth" id="clear-auth" hidden><strong>สิทธิ์ผู้ดูแลหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง</strong><div class="clear-auth-fields"><label class="field"><span>ชื่อผู้ใช้ผู้ดูแล</span><input id="clear-auth-user" autocomplete="username"></label><label class="field"><span>รหัสผ่าน</span><input id="clear-auth-password" type="password" autocomplete="current-password"></label><button class="button primary" id="clear-auth-submit" type="button">เข้าสู่ระบบใหม่</button></div><p class="status" id="clear-auth-status" role="status" aria-live="polite"></p></div>
+    <div class="clear-auth" id="clear-auth" hidden><strong id="clear-auth-title">สิทธิ์ผู้ดูแลหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง / Admin sign-in expired — please sign in again</strong><div class="clear-auth-fields"><label class="field"><span>ชื่อผู้ใช้ผู้ดูแล / Admin username</span><input id="clear-auth-user" autocomplete="username"></label><label class="field"><span>รหัสผ่าน / Password</span><input id="clear-auth-password" type="password" autocomplete="current-password"></label><button class="button primary" id="clear-auth-submit" type="button">เข้าสู่ระบบ / Sign in</button></div><p class="status" id="clear-auth-status" role="status" aria-live="polite"></p></div>
   </section>
   <footer class="footer">ส่งได้ทีละช่วงตลอดกะ · ยอดรวมบวกสะสมใน Google Sheet หลัก · เวลาแต่ละกิจกรรมเก็บแยกในไฟล์ “บันทึกเวลาการทำงานเครื่องจักร” / Send one block at a time · totals add up in the main Google Sheet · each activity's time is kept in a separate time-record file</footer>
 </main>
@@ -51,4 +51,4 @@
 <script src="./shift-slots.js?v=slots5-20261216" defer></script>
 <script src="./pdf-export.js?v=keep-20261217" defer></script>
 <script src="./staff-lookup.js?v=ot-20261217" defer></script>
-<script src="./machine-shift-entry.js?v=delsent-20261217" defer></script></body></html>
+<script src="./machine-shift-entry.js?v=delbtn-20261217" defer></script></body></html>
