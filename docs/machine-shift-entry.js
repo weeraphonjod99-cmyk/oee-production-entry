@@ -226,6 +226,9 @@
       return ans;
     } finally { clearTimeout(t); }
   };
+  // fetch() rejects with a TypeError ("Load failed" on iPhone, "Failed to fetch" elsewhere) or an abort when the
+  // answer never arrives; an answer from Google Sheet with ok:false is a real refusal, not this.
+  const netError = (e) => e?.name === "AbortError" || e?.name === "TypeError" || /load failed|failed to fetch|network|เครือข่าย/i.test(String(e?.message || ""));
   const get = async (action, at) => {
     const url = new URL(API);
     Object.entries({ action, machineId, machineName, date: at?.date || $("date").value, shift: at?.shift || $("shift").value }).forEach(([k, v]) => url.searchParams.set(k, v));
@@ -344,17 +347,49 @@
     saveDraft();
     blk.sending = true; renderBlocks(); if (!quiet) setStatus(`กำลังส่งช่วง ${blk.label} …`);
     const remember = (payload) => { try { const list = JSON.parse(localStorage.getItem(localKey()) || "[]").filter((r) => r.submissionId !== payload.id); payload.blockRows.forEach((r) => list.push({ submissionId: payload.id, block: r.block, startTime: r.start, endTime: r.end, activityCode: r.code, minutes: r.minutes, productName: r.productName, partNo: r.partNo, machineSpeed: r.machineSpeed, goodQty: r.goodQty, ngQty: r.ngQty, testQty: r.testQty, detail: r.detail, entryUser: payload.entryUser, submittedAt: payload.submittedAt, version: payload.submittedAt })); localStorage.setItem(localKey(), JSON.stringify(list.slice(-300))); } catch {} };
-    try {
+    // A phone often loses the answer (screen locked, app switched, weak signal: Safari says "Load failed")
+    // while Google Sheet still saves. Before calling it a failure, look in the sheet for these submission
+    // IDs; then resend only what is missing (the server ignores a repeated ID, so nothing is counted twice).
+    const state = { have: new Set(), editDone: false };
+    const editInfo = edit ? { id: blk.editing.id, version: blk.editing.version } : null;
+    const doSend = async () => {
       // New rounds first: a resend with the same ID is ignored by the server, so a retry after a failed edit is safe.
       for (let g = 0; g < fresh.length; g++) {
+        if (state.have.has(blk.pending[g])) continue;
         const payload = payloadFor(blk, fresh[g], blk.pending[g]);
         await call({ action: "appendLog", payload });
-        remember(payload);
+        remember(payload); state.have.add(blk.pending[g]);
       }
-      if (edit) {
+      if (edit && !state.editDone) {
         const payload = payloadFor(blk, edit, blk.editing.id);
         await call({ action: "updateTimeSheetSubmission", payload: { ...payload, expectedSubmittedAt: blk.editing.version } });
-        remember(payload);
+        remember(payload); state.editDone = true;
+      }
+    };
+    const check = async () => {
+      try {
+        const rows = (await get("shiftBlocks")).rows || [];
+        rows.forEach((r) => state.have.add(r.submissionId));
+        if (editInfo && rows.some((r) => r.submissionId === editInfo.id && String(r.version || r.submittedAt || "") !== String(editInfo.version))) state.editDone = true;
+      } catch {}
+      return blk.pending.every((id) => state.have.has(id)) && (!editInfo || state.editDone);
+    };
+    let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch {}
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try { await doSend(); break; }
+        catch (error) {
+          if (!netError(error)) throw error;
+          let ok = false;
+          for (const wait of [3000, 8000, 15000]) {
+            setStatus(`ช่วง ${blk.label}: สัญญาณหลุดระหว่างส่ง กำลังตรวจใน Google Sheet… / Connection lost — checking Google Sheet…`);
+            await new Promise((r) => setTimeout(r, wait));
+            if ((ok = await check())) break;
+          }
+          if (ok) break;
+          if (attempt >= 1) throw error;
+          setStatus(`ช่วง ${blk.label}: ยังไม่พบในชีต กำลังส่งซ้ำ… / Not in the sheet yet — sending again…`);
+        }
       }
       const wasEdit = !!blk.editing;
       Object.assign(blk, { rows: [newRow(blk)], touched: false, pending: [], editing: null, sending: false, open: false });
@@ -366,10 +401,11 @@
       return true;
     } catch (error) {
       blk.sending = false; saveDraft(); renderBlocks();
-      const msg = `ช่วง ${blk.label} ยังส่งไม่สำเร็จ: ${error.message || "เครือข่ายขัดข้อง"} · ร่างยังอยู่ กดส่งซ้ำได้ ระบบจะไม่บวกยอดซ้ำ / Slot ${blk.label} was not saved — the draft is kept, send again (nothing is counted twice)`;
+      const why = netError(error) ? "สัญญาณขาดและยังไม่พบรายการนี้ใน Google Sheet / connection lost and the record is not in Google Sheet" : (error.message || "เครือข่ายขัดข้อง / network error");
+      const msg = `ช่วง ${blk.label} ยังส่งไม่สำเร็จ: ${why} · ร่างยังอยู่ กดส่งซ้ำได้ ระบบจะไม่บวกยอดซ้ำ / Slot ${blk.label} was not saved — the draft is kept, send again (nothing is counted twice)`;
       setStatus(msg, "error"); popup("error", msg, () => $(`block-${i}`));
       return false;
-    }
+    } finally { try { await lock?.release(); } catch {} }
   }
   async function sendAll() {
     if (busy) return; busy = true; $("send-all").disabled = true;
