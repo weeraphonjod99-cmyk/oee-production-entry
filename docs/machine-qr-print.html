@@ -2,32 +2,33 @@
 <html lang="th">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0d5fa8"><title>ป้าย QR ประจำเครื่อง</title>
+<meta name="theme-color" content="#0d5fa8"><title>ป้าย QR ประจำเครื่อง / Machine QR</title>
 <style>
+/* Small label: machine name, QR and one line of instructions (about 70 × 95 mm when printed). */
 *{box-sizing:border-box}body{margin:0;padding:24px;background:#edf5fc;color:#12345a;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-.sheet{width:min(100%,760px);min-height:780px;margin:0 auto;padding:42px;border:2px solid #a8cdef;border-radius:24px;background:white;text-align:center;box-shadow:0 10px 32px #12345a16}
-.brand{font-size:14px;color:#52718f;font-weight:700}.machine{font-size:clamp(30px,6vw,54px);line-height:1.15;color:#0d5fa8;margin:18px 0 8px;font-weight:850;overflow-wrap:anywhere}
-.lead{font-size:18px;color:#344f6c}.qr-wrap{width:340px;height:340px;max-width:100%;margin:26px auto 18px;padding:12px;border:1px solid #d6e5f3;border-radius:16px;display:grid;place-items:center}
-#qrcode canvas,#qrcode img{max-width:100%;height:auto!important}.steps{font-size:17px;line-height:1.8;margin:18px auto;max-width:560px}.tools{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
-.tools button{border:0;border-radius:11px;background:#146cb4;color:white;padding:12px 18px;font-size:15px;font-weight:750;cursor:pointer}.tools .secondary{background:#e7f2fd;color:#124c80;border:1px solid #c8def5}.note{font-size:13px;color:#657c95;margin-top:18px}
-@media print{body{background:white;padding:0}.sheet{width:100%;min-height:0;border:1px solid #8baac8;border-radius:0;box-shadow:none;padding:26px}.tools{display:none}.qr-wrap{width:330px;height:330px}}
+.sheet{width:70mm;margin:0 auto;padding:5mm 5mm 4mm;border:1.5px solid #8baac8;border-radius:4mm;background:white;text-align:center;box-shadow:0 10px 32px #12345a16}
+.machine{font-size:22px;line-height:1.15;color:#0d5fa8;margin:0 0 3mm;font-weight:850;overflow-wrap:anywhere}
+.qr-wrap{width:52mm;height:52mm;margin:0 auto;display:grid;place-items:center}
+#qrcode canvas,#qrcode img{width:52mm!important;height:52mm!important}
+.lead{margin:3mm 0 0;font-size:11px;line-height:1.35;color:#344f6c;font-weight:600}.lead small{display:block;font-size:9.5px;color:#657c95;font-weight:500}
+.tools{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:18px auto 0}
+.tools button{border:0;border-radius:11px;background:#146cb4;color:white;padding:12px 18px;font-size:15px;font-weight:750;cursor:pointer}.tools .secondary{background:#e7f2fd;color:#124c80;border:1px solid #c8def5}
+@page{size:A4;margin:12mm}
+@media print{body{background:white;padding:0}.sheet{margin:0;box-shadow:none}.tools{display:none}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
 <main class="sheet">
-<div class="brand">JRTL Production System</div><div>สแกน QR เพื่อกรอกข้อมูลประจำเครื่อง</div>
-<h1 class="machine" id="machine-name">กำลังโหลด…</h1>
-<p class="lead">สแกนแล้วกรอกชื่อพนักงาน จากนั้นบันทึกยอดผลิตของเครื่องนี้</p>
+<h1 class="machine" id="machine-name">กำลังโหลด… / Loading…</h1>
 <div class="qr-wrap"><div id="qrcode"></div></div>
-<div class="steps">1. สแกน QR ด้วยโทรศัพท์<br>2. กรอกชื่อพนักงาน<br>3. กรอกยอดผลิตและกดส่ง</div>
-<div class="tools"><button id="download">ดาวน์โหลด QR เป็น PNG</button><button class="secondary" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button></div>
-<p class="note">ไม่ต้องใช้รหัสพนักงาน · หาก QR ไม่แสดง ให้ตรวจสอบอินเทอร์เน็ตแล้วโหลดหน้าใหม่</p>
+<p class="lead">สแกนเพื่อกรอกยอดผลิต<small>Scan to report output</small></p>
 </main>
+<div class="tools"><button id="download">ดาวน์โหลด QR (PNG) / Download QR</button><button class="secondary" onclick="window.print()">พิมพ์ / Print</button></div>
 <script>
 (() => {
  const name=(new URLSearchParams(location.search).get("name")||"").trim();
- const title=document.getElementById("machine-name"); title.textContent=name||"ไม่พบชื่อเครื่อง";
+ const title=document.getElementById("machine-name"); title.textContent=name||"ไม่พบชื่อเครื่อง / Machine not found";
  if(name)document.title="QR "+name;
  const target=new URL("machine-qr-entry.html",location.href);target.searchParams.set("name",name);
  const create=()=>{if(!window.QRCode)return false;new QRCode(document.getElementById("qrcode"),{text:target.href,width:320,height:320,colorDark:"#12345a",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});return true};
@@ -35,7 +36,7 @@
  document.getElementById("download").addEventListener("click",()=>{
   const canvas=document.querySelector("#qrcode canvas");const img=document.querySelector("#qrcode img");
   const data=canvas?canvas.toDataURL("image/png"):img?.src;
-  if(!data){alert("QR ยังโหลดไม่เสร็จ กรุณารอสักครู่แล้วลองอีกครั้ง");return}
+  if(!data){alert("QR ยังโหลดไม่เสร็จ กรุณารอสักครู่แล้วลองอีกครั้ง / QR is still loading, try again shortly");return}
   const a=document.createElement("a");a.href=data;a.download="QR-"+(name||"machine").replace(/[^\p{L}\p{N}_-]+/gu,"-")+".png";a.click();
  });
 })();
