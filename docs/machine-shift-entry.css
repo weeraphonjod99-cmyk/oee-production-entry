@@ -172,3 +172,8 @@ select.auto-filled{animation:auto-filled-flash 1.6s ease-out}
 .emp-field .who-card b { display: block; font-size: 15px; } .emp-field .who-card small { color: #55718c; font-size: 12px; }
 .emp-field .who-av { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #d8e6f4; font-weight: 800; color: #1d3a5f; }
 .emp-field .who-av img { width: 100%; height: 100%; object-fit: cover; }
+/* Overtime slot: added by the operator only when the machine works OT. */
+.block.ot-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border: 2px dashed #b9c7d8; background: #f7f9fc; }
+.block.ot-add .hint { margin: 0; }
+.badge.ot-badge { background: #efe4ff; color: #5b2a9e; }
+.block-time .link-btn { margin-left: auto; background: none; border: 0; color: #8a5a00; font: inherit; font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer; }

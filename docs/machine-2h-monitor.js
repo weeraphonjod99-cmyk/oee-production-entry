@@ -217,7 +217,7 @@
     for (const r of sorting) {
       // A person is their employee ID with their name (two people can share a name, one person a group).
       const g = `${clean(r.employeeName) || "ไม่ระบุชื่อ / No name"}${clean(r.employeeId) ? ` · ${clean(r.employeeId)}` : ""}`;
-      if (!groups.has(g)) groups.set(g, SLOTS.slots(shift).map((sl) => ({ binFrom: sl.binFrom, to: sl.to, label: sl.label, rows: 0, sorted: 0, good: 0, ng: 0, parts: new Set(), users: new Set(), problems: [] })));
+      if (!groups.has(g)) groups.set(g, SLOTS.slots(shift).map((sl) => ({ binFrom: sl.binFrom, to: sl.to, label: sl.label, ot: sl.i === SLOTS.COUNT - 1, rows: 0, sorted: 0, good: 0, ng: 0, parts: new Set(), users: new Set(), problems: [] })));
       const at = SLOTS.place(r, shift).sort((a, b) => b.frac - a.frac)[0]; if (!at) continue;
       const c = groups.get(g)[at.i];
       c.rows++; c.sorted += num(r.sortedQty); c.good += num(r.goodQty); c.ng += num(r.ngQty);
@@ -241,13 +241,13 @@
           <span class="mon-row-total"><b>${fmt(s)}</b><small>ดี / Good ${fmt(gd)}</small><em class="${n ? "mon-sort-ng" : ""}">NG ${fmt(n)}${s ? ` · ${(n / s * 100).toFixed(1)}%` : ""}</em></span>
           ${cells.map((c) => `<span class="mon-cell mon-state-${c.state} mon-${c.rows ? "good" : "none"}" title="${esc(`${c.label} · คัด / Sorted ${fmt(c.sorted)} · ดี / Good ${fmt(c.good)} · NG ${fmt(c.ng)}${c.parts.size ? ` · ${[...c.parts].join(", ")}` : ""}${c.users.size ? ` · กลุ่ม / Group ${[...c.users].join(", ")}` : ""}${c.problems.length ? "\n" + c.problems.join("; ") : ""}`)}">${c.rows
             ? `<b>${fmt(c.sorted)}</b><small>NG ${fmt(c.ng)}${c.sorted ? ` · ${(c.ng / c.sorted * 100).toFixed(1)}%` : ""}</small>${c.problems.length ? `<span class="mon-why-note">⚠ ${esc(c.problems[0])}</span>` : ""}`
-            : c.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : c.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`).join("")}
+            : c.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : c.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : c.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`).join("")}
         </a>`;
       }).join("");
   }
 
   function summarize(list, shift, prods = products, machineName = machine.name) {
-    const blocks = SLOTS.slots(shift).map((s) => ({ i: s.i, from: s.from, to: s.to, binFrom: s.binFrom, len: s.len, label: s.label, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map() }));
+    const blocks = SLOTS.slots(shift).map((s) => ({ i: s.i, from: s.from, to: s.to, binFrom: s.binFrom, len: s.len, label: s.label, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], spans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map(), ot: s.i === SLOTS.COUNT - 1 }));
     // Each record goes to the slot of its own time; one saved with the older 2-hour blocks that crosses
     // a slot edge is split by minutes (its quantities too).
     for (const r0 of list) for (const { i, frac } of SLOTS.place(r0, shift)) {
@@ -255,6 +255,9 @@
       const b = blocks[i], code = clean(r.activityCode).toUpperCase(), min = num(r.minutes);
       b.rows++; b.good += num(r.goodQty); b.ng += num(r.ngQty); b.test += num(r.testQty);
       b.codes[code] = (b.codes[code] || 0) + min;
+      // The time the operator entered in this slot (any activity), for the slot's target.
+      { let f = SLOTS.onShift(r.startTime, shift), t = SLOTS.onShiftEnd(r.endTime, shift);
+        if (f !== null && t !== null) { if (t <= f) t += 1440; f = Math.max(f, b.binFrom); t = Math.min(t, b.to); if (t > f) b.spans.push([f, t]); } }
       // Speed per job (Part No.): a machine can make several parts in the same minutes, each with its own target.
       if (code === "A" && num(r.machineSpeed) > 0) {
         const key = clean(r.partNo).toLowerCase() || "-";
@@ -300,10 +303,11 @@
       b.speedText = b.specs.map((x) => `${+x.speed.toFixed(2)} × ${x.cavity || 1}`).join(" + ");
       b.rateText = b.specs.map((x) => x.cap ? `${+x.cap.rate.toFixed(2)}${x.cap.other ? "†" : ""}` : `${+(x.speed * (x.cavity || 1) * TARGET_FACTOR).toFixed(2)}‡`).join(" + ");
       b.capacityMissing = b.specs.some((x) => !x.cap);
-      // Available = the slot's length minus planned stops; a break recorded before the slot (lunch as H/X) is
-      // already outside it, so only planned time beyond the break shortens the slot.
+      // Available = the time entered in the slot minus planned stops (X, H), at most the slot's length, so the
+      // shift never passes 630 minutes. A slot with nothing entered (not sent yet) counts its whole length.
       const planned = PLANNED_CODES.reduce((a, c) => a + (b.codes[c] || 0), 0);
-      b.available = Math.max(0, Math.min(b.len, b.to - b.binFrom - planned));
+      const entered = b.spans.length ? unionOf(b.spans) : (b.rows ? b.len + (b.from - b.binFrom) : b.to - b.binFrom);
+      b.available = Math.max(0, Math.min(b.len, entered - planned));
       // Jobs made at the same time each get the full available minutes, so their targets add up.
       b.ratePerMin = b.specs.length ? b.specs.reduce((a, x) => a + (x.cap ? x.cap.rate : x.speed * (x.cavity || 1) * TARGET_FACTOR) * (x.weight ?? 1), 0) : null;
       b.perHour = b.ratePerMin === null ? null : Math.round(b.ratePerMin * 60);
@@ -316,6 +320,9 @@
 
   function stateOf(b, date, shift) {
     const now = bkk(), cur = currentShift();
+    // Overtime (the last slot: 17:30–20:00 / 05:30–08:00) is added by the operator only when the machine
+    // works OT; with nothing entered it is not expected and has no target.
+    if (b.ot && !b.rows) return "ot";
     if (date !== cur.date || shift !== cur.shift) {
       // A past shift is over; a future one has not started.
       const past = `${date}${shift === "night" ? "2" : "1"}` < `${cur.date}${cur.shift === "night" ? "2" : "1"}`;
@@ -326,7 +333,7 @@
     if (m < b.to) return "current";
     return b.rows ? "done" : "missing";
   }
-  const STATE_TEXT = { done: "ส่งยอดแล้ว / Submitted", missing: "ยังไม่ส่งยอด / Not submitted", current: "ช่วงปัจจุบัน / Now", future: "ยังไม่ถึง / Upcoming" };
+  const STATE_TEXT = { done: "ส่งยอดแล้ว / Submitted", missing: "ยังไม่ส่งยอด / Not submitted", current: "ช่วงปัจจุบัน / Now", future: "ยังไม่ถึง / Upcoming", ot: "โอที ไม่ได้ทำ / No OT" };
   // The block's main problem: the longest stop (not planned stops) with its note, else any note, else the NG count.
   const problemOf = (b) => {
     const stops = b.stops.filter(([c]) => !PLANNED_CODES.includes(c));
@@ -413,7 +420,7 @@
       let out = 0, toNow = 0, total = 0, sent = 0;
       blocks.forEach((b) => {
         b.state = stateOf(b, date, shift); out += b.output; if (b.rows) sent++;
-        if (b.target !== null) { total += b.target; if (b.rows || b.state === "missing" || b.state === "done") toNow += b.target; }
+        if (b.target !== null && b.state !== "ot") { total += b.target; if (b.rows || b.state === "missing" || b.state === "done") toNow += b.target; }
       });
       const last = [...blocks].reverse().find((b) => b.parts.size);
       const users = [...new Set(blocks.flatMap((b) => [...b.users]))];
@@ -441,7 +448,7 @@
         <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small></span>
         ${m.blocks.map((b) => {
           const p = b.target ? b.output / b.target : null;
-          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small>${p === null ? "" : Math.round(p * 100) + "%"}${b.perHour === null ? "" : ` · ${fmt(b.perHour)}/ชม.·h`}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
+          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small>${p === null ? "" : Math.round(p * 100) + "%"}${b.perHour === null ? "" : ` · ${fmt(b.perHour)}/ชม.·h`}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : b.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`;
         }).join("")}
       </button>`;
     }).join("") + shiftSummaryHtml(list, date, shift, live) + `<section class="mon-sort">${sortingHtml(date, shift)}</section>`;
@@ -459,7 +466,7 @@
     blocks.forEach((b) => {
       b.state = stateOf(b, date, shift);
       out += b.output; good += b.good; ng += b.ng; if (b.rows) submitted++;
-      if (b.target !== null) {
+      if (b.target !== null && b.state !== "ot") {
         shiftTarget += b.target;
         // Count a block once it is reported or over: the block in progress is usually entered when it ends.
         if (b.rows || b.state === "missing" || b.state === "done") toNowTarget += b.target;
