@@ -191,7 +191,7 @@
     const seen = new Set(), list = people.filter((p) => { if (!clean(p.name)) return false; const s = staffOf(p.name, p.id), k = s ? s.id : nameKey(p.name); if (seen.has(k)) return false; seen.add(k); return true; });
     if (!list.length) return "";
     const shown = list.slice(0, 3).map((p) => {
-      const s = staffOf(p.name, p.id), id = clean(p.id) || (s && s.id) || "", photo = s && s.photoUrl;
+      const s = staffOf(p.name, p.id), id = clean(p.id) || (s && s.id) || "", photo = s && String(s.photoUrl || "").replace(/([?&]sz=)w\d+/, "$1w160");
       return `<span class="mon-who" title="${esc(`${clean(p.name)}${id ? ` · ${id}` : ""}${s && s.section ? ` · ${s.section}` : ""}`)}">
         <span class="mon-who-av">${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(initialsOf(p.name))}</span>
         <small class="mon-who-id${id ? "" : " none"}">${id ? esc(id) : "ไม่พบรหัส<br>No ID"}</small></span>`;
