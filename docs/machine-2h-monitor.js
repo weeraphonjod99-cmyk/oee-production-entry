@@ -62,6 +62,7 @@
   const isAll = () => machine.id === ALL;
   const productsFor = (id, name) => allProducts.filter((p) => (id && p.machineId === id) || clean(p.machineName).toLowerCase() === clean(name).toLowerCase());
   let rows = [], activity = [], source = "", loadedAt = null, loading = false, request = 0, needsDeploy = false;
+  let sorting = [];   // sorting department (แผนกคัดงาน) block reports of the shift; null = could not load
 
   // Production Capacity: KPI 85% pieces per minute by machine + Part No. (+ Step). Kept in the browser for 12 hours.
   const CAP_KEY = "jrtl-2h-monitor-capacity-v1", CAP_MAX_AGE = 12 * 36e5;
@@ -138,6 +139,50 @@
   }
 
   // Sums the records into the five report slots of the shift.
+  // Sorting department reports (sorting-entry.html) of one shift, every group (Apps Script action sortingBlocks).
+  async function fetchSorting(date, shift) {
+    const url = new URL(API);
+    Object.entries({ action: "sortingBlocks", date, shift }).forEach(([k, v]) => url.searchParams.set(k, v));
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
+    try { const ans = await (await fetch(url, { cache: "no-store", signal: ctl.signal })).json(); if (ans.ok === false) throw new Error(ans.error || "error"); return Array.isArray(ans.rows) ? ans.rows : []; }
+    finally { clearTimeout(t); }
+  }
+  // One row per sorting group: sorted / good / NG per report slot, who sent it and the problem written.
+  function sortingHtml(date, shift) {
+    const title = (extra) => `<h2 class="mon-sort-title">🔍 แผนกคัดงาน / Sorting department${extra}</h2>`;
+    if (sorting === null) return title("") + `<p class="mon-empty">โหลดรายงานคัดงานไม่ได้ จะลองใหม่ / Could not load sorting reports, retrying</p>`;
+    const groups = new Map();
+    for (const r of sorting) {
+      const g = clean(r.sortingGroup) || "—";
+      if (!groups.has(g)) groups.set(g, SLOTS.slots(shift).map((sl) => ({ binFrom: sl.binFrom, to: sl.to, label: sl.label, rows: 0, sorted: 0, good: 0, ng: 0, parts: new Set(), users: new Set(), problems: [] })));
+      const at = SLOTS.place(r, shift).sort((a, b) => b.frac - a.frac)[0]; if (!at) continue;
+      const c = groups.get(g)[at.i];
+      c.rows++; c.sorted += num(r.sortedQty); c.good += num(r.goodQty); c.ng += num(r.ngQty);
+      if (clean(r.partNo)) c.parts.add(clean(r.partNo)); if (clean(r.employeeName)) c.users.add(clean(r.employeeName));
+      for (const t of [r.problem, r.ngReason]) if (clean(t) && !c.problems.includes(clean(t))) c.problems.push(clean(t));
+    }
+    const all = [...groups.values()].flat(), tot = (k) => all.reduce((a, c) => a + c[k], 0);
+    const sorted = tot("sorted"), ng = tot("ng");
+    const head = title(groups.size ? ` <small>${fmt(groups.size)} กลุ่ม / groups · คัด / Sorted ${fmt(sorted)} · ดี / Good ${fmt(tot("good"))} · NG ${fmt(ng)}${sorted ? ` (${(ng / sorted * 100).toFixed(1)}%)` : ""}</small>` : "");
+    if (!groups.size) return head + `<p class="mon-empty">ยังไม่มีรายงานคัดงานในกะนี้ / No sorting report in this shift yet</p>`;
+    const slotHead = SLOTS.slots(shift).map((sl) => `<span>${sl.label}</span>`).join("");
+    return head + `<div class="mon-board-head"><span>กลุ่มคัดงาน / งาน · Sorting group / job</span><span>คัด · ดี · NG / Sorted · good · NG</span>${slotHead}</div>` +
+      [...groups].sort((a, b) => a[0].localeCompare(b[0], "th")).map(([g, cells]) => {
+        cells.forEach((c) => { c.state = stateOf(c, date, shift); });
+        const s = cells.reduce((a, c) => a + c.sorted, 0), gd = cells.reduce((a, c) => a + c.good, 0), n = cells.reduce((a, c) => a + c.ng, 0);
+        const users = [...new Set(cells.flatMap((c) => [...c.users]))], last = [...cells].reverse().find((c) => c.parts.size);
+        const missing = cells.some((c) => c.state === "missing");
+        const link = new URL("./sorting-entry.html", location.href); Object.entries({ group: g, date, shift, view: "1" }).forEach(([k, v]) => link.searchParams.set(k, v));
+        return `<a class="mon-row mon-sort-row mon-${missing ? "bad" : "good"}" href="${esc(link.href)}" target="_blank" rel="noopener" title="เปิดรายงานคัดงานของกลุ่มนี้ / Open this group's sorting report">
+          <span class="mon-row-name"><b>${esc(g)}</b><small>${esc(last ? [...last.parts].join(" + ") : "—")}</small>${users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(users.join(", "))}</small>` : ""}</span>
+          <span class="mon-row-total"><b>${fmt(s)}</b><small>ดี / Good ${fmt(gd)}</small><em class="${n ? "mon-sort-ng" : ""}">NG ${fmt(n)}${s ? ` · ${(n / s * 100).toFixed(1)}%` : ""}</em></span>
+          ${cells.map((c) => `<span class="mon-cell mon-state-${c.state} mon-${c.rows ? "good" : "none"}" title="${esc(`${c.label} · คัด / Sorted ${fmt(c.sorted)} · ดี / Good ${fmt(c.good)} · NG ${fmt(c.ng)}${c.parts.size ? ` · ${[...c.parts].join(", ")}` : ""}${c.users.size ? ` · ผู้ส่ง / Sent by ${[...c.users].join(", ")}` : ""}${c.problems.length ? "\n" + c.problems.join("; ") : ""}`)}">${c.rows
+            ? `<b>${fmt(c.sorted)}</b><small>NG ${fmt(c.ng)}${c.sorted ? ` · ${(c.ng / c.sorted * 100).toFixed(1)}%` : ""}</small>${c.problems.length ? `<span class="mon-why-note">⚠ ${esc(c.problems[0])}</span>` : ""}`
+            : c.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : c.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`).join("")}
+        </a>`;
+      }).join("");
+  }
+
   function summarize(list, shift, prods = products, machineName = machine.name) {
     const blocks = SLOTS.slots(shift).map((s) => ({ i: s.i, from: s.from, to: s.to, binFrom: s.binFrom, len: s.len, label: s.label, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map() }));
     // Each record goes to the slot of its own time; one saved with the older 2-hour blocks that crosses
@@ -249,7 +294,7 @@
     $("m-cum").innerHTML = "";
     if (needsDeploy) {
       $("m-kpis").innerHTML = `<p class="mon-empty">ต้องอัปเดต Apps Script ก่อนจึงจะแสดงทุกเครื่องได้ — เลือกเครื่องจากรายการด้านบนแทนได้ / Apps Script needs the latest deploy to show all machines — pick a machine above meanwhile</p>`;
-      $("m-blocks").innerHTML = ""; return;
+      $("m-blocks").innerHTML = `<section class="mon-sort">${sortingHtml(date, shift)}</section>`; return;
     }
     const list = activity.map((g) => {
       const blocks = summarize(g.rows, shift, productsFor(g.id, g.name), g.name);
@@ -272,7 +317,7 @@
       ["ต่ำกว่า 85% / Below 85%", fmt(behind), behind ? "เครื่องที่ต้องตาม / machines to follow up" : "ทุกเครื่องตามเป้า / all on track", behind ? "bad" : list.length ? "good" : ""],
     ].map(([label, value, note, t]) => `<div class="mon-kpi${t ? " mon-" + t : ""}"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join("");
     if (!list.length) {
-      $("m-blocks").innerHTML = `<p class="mon-empty">ยังไม่มีเครื่องส่งยอดในกะนี้ — เครื่องจะขึ้นเองเมื่อกรอกยอดในใบลงเวลา / No machine has reported in this shift yet — machines appear once output is entered in the time sheet</p>`;
+      $("m-blocks").innerHTML = `<p class="mon-empty">ยังไม่มีเครื่องส่งยอดในกะนี้ — เครื่องจะขึ้นเองเมื่อกรอกยอดในใบลงเวลา / No machine has reported in this shift yet — machines appear once output is entered in the time sheet</p><section class="mon-sort">${sortingHtml(date, shift)}</section>`;
       return;
     }
     const head = summarize([], shift, []).map((b) => `<span>${b.label}</span>`).join("");
@@ -286,8 +331,8 @@
           return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}</b><small>${p === null ? "" : Math.round(p * 100) + "%"}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
         }).join("")}
       </button>`;
-    }).join("");
-    $("m-note").textContent = "แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ เรียงตามชื่อ · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (KPI 85% จาก Production Capacity × นาทีที่ใช้ได้; งานที่ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, by name · tap a machine for its detail · % = output vs target (Production Capacity KPI 85% × available minutes; parts not in Capacity use speed × cavity × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
+    }).join("") + `<section class="mon-sort">${sortingHtml(date, shift)}</section>`;
+    $("m-note").textContent = "แผนกคัดงาน: ยอดคัด ดี NG ต่อช่วงจากรายงานคัดงาน กดที่กลุ่มเพื่อเปิดรายงาน / Sorting: sorted, good and NG per slot from the sorting reports, tap a group to open its report · แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ เรียงตามชื่อ · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (KPI 85% จาก Production Capacity × นาทีที่ใช้ได้; งานที่ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, by name · tap a machine for its detail · % = output vs target (Production Capacity KPI 85% × available minutes; parts not in Capacity use speed × cavity × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
   }
 
   function render() {
@@ -362,8 +407,10 @@
     const req = ++request; loading = true; $("m-updated").textContent = "กำลังโหลด… / Loading…";
     try {
       if (isAll()) {
+        const sortP = fetchSorting($("m-date").value, $("m-shift").value).catch(() => null);
         try { activity = await fetchActivity($("m-date").value, $("m-shift").value); needsDeploy = false; }
         catch (error) { if (!error.deploy) throw error; activity = []; needsDeploy = true; }
+        sorting = await sortP;
         if (req !== request) return;
         loadedAt = new Date(); render();
         $("m-updated").textContent = `อัปเดต / Updated ${bkk(loadedAt).time}`;
@@ -427,7 +474,7 @@
       const m = machines.find((x) => x.id === row.dataset.id) || machines.find((x) => clean(x.name).toLowerCase() === clean(row.dataset.name).toLowerCase());
       void pick(m ? { id: m.id, name: m.name } : { id: row.dataset.id, name: row.dataset.name });
     });
-    for (const id of ["m-date", "m-shift"]) $(id).addEventListener("change", () => { syncUrl(); rows = []; void load(); });
+    for (const id of ["m-date", "m-shift"]) $(id).addEventListener("change", () => { syncUrl(); rows = []; sorting = []; void load(); });
     $("m-now").addEventListener("click", () => { setCurrent(); syncUrl(); void load(); });
     $("m-refresh").addEventListener("click", () => void load());
     const tick = () => { $("m-clock").textContent = bkk().time; };

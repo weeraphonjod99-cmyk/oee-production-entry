@@ -137,3 +137,10 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 .mon-stop-note { flex-basis: 100%; padding-left: 23px; color: #5b6b7d; font-style: normal; font-size: 11px; }
 .mon-notes { margin: 6px 0 0; font-size: 12px; color: #3b4b5e; }
 .mon-why-a { margin-top: 3px; color: #8a5a00; font-weight: 600; }
+
+/* Sorting department (แผนกคัดงาน) under the machines on the all-machines board. */
+.mon-sort { display: grid; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--line); }
+.mon-sort-title { margin: 0 0 2px; font-size: 17px; } .mon-sort-title small { font-size: 13px; font-weight: 600; color: var(--muted); }
+a.mon-sort-row { text-decoration: none; }
+.mon-sort-row .mon-row-total { flex-direction: column; align-items: center; gap: 0; }
+.mon-sort-row .mon-row-total em { font-style: normal; font-size: 12px; color: var(--muted); } .mon-sort-row .mon-row-total em.mon-sort-ng { color: var(--bad); font-weight: 700; }
