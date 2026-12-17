@@ -14,7 +14,7 @@ function updateTimeSheetSubmission_(p) {
     return { from: from, to: to };
   }).sort(function(a, b) { return a.from - b.from; });
   for (var k = 1; k < spans.length; k++) if (spans[k].from < spans[k - 1].to) throw new Error('ช่วงเวลาทับกัน');
-  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  var lock = LockService.getScriptLock(); lock.waitLock(90000); // slot ends are busy: queue up to 90 s
   try {
     var timeSheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
     var data = timeSheet.getDataRange().getValues(), old = [];
