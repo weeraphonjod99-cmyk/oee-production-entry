@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ใบบันทึกการซ่อม / Repair record · JRTL-PS</title><link rel="stylesheet" href="./repair-entry.css?v=workshop-20261217"></head>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ใบบันทึกการซ่อม / Repair record · JRTL-PS</title><link rel="stylesheet" href="./repair-entry.css?v=location-20261217"></head>
 <body><main class="rp">
   <header class="rp-top" id="rp-top">
     <div>
@@ -28,6 +28,7 @@
         <label class="rp-field mold-only"><span>Step</span><input id="r-step" maxlength="40" placeholder="เช่น / e.g. 2/5"></label>
         <label class="rp-field mold-only"><span>เลขแม่พิมพ์ / Mold No. <b class="shop-only">*</b></span><input id="r-tooling" list="r-tooling-list" maxlength="120" placeholder="เช่น / e.g. D25.TL.072"><datalist id="r-tooling-list"></datalist></label>
         <label class="rp-field shop-only"><span>ถอดมาจากเครื่อง / Removed from machine</span><select id="r-from-machine"><option value="">ไม่ระบุ / Not specified</option></select></label>
+        <label class="rp-field"><span>📍 สถานที่ซ่อม / Repair location</span><select id="r-location"><option value="">ไม่ระบุ / Not specified</option><option value="พื้นที่ช่าง / Technician area">🔧 พื้นที่ช่าง / Technician area</option></select></label>
       </div>
     </section>
 
@@ -91,4 +92,4 @@
     <div id="r-list"><p class="rp-hint">กำลังโหลด… / Loading…</p></div>
   </section>
 </main>
-<script src="./repair-entry.js?v=workshop-20261217" defer></script></body></html>
+<script src="./repair-entry.js?v=location-20261217" defer></script></body></html>

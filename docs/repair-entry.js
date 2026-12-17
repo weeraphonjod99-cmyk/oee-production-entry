@@ -64,6 +64,22 @@
     $("r-archive").href = linkWith("./shift-report-archive.html");
   };
   const fromMachine = () => clean($("r-from-machine").value);
+  // Where the repair was done: at a machine (its name) or in the technicians' area.
+  const TECH_AREA = "พื้นที่ช่าง / Technician area";
+  const repairLoc = () => clean($("r-location").value);
+  const defaultLocation = () => (shop ? TECH_AREA : machineName);
+  function fillLocations(machines) {
+    const keep = repairLoc();
+    $("r-location").innerHTML = `<option value="">ไม่ระบุ / Not specified</option><option value="${esc(TECH_AREA)}">🔧 ${esc(TECH_AREA)}</option>` +
+      machines.map((x) => `<option value="${esc(x.name)}">⚙️ ที่เครื่อง / At machine ${esc(x.name)}</option>`).join("");
+    setLocation(keep || defaultLocation());
+  }
+  function setLocation(value) {
+    const sel = $("r-location");
+    if (value && ![...sel.options].some((o) => o.value === value)) sel.add(new Option(value, value));
+    sel.value = value || "";
+  }
+  const locationText = (v) => (!v ? "" : v === TECH_AREA ? `🔧 ${v}` : `⚙️ ที่เครื่อง / At machine ${v}`);
   const setMsg = (text, kind = "") => { $("r-msg").textContent = text; $("r-msg").className = `rp-status-msg ${kind}`; };
 
   const defaultShift = () => {
@@ -152,7 +168,7 @@
   };
 
   // ---------- draft (text only) ----------
-  const FIELDS = ["r-end-date", "r-from-machine", "r-reporter", "r-part", "r-product", "r-step", "r-tooling", "r-problem", "r-cause", "r-parts", "r-start", "r-end", "r-repairer", "r-checker", "r-note"];
+  const FIELDS = ["r-end-date", "r-from-machine", "r-location", "r-reporter", "r-part", "r-product", "r-step", "r-tooling", "r-problem", "r-cause", "r-parts", "r-start", "r-end", "r-repairer", "r-checker", "r-note"];
   const draftKey = () => shop ? "jrtl-repair-draft-v1:mold:shop" : workshop ? "jrtl-repair-draft-v1:machine:workshop" : `jrtl-repair-draft-v1:${type}:${machineName.toLowerCase()}`;
   const saveDraft = () => {
     const d = Object.fromEntries(FIELDS.map((id) => [id, $(id).value]));
@@ -171,6 +187,7 @@
     if (r.productionDate) $("r-date").value = r.productionDate;
     $("r-end-date").value = r.endDate || "";
     if (shop) setFromMachine(r.machineName || "");
+    setLocation(r.id ? r.repairLocation || "" : defaultLocation());
     if (r.shift) $("r-shift").value = r.shift;
     $("r-items").innerHTML = ""; (r.repairItems || []).filter(Boolean).forEach((t) => addItem(t)); if (!$("r-items").children.length) addItem();
     const st = document.querySelector(`input[name="r-status"][value="${r.status === "open" ? "open" : "done"}"]`); if (st) st.checked = true;
@@ -224,7 +241,7 @@
       const act = mine ? `<button type="button" class="rp-btn" data-edit="${esc(r.id)}">${r.status === "open" ? "▶ ทำต่อ / Continue" : "✎ แก้ไข / Edit"}</button>`
         : `<a class="rp-btn" href="${linkWith("./repair-entry.html", { type: r.type, edit: r.id, date: r.productionDate, shift: r.shift })}">✎ เปิด / Open</a>`;
       return `<article class="rp-rec ${r.status === "open" ? "open" : "done"}">
-        <header><span class="rp-chip">${t.icon} ${r.type === "mold" ? "แม่พิมพ์ / Mold" : "เครื่อง / Machine"}</span><b>${r.place === "shop" ? `${esc(shortDate(r.productionDate))} ${esc(r.startTime)} – ${r.endTime ? `${esc(shortDate(r.endDate || r.productionDate))} ${esc(r.endTime)}` : "…"}` : `${esc(r.startTime)}–${esc(r.endTime || "…")}`}</b><span>${durText(r.minutes)}</span>${r.place === "shop" && r.machineName ? `<span class="rp-chip">จาก / from ${esc(r.machineName)}</span>` : ""}<span class="rp-chip ${r.status === "open" ? "warn" : "good"}">${r.status === "open" ? "⏳ ยังไม่เสร็จ / Not finished" : "✅ เสร็จ / Done"}</span></header>
+        <header><span class="rp-chip">${t.icon} ${r.type === "mold" ? "แม่พิมพ์ / Mold" : "เครื่อง / Machine"}</span><b>${r.place === "shop" ? `${esc(shortDate(r.productionDate))} ${esc(r.startTime)} – ${r.endTime ? `${esc(shortDate(r.endDate || r.productionDate))} ${esc(r.endTime)}` : "…"}` : `${esc(r.startTime)}–${esc(r.endTime || "…")}`}</b><span>${durText(r.minutes)}</span>${r.place === "shop" && r.machineName ? `<span class="rp-chip">จาก / from ${esc(r.machineName)}</span>` : ""}${r.repairLocation ? `<span class="rp-chip">📍 ${esc(locationText(r.repairLocation))}</span>` : ""}<span class="rp-chip ${r.status === "open" ? "warn" : "good"}">${r.status === "open" ? "⏳ ยังไม่เสร็จ / Not finished" : "✅ เสร็จ / Done"}</span></header>
         <p><b>อาการ / Problem:</b> ${esc(r.problem)}</p>
         ${r.partNo ? `<p><b>Part No.:</b> ${esc(r.partNo)} ${esc(r.productName || "")}${r.toolingNo ? ` · แม่พิมพ์ / Mold ${esc(r.toolingNo)}` : ""}</p>` : ""}
         ${(r.repairItems || []).filter(Boolean).length ? `<ol>${r.repairItems.filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : ""}
@@ -256,7 +273,7 @@
     if (!editing?.hasSignature && !signed && !confirm("ยังไม่ได้เซ็นชื่อ บันทึกต่อหรือไม่? / Not signed yet — save anyway?")) return;
     const record = {
       id: editing?.id || uid(), type, productionDate: $("r-date").value, shift: shop ? "" : $("r-shift").value, machineName: shop ? fromMachine() : machineName,
-      place: shop ? "shop" : "", endDate: shop && $("r-end").value ? ($("r-end-date").value || $("r-date").value) : "",
+      place: shop ? "shop" : "", repairLocation: repairLoc(), endDate: shop && $("r-end").value ? ($("r-end-date").value || $("r-date").value) : "",
       partNo: clean($("r-part").value), productName: clean($("r-product").value), step: clean($("r-step").value), toolingNo: clean($("r-tooling").value),
       reportedBy: clean($("r-reporter").value), problem: clean($("r-problem").value), repairItems: items(), cause: clean($("r-cause").value), partsUsed: clean($("r-parts").value),
       startTime: $("r-start").value, endTime: $("r-end").value, status, repairer: clean($("r-repairer").value), signature: signatureData(),
@@ -309,6 +326,7 @@
         $("r-from-machine").innerHTML = `<option value="">ไม่ระบุ / Not specified</option>` + machines.map((x) => `<option>${esc(x.name)}</option>`).join("");
         setFromMachine(keep);
       }
+      fillLocations(machines);
     } catch {}
     setLinks();
     try {
@@ -327,6 +345,7 @@
   let allMachines = [], allProducts = [];
   function pickMachine() {
     const m = allMachines.find((x) => x.id === $("r-pick-machine").value);
+    if (!repairLoc() || repairLoc() === machineName) setLocation(m?.name || "");
     machineId = m?.id || ""; machineName = m?.name || "";
     products = allProducts.filter((p) => machineName && (p.machineId === machineId || clean(p.machineName).toLowerCase() === machineName.toLowerCase()));
     $("r-part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
@@ -370,12 +389,14 @@
     const d = params.get("edit") ? null : loadDraft();
     if (d && !d.editingId && (d["r-problem"] || (d.items || []).length)) {
       for (const id of FIELDS) if (d[id] != null) $(id).value = d[id];
+      if (d["r-location"]) setLocation(d["r-location"]);
       (d.items || []).forEach((t) => addItem(t));
       const st = document.querySelector(`input[name="r-status"][value="${d.status === "open" ? "open" : "done"}"]`); if (st) st.checked = true;
       if (d.date) $("r-date").value = d.date; if (d.shift) $("r-shift").value = d.shift;
       setMsg("โหลดร่างที่ยังไม่ได้บันทึก / Restored an unsaved draft");
     } else {
       $("r-start").value = bkk().time;
+      setLocation(defaultLocation());
       $("r-repairer").value = localStorage.getItem("jrtl-repairer-name") || "";
       let emp = params.get("employee");
       try { emp = emp || JSON.parse(localStorage.getItem(`jrtl-shift-blocks-form-v1:${machineName.toLowerCase()}`) || "null")?.employee; } catch {}
