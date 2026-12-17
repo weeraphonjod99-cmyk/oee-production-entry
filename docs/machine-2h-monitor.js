@@ -51,6 +51,8 @@
   // embed=1: shown inside the dashboard (dashboard-2h-monitor.js) — compact header, reports its height.
   const embed = params.get("embed") === "1";
   if (embed) document.documentElement.classList.add("mon-embed");
+  const rowView = params.get("view") === "row";
+  if (rowView) document.documentElement.classList.add("mon-rowview");
   const SAVED_KEY = "jrtl-2h-monitor-machine-v2";
   const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || "null") || {}; } catch { return {}; } };
   // "All active machines": every machine with a time record in the shift, found without picking one. The default.
@@ -405,17 +407,9 @@
     return `<section class="mon-sum">${title}${kpis}${problems}<h3>รายเครื่อง / By machine <small>เรียงจากถึงเป้าน้อยไปมาก / lowest attainment first</small></h3>${table}</section>`;
   }
 
-  // One row per machine: shift output against the target so far, and the five slots as small cells.
-  function renderAll() {
-    const date = $("m-date").value, shift = $("m-shift").value, cur = currentShift();
-    const live = date === cur.date && shift === cur.shift;
-    $("m-blocks").className = "mon-board";
-    $("m-cum").innerHTML = "";
-    if (needsDeploy) {
-      $("m-kpis").innerHTML = `<p class="mon-empty">ต้องอัปเดต Apps Script ก่อนจึงจะแสดงทุกเครื่องได้ — เลือกเครื่องจากรายการด้านบนแทนได้ / Apps Script needs the latest deploy to show all machines — pick a machine above meanwhile</p>`;
-      $("m-blocks").innerHTML = `<section class="mon-sort">${sortingHtml(date, shift)}</section>`; return;
-    }
-    const list = activity.map((g) => {
+  // Every machine with records in the shift: its slots, output, target so far and reporters.
+  function boardList(date, shift) {
+    return activity.map((g) => {
       const blocks = summarize(g.rows, shift, productsFor(g.id, g.name), g.name);
       let out = 0, toNow = 0, total = 0, sent = 0;
       blocks.forEach((b) => {
@@ -427,6 +421,45 @@
       const rated = [...blocks].reverse().find((b) => b.perHour !== null);
       return { ...g, blocks, out, toNow: Math.round(toNow), total, sent, users, perHour: rated ? rated.perHour : null, part: last ? [...last.parts].join(" + ") : "", pct: toNow > 0 ? out / Math.round(toNow) : null };
     });
+  }
+
+  function boardRowHtml(m) {
+      const t = tone(m.pct);
+      return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
+        <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.map((n) => { const st = staffOf(n); return st && !/\([^()]+\)\s*$/.test(n) ? `${n} (${st.id})` : n; }).join(", "))}</small>` : ""}</span>${whoHtml(m.users.map((n) => ({ name: n })))}</span>
+        <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small></span>
+        ${m.blocks.map((b) => {
+          const p = b.target ? b.output / b.target : null;
+          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small>${p === null ? "" : Math.round(p * 100) + "%"}${b.perHour === null ? "" : ` · ${fmt(b.perHour)}/ชม.·h`}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : b.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`;
+        }).join("")}
+      </button>`;
+  }
+  const boardHead = (shift) => `<div class="mon-board-head"><span>เครื่อง / งาน · Machine / job</span><span>ยอด / เป้า · Output / target · เป้า/ชม. Target/h</span>${summarize([], shift, []).map((b) => `<span>${b.label}</span>`).join("")}</div>`;
+
+  // view=row: only this machine's board row (shown inside its time sheet).
+  function renderRow() {
+    const date = $("m-date").value, shift = $("m-shift").value;
+    $("m-blocks").className = "mon-board";
+    $("m-kpis").innerHTML = ""; $("m-cum").innerHTML = ""; $("m-note").textContent = "";
+    if (needsDeploy) { $("m-blocks").innerHTML = `<p class="mon-empty">ต้องอัปเดต Apps Script ก่อน / Apps Script needs updating</p>`; tellParent(); return; }
+    const key = (v) => clean(v).toLowerCase();
+    const m = boardList(date, shift).find((x) => (machine.id && x.id === machine.id) || key(x.name) === key(machine.name));
+    $("m-blocks").innerHTML = m ? boardHead(shift) + boardRowHtml(m)
+      : `<p class="mon-empty">ยังไม่มียอดของเครื่องนี้ในกะนี้ — ส่งช่วงแรกแล้วจะแสดงที่นี่ / No output for this machine in this shift yet — it shows here after the first slot is sent</p>`;
+    tellParent();
+  }
+
+  // One row per machine: shift output against the target so far, and the five slots as small cells.
+  function renderAll() {
+    const date = $("m-date").value, shift = $("m-shift").value, cur = currentShift();
+    const live = date === cur.date && shift === cur.shift;
+    $("m-blocks").className = "mon-board";
+    $("m-cum").innerHTML = "";
+    if (needsDeploy) {
+      $("m-kpis").innerHTML = `<p class="mon-empty">ต้องอัปเดต Apps Script ก่อนจึงจะแสดงทุกเครื่องได้ — เลือกเครื่องจากรายการด้านบนแทนได้ / Apps Script needs the latest deploy to show all machines — pick a machine above meanwhile</p>`;
+      $("m-blocks").innerHTML = `<section class="mon-sort">${sortingHtml(date, shift)}</section>`; return;
+    }
+    const list = boardList(date, shift);
     const sum = (k) => list.reduce((a, m) => a + m[k], 0);
     const out = sum("out"), toNow = sum("toNow"), pct = toNow > 0 ? out / toNow : null;
     const behind = list.filter((m) => m.pct !== null && m.pct < 0.85).length;
@@ -440,22 +473,14 @@
       $("m-blocks").innerHTML = `<p class="mon-empty">ยังไม่มีเครื่องส่งยอดในกะนี้ — เครื่องจะขึ้นเองเมื่อกรอกยอดในใบลงเวลา / No machine has reported in this shift yet — machines appear once output is entered in the time sheet</p><section class="mon-sort">${sortingHtml(date, shift)}</section>`;
       return;
     }
-    const head = summarize([], shift, []).map((b) => `<span>${b.label}</span>`).join("");
-    $("m-blocks").innerHTML = `<div class="mon-board-head"><span>เครื่อง / งาน · Machine / job</span><span>ยอด / เป้า · Output / target · เป้า/ชม. Target/h</span>${head}</div>` + list.map((m) => {
-      const t = tone(m.pct);
-      return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
-        <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.map((n) => { const st = staffOf(n); return st && !/\([^()]+\)\s*$/.test(n) ? `${n} (${st.id})` : n; }).join(", "))}</small>` : ""}</span>${whoHtml(m.users.map((n) => ({ name: n })))}</span>
-        <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small></span>
-        ${m.blocks.map((b) => {
-          const p = b.target ? b.output / b.target : null;
-          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small>${p === null ? "" : Math.round(p * 100) + "%"}${b.perHour === null ? "" : ` · ${fmt(b.perHour)}/ชม.·h`}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : b.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`;
-        }).join("")}
-      </button>`;
+    $("m-blocks").innerHTML = boardHead(shift) + list.map((m) => {
+      return boardRowHtml(m);
     }).join("") + shiftSummaryHtml(list, date, shift, live) + `<section class="mon-sort">${sortingHtml(date, shift)}</section>`;
     $("m-note").textContent = "แผนกคัดงาน: แยกรายคนที่รายงาน ยอดคัด ดี NG ต่อช่วง กดที่ชื่อเพื่อเปิดรายงาน / Sorting: one row per reporter, sorted, good and NG per slot, tap a name to open the report · แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ เรียงตามชื่อ · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (KPI 85% จาก Production Capacity × นาทีที่ใช้ได้; งานที่ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, by name · tap a machine for its detail · % = output vs target (Production Capacity KPI 85% × available minutes; parts not in Capacity use speed × cavity × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
   }
 
   function render() {
+    if (rowView) return renderRow();
     if (isAll()) return renderAll();
     $("m-blocks").className = "mon-blocks";
     const date = $("m-date").value, shift = $("m-shift").value;
@@ -526,9 +551,9 @@
     if (!machine.name && !machine.id) { $("m-kpis").innerHTML = `<p class="mon-empty">เลือกเครื่องด้านบน / Pick a machine above</p>`; $("m-blocks").innerHTML = ""; $("m-cum").innerHTML = ""; return; }
     const req = ++request; loading = true; $("m-updated").textContent = "กำลังโหลด… / Loading…";
     try {
-      if (isAll()) {
+      if (isAll() || rowView) {
         void loadStaff();
-        const sortP = fetchSorting($("m-date").value, $("m-shift").value).catch(() => null);
+        const sortP = rowView ? Promise.resolve([]) : fetchSorting($("m-date").value, $("m-shift").value).catch(() => null);
         try { activity = await fetchActivity($("m-date").value, $("m-shift").value); needsDeploy = false; }
         catch (error) { if (!error.deploy) throw error; activity = []; needsDeploy = true; }
         sorting = await sortP;
@@ -559,7 +584,7 @@
     if (machine.id) entry.searchParams.set("id", machine.id); if (machine.name) entry.searchParams.set("name", machine.name);
     $("m-entry").href = entry.href;
     $("m-entry").hidden = isAll();
-    if (machine.name || machine.id) { try { localStorage.setItem(SAVED_KEY, JSON.stringify(machine)); } catch {} }
+    if (!rowView && (machine.name || machine.id)) { try { localStorage.setItem(SAVED_KEY, JSON.stringify(machine)); } catch {} }
     tellParent();
   }
 
@@ -585,6 +610,7 @@
 
   async function init() {
     if (embed) { $("m-entry").target = "_blank"; new ResizeObserver(tellParent).observe(document.body); }
+    window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.type === "jrtl-2h-refresh") void load(); });
     if (params.get("date")) $("m-date").value = params.get("date"); else setCurrent();
     if (params.get("shift") === "day" || params.get("shift") === "night") $("m-shift").value = params.get("shift");
     await loadLists(); syncUrl(); void load(); void loadCapacity();
@@ -592,6 +618,7 @@
     $("m-machine").addEventListener("change", (e) => { const m = machines.find((x) => x.id === e.target.value); void pick(m ? { id: m.id, name: m.name } : allMachines()); });
     $("m-blocks").addEventListener("click", (e) => {
       const row = e.target.closest(".mon-row"); if (!row) return;
+      if (rowView) { const u = new URL("./machine-2h-monitor.html", location.href); u.searchParams.set("id", row.dataset.id); u.searchParams.set("name", row.dataset.name); u.searchParams.set("date", $("m-date").value); u.searchParams.set("shift", $("m-shift").value); window.open(u.href, "_blank", "noopener"); return; }
       const m = machines.find((x) => x.id === row.dataset.id) || machines.find((x) => clean(x.name).toLowerCase() === clean(row.dataset.name).toLowerCase());
       void pick(m ? { id: m.id, name: m.name } : { id: row.dataset.id, name: row.dataset.name });
     });
