@@ -242,7 +242,9 @@
       const planned = PLANNED_CODES.reduce((a, c) => a + (b.codes[c] || 0), 0);
       b.available = Math.max(0, Math.min(b.len, b.to - b.binFrom - planned));
       // Jobs made at the same time each get the full available minutes, so their targets add up.
-      b.target = b.specs.length ? Math.round(b.specs.reduce((a, x) => a + (x.cap ? x.cap.rate : x.speed * (x.cavity || 1) * TARGET_FACTOR) * (x.weight ?? 1), 0) * b.available) : null;
+      b.ratePerMin = b.specs.length ? b.specs.reduce((a, x) => a + (x.cap ? x.cap.rate : x.speed * (x.cavity || 1) * TARGET_FACTOR) * (x.weight ?? 1), 0) : null;
+      b.perHour = b.ratePerMin === null ? null : Math.round(b.ratePerMin * 60);
+      b.target = b.ratePerMin === null ? null : Math.round(b.ratePerMin * b.available);
       b.output = b.good + b.ng;
       b.stops = Object.entries(b.codes).filter(([c, m]) => c !== "A" && m > 0).sort((x, y) => y[1] - x[1]);
     });
@@ -305,7 +307,8 @@
       });
       const last = [...blocks].reverse().find((b) => b.parts.size);
       const users = [...new Set(blocks.flatMap((b) => [...b.users]))];
-      return { ...g, blocks, out, toNow: Math.round(toNow), total, sent, users, part: last ? [...last.parts].join(" + ") : "", pct: toNow > 0 ? out / Math.round(toNow) : null };
+      const rated = [...blocks].reverse().find((b) => b.perHour !== null);
+      return { ...g, blocks, out, toNow: Math.round(toNow), total, sent, users, perHour: rated ? rated.perHour : null, part: last ? [...last.parts].join(" + ") : "", pct: toNow > 0 ? out / Math.round(toNow) : null };
     });
     const sum = (k) => list.reduce((a, m) => a + m[k], 0);
     const out = sum("out"), toNow = sum("toNow"), pct = toNow > 0 ? out / toNow : null;
@@ -321,14 +324,14 @@
       return;
     }
     const head = summarize([], shift, []).map((b) => `<span>${b.label}</span>`).join("");
-    $("m-blocks").innerHTML = `<div class="mon-board-head"><span>เครื่อง / งาน · Machine / job</span><span>ยอด / เป้า · Output / target</span>${head}</div>` + list.map((m) => {
+    $("m-blocks").innerHTML = `<div class="mon-board-head"><span>เครื่อง / งาน · Machine / job</span><span>ยอด / เป้า · Output / target · เป้า/ชม. Target/h</span>${head}</div>` + list.map((m) => {
       const t = tone(m.pct);
       return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
         <span class="mon-row-name"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.join(", "))}</small>` : ""}</span>
-        <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em></span>
+        <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small></span>
         ${m.blocks.map((b) => {
           const p = b.target ? b.output / b.target : null;
-          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}</b><small>${p === null ? "" : Math.round(p * 100) + "%"}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
+          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small>${p === null ? "" : Math.round(p * 100) + "%"}${b.perHour === null ? "" : ` · ${fmt(b.perHour)}/ชม.·h`}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : ""}</span>`;
         }).join("")}
       </button>`;
     }).join("") + `<section class="mon-sort">${sortingHtml(date, shift)}</section>`;
@@ -374,7 +377,7 @@
         <div class="mon-plot" role="img" aria-label="${b.label}: ${fmt(b.output)} / ${b.target ?? "—"}">
           <i class="mon-bar" style="height:${fill}%"></i>${mark === null ? "" : `<i class="mon-target" style="bottom:${mark}%"></i>`}
         </div>
-        <div class="mon-val"><strong>${b.rows ? fmt(b.output) : "—"}</strong><span>/ ${b.target === null ? "—" : fmt(b.target)} ชิ้น / pcs</span></div>
+        <div class="mon-val"><strong>${b.rows ? fmt(b.output) : "—"}</strong><span>/ ${b.target === null ? "—" : fmt(b.target)} ชิ้น / pcs</span>${b.perHour === null ? "" : `<small class="mon-per-hour">เป้า/ชม. · Target/h ${fmt(b.perHour)}</small>`}</div>
         <div class="mon-pct">${b.rows && pct !== null ? `${Math.round(pct * 100)}%` : b.state === "missing" ? "ยังไม่ส่ง / Not sent" : "&nbsp;"}</div>
         <dl class="mon-meta">
           <div><dt>ดี / Good · NG</dt><dd>${fmt(b.good)} · ${fmt(b.ng)}</dd></div>
