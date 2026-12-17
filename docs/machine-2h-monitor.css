@@ -185,3 +185,9 @@ a.mon-sort-row { text-decoration: none; }
 /* Overtime slot not added: not expected, no target. */
 .mon-cell.mon-state-ot { background: #f6f7f9; border: 1px dashed #d5dbe3; } .mon-cell.mon-state-ot small { color: #8a97a8; }
 .mon-block.mon-state-ot { opacity: .6; }
+
+/* view=row: one machine's board row, shown inside its time sheet */
+.mon-rowview body { background: transparent; margin: 0; }
+.mon-rowview .mon { max-width: none; padding: 0; margin: 0; }
+.mon-rowview .mon-top, .mon-rowview .mon-controls, .mon-rowview .mon-kpis, .mon-rowview .mon-cum, .mon-rowview .mon-note { display: none; }
+.mon-rowview .mon-board { margin: 0; }
