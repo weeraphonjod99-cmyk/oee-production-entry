@@ -85,3 +85,8 @@ body.type-mold label.shop-only,body.type-mold .rp-field.shop-only{display:flex}
 body.type-mold a.shop-only{display:inline-flex}
 body.type-mold b.shop-only{display:inline}
 body.type-mold .machine-shift-only{display:none}
+
+/* Workshop technician QR (no machine in the link): the form shows a machine picker. */
+.workshop-only{display:none}
+body.workshop .rp-field.workshop-only{display:flex}
+body.workshop #r-pick-machine{font-weight:700}
