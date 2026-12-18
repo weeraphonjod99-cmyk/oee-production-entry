@@ -82,12 +82,16 @@ function refreshOeeSlotHistory_(log, blockRows) {
     const wantedKey = buildDuplicateOeeLogKey(Object.assign({}, log, { step: layout.hasStep ? log.step : "-" }));
     const width = layout.hasStep ? layout.step : layout.partNo;
     const values = sheet.getRange(OEE_FIRST_DATA_ROW, 1, sheet.getLastRow() - OEE_FIRST_DATA_ROW + 1, width).getValues();
-    let row = 0;
+    const wantedShiftKey = buildDuplicateOeeLogKey(Object.assign({}, log, { partNo: "", step: layout.hasStep ? log.step : "-" }));
+    let row = 0, loose = 0;
     for (let i = 0; i < values.length && !row; i++) {
       const c = values[i];
       const candidate = { date: c[layout.date - 1], shift: c[layout.shift - 1], machineName: log.machineName, partNo: c[layout.partNo - 1], step: layout.hasStep ? c[layout.step - 1] : "-" };
       if (buildDuplicateOeeLogKey(candidate) === wantedKey) row = OEE_FIRST_DATA_ROW + i;
+      // The OEE row keeps the machine's usual spelling while the time rows keep the typed one.
+      else if (!loose && typeof samePartLoosely_ === "function" && buildDuplicateOeeLogKey(Object.assign({}, candidate, { partNo: "" })) === wantedShiftKey && samePartLoosely_(candidate.partNo, log.partNo)) loose = OEE_FIRST_DATA_ROW + i;
     }
+    row = row || loose;
     if (!row) return false;
     const all = blockRows || oeeSlotBlockRows_(date, shift, log.machineName, log.machineId);
     const pk = function(v) { return String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, ""); };
@@ -143,7 +147,9 @@ function backfillOeeSlotHistoryAction_(params) {
     g.rows.forEach(function(r) { if (String(r.partNo || "").trim()) logs[String(r.partNo).trim().toUpperCase() + "|" + String(r.step || "-").trim()] = { date: g.date, shift: g.shift, machineName: g.machineName, machineId: g.machineId, partNo: String(r.partNo).trim(), step: String(r.step || "-").trim() || "-" }; });
     Object.keys(logs).forEach(function(lk) {
       result.rows++;
-      if (apply && refreshOeeSlotHistory_(logs[lk], g.rows)) result.written++;
+      if (!apply) return;
+      if (refreshOeeSlotHistory_(logs[lk], g.rows)) result.written++;
+      else (result.missed = result.missed || []).push([g.date, g.shift, g.machineName, logs[lk].partNo, logs[lk].step].join(" | "));
     });
   });
   return result;
