@@ -123,3 +123,12 @@ test("tabs=1 adds the columns to every machine tab, history or not", () => {
   assert.deepEqual(sheet.hidden, [[17, 9]]);
   assert.equal(app.backfillOeeSlotHistoryAction_({ date: "2026-12-18", tabs: "1" }).tabs.missing, 0);
 });
+
+test("a time row typed with another spelling still finds the OEE row", () => {
+  const app = backend();
+  for (const f of ["TimeSheetCorrections.gs", "PartSpellingCleanup.gs"]) vm.runInContext(readFileSync(new URL(`../google-sheet/${f}`, import.meta.url), "utf8"), app);
+  const sheet = setup(app, [block({ submissionId: "s1", partNo: "p1", block: "08:00-10:00", startTime: "08:00", endTime: "10:00", activityCode: "A", minutes: 120 })]);
+  const result = app.backfillOeeSlotHistoryAction_({ date: "2026-12-18", apply: "1" });
+  assert.equal(result.written, 1);
+  assert.match(sheet.grid[3][header.length], /^08:00–10:00 A/);
+});
