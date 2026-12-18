@@ -14,7 +14,7 @@ function backend() {
 function fakeSheet(rows) {
   const grid = rows.map(r => r.slice());
   const s = {
-    hidden: [], formats: [],
+    hidden: [], formats: [], getName: () => "CNC-C1",
     getLastRow: () => grid.length,
     getLastColumn: () => Math.max(...grid.map(r => r.length)),
     getMaxColumns: () => s.getLastColumn(),
@@ -131,4 +131,22 @@ test("a time row typed with another spelling still finds the OEE row", () => {
   const result = app.backfillOeeSlotHistoryAction_({ date: "2026-12-18", apply: "1" });
   assert.equal(result.written, 1);
   assert.match(sheet.grid[3][header.length], /^08:00–10:00 A/);
+});
+
+test("an OEE row renamed in the sheet gets the history of every spelling, an ambiguous one gets none", () => {
+  const app = backend();
+  const sheet = setup(app, [
+    block({ submissionId: "a", partNo: "BRU30888", step: "2/3", block: "08:00-10:00", startTime: "08:00", endTime: "10:00", activityCode: "A", minutes: 120 }),
+    block({ submissionId: "b", partNo: "BRU30888(3-4-5)", step: "-", block: "10:00-12:00", startTime: "10:00", endTime: "12:00", activityCode: "A", minutes: 120 }),
+  ]);
+  sheet.grid[3][4] = "NMS/BRU30888"; sheet.grid[3][5] = "2/5";
+  const log = { date: "2026-12-18", shift: "day", machineName: "CNC-C1", partNo: "BRU30888", step: "2/3" };
+  assert.equal(app.refreshOeeSlotHistory_(log), true);
+  const row = sheet.grid[3].slice(header.length, header.length + 5);
+  assert.match(row[0], /^08:00–10:00 A/);
+  assert.match(row[1], /^10:00–12:00 A/);
+  // Two rows of that part on the shift with neither step typed: no guess.
+  sheet.grid.push([3, "2026-12-18", "白", "", "NMS/BRU30888", "3/5"]);
+  sheet.grid[3].length = header.length;
+  assert.equal(app.refreshOeeSlotHistory_({ ...log, step: "1/5" }), false);
 });
