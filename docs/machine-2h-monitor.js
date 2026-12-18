@@ -449,6 +449,28 @@
     tellParent();
   }
 
+  // Group known machine families without changing the underlying records or totals.
+  function monitorMachineGroup(name) {
+    const n = String(name || '').trim();
+    if (/^(?:[1-9]|1[0-3])\s*#/.test(n)) return 0;
+    if (/^bending\b/i.test(n)) return 1;
+    if (/^cnc\b|^cnc[-\s]/i.test(n)) return 2;
+    if (/^sw|^#\s*\d+\s*rw\b/i.test(n)) return 3;
+    if (/^rv\d|^riveting\b/i.test(n)) return 4;
+    return 5;
+  }
+  const monitorGroupNames = ["เครื่องปั๊ม / Press", "เครื่องพับ / Bending", "เครื่อง CNC", "เครื่องเชื่อม / Welding", "เครื่องย้ำรีเวท / Riveting", "เครื่องอื่น ๆ / Other"];
+  function groupedMonitorRows(list) {
+    const sorted = [...list].sort((a, b) => monitorMachineGroup(a.name) - monitorMachineGroup(b.name) || a.name.localeCompare(b.name, "th", { numeric: true, sensitivity: "base" }));
+    let last = -1;
+    return sorted.map((m) => {
+      const group = monitorMachineGroup(m.name);
+      const heading = group === last ? "" : `<div role="heading" aria-level="2" style="padding:7px 10px;margin-top:6px;border-radius:6px;background:#eaf2fa;color:#194c78;font-weight:700">${monitorGroupNames[group]}</div>`;
+      last = group;
+      return heading + boardRowHtml(m);
+    }).join("");
+  }
+
   // One row per machine: shift output against the target so far, and the five slots as small cells.
   function renderAll() {
     const date = $("m-date").value, shift = $("m-shift").value, cur = currentShift();
@@ -473,10 +495,8 @@
       $("m-blocks").innerHTML = `<p class="mon-empty">ยังไม่มีเครื่องส่งยอดในกะนี้ — เครื่องจะขึ้นเองเมื่อกรอกยอดในใบลงเวลา / No machine has reported in this shift yet — machines appear once output is entered in the time sheet</p><section class="mon-sort">${sortingHtml(date, shift)}</section>`;
       return;
     }
-    $("m-blocks").innerHTML = boardHead(shift) + list.map((m) => {
-      return boardRowHtml(m);
-    }).join("") + shiftSummaryHtml(list, date, shift, live) + `<section class="mon-sort">${sortingHtml(date, shift)}</section>`;
-    $("m-note").textContent = "แผนกคัดงาน: แยกรายคนที่รายงาน ยอดคัด ดี NG ต่อช่วง กดที่ชื่อเพื่อเปิดรายงาน / Sorting: one row per reporter, sorted, good and NG per slot, tap a name to open the report · แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ เรียงตามชื่อ · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (KPI 85% จาก Production Capacity × นาทีที่ใช้ได้; งานที่ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, by name · tap a machine for its detail · % = output vs target (Production Capacity KPI 85% × available minutes; parts not in Capacity use speed × cavity × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
+    $("m-blocks").innerHTML = boardHead(shift) + groupedMonitorRows(list) + shiftSummaryHtml(list, date, shift, live) + `<section class="mon-sort">${sortingHtml(date, shift)}</section>`;
+    $("m-note").textContent = "แผนกคัดงาน: แยกรายคนที่รายงาน ยอดคัด ดี NG ต่อช่วง กดที่ชื่อเพื่อเปิดรายงาน / Sorting: one row per reporter, sorted, good and NG per slot, tap a name to open the report · แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ แยกตามประเภทเครื่อง · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (KPI 85% จาก Production Capacity × นาทีที่ใช้ได้; งานที่ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, grouped by machine type · tap a machine for its detail · % = output vs target (Production Capacity KPI 85% × available minutes; parts not in Capacity use speed × cavity × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
   }
 
   function render() {
@@ -633,3 +653,5 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true }); else init();
 })();
+
+
