@@ -107,3 +107,19 @@ test("backfill previews by default and writes only with apply=1", () => {
   assert.equal(applied.written, 1);
   assert.equal(sheet.grid[3][header.length], "08:00–10:00 A ผลิตงาน 120 นาที/min · ดี/Good 0 · NG 0");
 });
+
+test("tabs=1 adds the columns to every machine tab, history or not", () => {
+  const app = backend();
+  const sheet = setup(app, []);
+  const other = { getName: () => "Summary" };
+  sheet.getName = () => "CNC-C1";
+  app.getWorkbook = () => ({ getSheets: () => [sheet, other] });
+  app.isOeeDataSheet = s => s === sheet;
+  const preview = app.backfillOeeSlotHistoryAction_({ date: "2026-12-18", tabs: "1" });
+  assert.deepEqual([preview.tabs.total, preview.tabs.missing, preview.tabs.added], [1, 1, 0]);
+  assert.equal(sheet.getLastColumn(), header.length);
+  const applied = app.backfillOeeSlotHistoryAction_({ date: "2026-12-18", tabs: "1", apply: "1" });
+  assert.equal(applied.tabs.added, 1);
+  assert.deepEqual(sheet.hidden, [[17, 9]]);
+  assert.equal(app.backfillOeeSlotHistoryAction_({ date: "2026-12-18", tabs: "1" }).tabs.missing, 0);
+});

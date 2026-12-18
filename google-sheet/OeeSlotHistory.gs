@@ -120,7 +120,9 @@ function backfillOeeSlotHistoryAction_(params) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) throw new Error("date (and to) are required");
   const apply = String(params.apply || "") === "1";
   const sheet = timeSheetSheet_(SHIFT_BLOCK_SHEET);
-  if (!sheet || sheet.getLastRow() < 2) return { apply: apply, rows: 0 };
+  // tabs=1: every machine tab gets the five columns and hides its minute formula copies, history or not.
+  const tabs = String(params.tabs || "") === "1" ? ensureOeeSlotHistoryOnAllTabs_(apply) : undefined;
+  if (!sheet || sheet.getLastRow() < 2) return { apply: apply, rows: 0, tabs: tabs };
   const width = Math.min(sheet.getLastColumn(), SHIFT_BLOCK_HEADERS.length);
   const values = sheet.getRange(1, 1, sheet.getLastRow(), width).getDisplayValues();
   const h = values[0];
@@ -133,7 +135,8 @@ function backfillOeeSlotHistoryAction_(params) {
     const k = [date, shift, String(o.machineName).trim().toLowerCase()].join("|");
     (groups[k] = groups[k] || { date: date, shift: shift, machineName: String(o.machineName).trim(), machineId: o.machineId, rows: [] }).rows.push(o);
   });
-  const result = { apply: apply, from: from, to: to, groups: 0, rows: 0, written: 0 };
+  const result = { apply: apply, from: from, to: to, groups: 0, rows: 0, written: 0, tabs: tabs };
+
   Object.keys(groups).forEach(function(k) {
     const g = groups[k]; result.groups++;
     const logs = {};
@@ -144,4 +147,22 @@ function backfillOeeSlotHistoryAction_(params) {
     });
   });
   return result;
+}
+
+// Every machine OEE tab: adds the slot history columns (and hides V–AD) where missing.
+function ensureOeeSlotHistoryOnAllTabs_(apply) {
+  const out = { total: 0, missing: 0, added: 0, names: [], errors: [] };
+  getWorkbook().getSheets().forEach(function(sheet) {
+    try {
+      if (!isOeeDataSheet(sheet)) return;
+      out.total++;
+      const layout = getOeeLayout(sheet);
+      if (ensureOeeSlotHistoryColumns_(sheet, layout, false)) return;
+      out.missing++; out.names.push(sheet.getName());
+      if (apply && ensureOeeSlotHistoryColumns_(sheet, layout, true)) out.added++;
+    } catch (error) {
+      out.errors.push(sheet.getName() + ": " + (error && error.message || error));
+    }
+  });
+  return out;
 }
