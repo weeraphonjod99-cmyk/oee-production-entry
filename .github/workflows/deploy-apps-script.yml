@@ -90,7 +90,15 @@ jobs:
         run: |
           # How many versions the project holds (Google allows 200); only the count and the last numbers.
           clasp versions > "$RUNNER_TEMP/versions.txt" 2>&1 || true
-          echo "versions: $(grep -cE '^[0-9]+ - ' "$RUNNER_TEMP/versions.txt") (Google limit 200)"
+          count=$(grep -cE '^[0-9]+ - ' "$RUNNER_TEMP/versions.txt" || true)
+          echo "versions: ${count} (Google limit 200)"
+          # Google keeps at most 200 versions and has no API to delete them: warn early, explain at the limit.
+          if [ "${count:-0}" -ge 200 ]; then
+            echo "::error::Apps Script มีครบ 200 เวอร์ชัน — เปิด Apps Script › ประวัติโปรเจกต์ › ไอคอนถังขยะ แล้วลบเวอร์ชันเก่า จากนั้นรัน workflow นี้ใหม่ / The project has 200 versions — delete old ones in Apps Script › Project history › trash icon, then re-run this workflow"
+            exit 1
+          elif [ "${count:-0}" -ge 180 ]; then
+            echo "::warning::Apps Script มี ${count}/200 เวอร์ชัน ใกล้เต็มแล้ว ควรลบเวอร์ชันเก่าใน ประวัติโปรเจกต์ / ${count} of 200 versions used — delete old ones in Project history soon"
+          fi
           grep -E '^[0-9]+ - ' "$RUNNER_TEMP/versions.txt" | tail -n 2 | cut -c1-40 || true
           clasp deploy --deploymentId "$DEPLOYMENT_ID" \
             --description "auto ${GITHUB_SHA::7} $(TZ=Asia/Bangkok date +%Y-%m-%d_%H:%M)"
