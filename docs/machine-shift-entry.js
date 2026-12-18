@@ -41,6 +41,8 @@
   let sent = [];          // server rows for this machine/date/shift
   let sentSource = "";    // "blocks" | "legacy" | "local" | ""
   let busy = false;
+  // One request at a time per page: the block and "send all" controls share this lock.
+  let sendingBlock = false;
   let saveTimer = 0;
   let statusRequest = 0;
 
@@ -369,7 +371,8 @@
     if (!h.date) return "กรุณาระบุวันที่ผลิต / Enter the production date";
     return "";
   }
-  async function sendBlock(i, { quiet = false } = {}) {
+  async function sendBlock(i, { quiet = false, fromSendAll = false } = {}) {
+    if (sendingBlock || (busy && !fromSendAll)) return false;
     const blk = blocks[i];
     const headErr = validateHeader(); if (headErr) { setStatus(headErr, "error"); popup("error", headErr, () => $(headErr.includes("พนักงาน") ? "emp-id" : "date")); return false; }
     // Slots are sent in order: an earlier slot with nothing sent must be sent first (a stopped machine records
@@ -408,7 +411,7 @@
     // Keep the same submission IDs across retries so a resend is never counted twice.
     if (blk.pending.length !== fresh.length) blk.pending = fresh.map(() => uid());
     saveDraft();
-    blk.sending = true; renderBlocks(); if (!quiet) setStatus(`กำลังส่งช่วง ${blk.label} …`);
+    sendingBlock = true; blk.sending = true; $("send-all").disabled = true; renderBlocks(); if (!quiet) setStatus(`กำลังส่งช่วง ${blk.label} …`);
     const remember = (payload) => { try { const list = JSON.parse(localStorage.getItem(localKey()) || "[]").filter((r) => r.submissionId !== payload.id); payload.blockRows.forEach((r) => list.push({ submissionId: payload.id, block: r.block, startTime: r.start, endTime: r.end, activityCode: r.code, minutes: r.minutes, productName: r.productName, partNo: r.partNo, machineSpeed: r.machineSpeed, goodQty: r.goodQty, ngQty: r.ngQty, testQty: r.testQty, detail: r.detail, entryUser: payload.entryUser, submittedAt: payload.submittedAt, version: payload.submittedAt })); localStorage.setItem(localKey(), JSON.stringify(list.slice(-300))); } catch {} };
     // A phone often loses the answer (screen locked, app switched, weak signal: Safari says "Load failed")
     // while Google Sheet still saves. Before calling it a failure, look in the sheet for these submission
@@ -473,20 +476,23 @@
     } catch (error) {
       blk.sending = false; saveDraft(); renderBlocks();
       const why = lockBusy(error) ? "Google Sheet มีเครื่องส่งพร้อมกันมาก รอคิวไม่ทัน / Google Sheet was too busy with other machines" : netError(error) ? "สัญญาณขาดและยังไม่พบรายการนี้ใน Google Sheet / connection lost and the record is not in Google Sheet" : (error.message || "เครือข่ายขัดข้อง / network error");
-      const msg = `ช่วง ${blk.label} ยังส่งไม่สำเร็จ: ${why} · ร่างยังอยู่ กดส่งซ้ำได้ ระบบจะไม่บวกยอดซ้ำ / Slot ${blk.label} was not saved — the draft is kept, send again (nothing is counted twice)`;
+      const msg = `ช่วง ${blk.label} ยังส่งไม่ครบ: ${why} · ร่างยังอยู่ กรุณาตรวจสอบรายการที่ส่งแล้วก่อนส่งซ้ำ / Slot ${blk.label} was not fully saved — draft kept; check saved records before retrying`;
       setStatus(msg, "error"); popup("error", msg, () => $(`block-${i}`));
       return false;
-    } finally { try { await lock?.release(); } catch {} }
+    } finally {
+      try { await lock?.release(); } catch {}
+      sendingBlock = false; $("send-all").disabled = busy; renderBlocks();
+    }
   }
   async function sendAll() {
-    if (busy) return; busy = true; $("send-all").disabled = true;
+    if (busy || sendingBlock) return; busy = true; $("send-all").disabled = true; renderBlocks();
     const todo = blocks.map((b, i) => i).filter((i) => isDirty(blocks[i]) && (blocks[i].rows.some((r) => r.good !== "" || r.ng !== "") || blocks[i].touched || blocks[i].editing));
     if (!todo.length) setStatus("ยังไม่มีช่วงที่กรอกยอดหรือแก้ไข", "error");
     let ok = 0;
-    for (const i of todo) { if (await sendBlock(i, { quiet: true })) ok++; else break; }
+    for (const i of todo) { if (await sendBlock(i, { quiet: true, fromSendAll: true })) ok++; else break; }
     if (!todo.length) popup("error", "ยังไม่มีช่วงที่กรอกยอดหรือแก้ไข / Nothing filled in yet", () => $("blocks"));
     if (todo.length && ok === todo.length) { setStatus(`ส่งแล้ว ${ok} ช่วง · ${machineName} / ${ok} slot(s) saved`, "success"); popup("success", `ส่งแล้ว ${ok} ช่วง · ${machineName} / ${ok} slot(s) saved`, () => $(`block-${todo[todo.length - 1]}`)); }
-    busy = false; $("send-all").disabled = false;
+    busy = false; $("send-all").disabled = false; renderBlocks();
   }
   function beginEdit(i, submissionId) {
     const blk = blocks[i];
@@ -606,7 +612,7 @@
       const state = blk.editing ? "edit" : dirty ? "draft" : doneMin >= blk.len ? "done" : doneMin > 0 ? "partial" : nowMin !== null && nowMin >= blk.binFrom && nowMin < blk.to ? "now" : "empty";
       const badge = { edit: "กำลังแก้ไข", draft: "ร่าง ยังไม่ส่ง", done: "ส่งแล้ว ✓", partial: `ส่งแล้ว ${dur(doneMin)}`, now: "ช่วงปัจจุบัน", empty: "ยังไม่กรอก" }[state];
       const showForm = blk.open || dirty || (state !== "done" && state !== "partial");
-      const disabled = blk.sending ? " disabled" : "";
+      const disabled = (blk.sending || sendingBlock || busy) ? " disabled" : "";
       const qmap = computeQty(), draftGood = blk.rows.reduce((a, r) => a + qtyOf(r, "good", qmap), 0);
       return `<article class="block state-${state}" id="block-${i}" data-block="${i}">
         <header class="block-head">
@@ -1144,3 +1150,5 @@
   }
   init();
 })();
+
+
