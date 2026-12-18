@@ -3,7 +3,7 @@
 function updateTimeSheetSubmission_(p) {
   p = withProductName_(p || {});
   var r = updateTimeSheetSubmissionInPlace_(p);
-  if (r && r.movedRound) return appendLog(Object.assign({}, p, { id: String(p.id || '').trim() }));
+  if (r && r.movedRound) return appendLog(Object.assign({}, p, { id: String(p.id || '').trim() }), true);
   return r;
 }
 
