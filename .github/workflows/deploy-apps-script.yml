@@ -88,6 +88,10 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         working-directory: google-sheet
         run: |
+          # How many versions the project holds (Google allows 200); only the count and the last numbers.
+          clasp versions > "$RUNNER_TEMP/versions.txt" 2>&1 || true
+          echo "versions: $(grep -cE '^[0-9]+ - ' "$RUNNER_TEMP/versions.txt") (Google limit 200)"
+          grep -E '^[0-9]+ - ' "$RUNNER_TEMP/versions.txt" | tail -n 2 | cut -c1-40 || true
           clasp deploy --deploymentId "$DEPLOYMENT_ID" \
             --description "auto ${GITHUB_SHA::7} $(TZ=Asia/Bangkok date +%Y-%m-%d_%H:%M)"
           clasp deployments
