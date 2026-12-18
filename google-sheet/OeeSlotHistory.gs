@@ -73,33 +73,61 @@ function oeeSlotBlockRows_(date, shift, machineName, machineId) {
 }
 
 // Rewrites the slot history of the OEE row of one log (date, shift, machine, Part No., Step). Never throws.
-function refreshOeeSlotHistory_(log, blockRows) {
+const oeeSlotPartKey_ = function(v) { return String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, ""); };
+const oeeSlotStepKey_ = function(v) { return String(v == null || v === "" ? "-" : v).trim().toLowerCase(); };
+
+// Same part, allowing for how people retype it in the sheet: punctuation, one digit, a prefix such as "NMS/",
+// or a bracketed note.
+function oeeSlotPartsMatch_(a, b) {
+  // "BRU30888(3-4-5)": the bracket names the steps, not another part.
+  const x = oeeSlotPartKey_(String(a || "").replace(/\([^)]*\)/g, "")), y = oeeSlotPartKey_(String(b || "").replace(/\([^)]*\)/g, ""));
+  if (!x || !y) return false;
+  if (x === y || (typeof samePartLoosely_ === "function" && samePartLoosely_(a, b))) return true;
+  const short = x.length < y.length ? x : y, long = x.length < y.length ? y : x;
+  return short.length >= 6 && long.indexOf(short) >= 0;
+}
+
+// The OEE row (index into rows) a typed Part No. and Step belong to: the exact row, else the one loose match
+// (preferring the same step). -1 when none or ambiguous, so history never lands on a guessed row.
+function oeeSlotRowFor_(rows, partNo, step, hasStep) {
+  const want = hasStep ? oeeSlotStepKey_(step) : "-";
+  for (let i = 0; i < rows.length; i++) if (oeeSlotPartKey_(rows[i].partNo) === oeeSlotPartKey_(partNo) && rows[i].step === want) return i;
+  const loose = [];
+  rows.forEach(function(r, i) { if (oeeSlotPartsMatch_(r.partNo, partNo)) loose.push(i); });
+  if (loose.length === 1) return loose[0];
+  const sameStep = loose.filter(function(i) { return rows[i].step === want; });
+  return sameStep.length === 1 ? sameStep[0] : -1;
+}
+
+// Rewrites the slot history of the OEE row of one log (date, shift, machine, Part No., Step). Never throws.
+// cache (optional) keeps each tab's rows between calls of one backfill.
+function refreshOeeSlotHistory_(log, blockRows, cache) {
   try {
-    const sheet = findOeeMachineSheet(getWorkbook(), log.machineName, log.machineId);
+    const book = getWorkbook();
+    const sheet = findOeeMachineSheet(book, log.machineName, log.machineId);
     if (!sheet || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return false;
-    const layout = getOeeLayout(sheet);
-    const date = formatRecordDate(log.date), shift = toOriginalShift(log.shift) === "夜" ? "night" : "day";
-    const wantedKey = buildDuplicateOeeLogKey(Object.assign({}, log, { step: layout.hasStep ? log.step : "-" }));
-    const width = layout.hasStep ? layout.step : layout.partNo;
-    const values = sheet.getRange(OEE_FIRST_DATA_ROW, 1, sheet.getLastRow() - OEE_FIRST_DATA_ROW + 1, width).getValues();
-    const wantedShiftKey = buildDuplicateOeeLogKey(Object.assign({}, log, { partNo: "", step: layout.hasStep ? log.step : "-" }));
-    let row = 0, loose = 0;
-    for (let i = 0; i < values.length && !row; i++) {
-      const c = values[i];
-      const candidate = { date: c[layout.date - 1], shift: c[layout.shift - 1], machineName: log.machineName, partNo: c[layout.partNo - 1], step: layout.hasStep ? c[layout.step - 1] : "-" };
-      if (buildDuplicateOeeLogKey(candidate) === wantedKey) row = OEE_FIRST_DATA_ROW + i;
-      // The OEE row keeps the machine's usual spelling while the time rows keep the typed one.
-      else if (!loose && typeof samePartLoosely_ === "function" && buildDuplicateOeeLogKey(Object.assign({}, candidate, { partNo: "" })) === wantedShiftKey && samePartLoosely_(candidate.partNo, log.partNo)) loose = OEE_FIRST_DATA_ROW + i;
+    const tabKey = sheet.getName();
+    let tab = cache && cache[tabKey];
+    if (!tab) {
+      const layout = getOeeLayout(sheet);
+      const width = layout.hasStep ? layout.step : layout.partNo;
+      tab = { layout: layout, values: sheet.getRange(OEE_FIRST_DATA_ROW, 1, sheet.getLastRow() - OEE_FIRST_DATA_ROW + 1, width).getValues() };
+      if (cache) cache[tabKey] = tab;
     }
-    row = row || loose;
-    if (!row) return false;
+    const layout = tab.layout;
+    const date = formatRecordDate(log.date), shift = toOriginalShift(log.shift) === "夜" ? "night" : "day";
+    const shiftKey = buildDuplicateOeeLogKey({ date: log.date, shift: log.shift, machineName: log.machineName, partNo: "", step: "-" });
+    const rows = [];
+    tab.values.forEach(function(c, i) {
+      const k = buildDuplicateOeeLogKey({ date: c[layout.date - 1], shift: c[layout.shift - 1], machineName: log.machineName, partNo: "", step: "-" });
+      if (k === shiftKey && String(c[layout.partNo - 1] || "").trim()) rows.push({ row: OEE_FIRST_DATA_ROW + i, partNo: c[layout.partNo - 1], step: layout.hasStep ? oeeSlotStepKey_(c[layout.step - 1]) : "-" });
+    });
+    const target = oeeSlotRowFor_(rows, log.partNo, log.step, layout.hasStep);
+    if (target < 0) return false;
     const all = blockRows || oeeSlotBlockRows_(date, shift, log.machineName, log.machineId);
-    const pk = function(v) { return String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, ""); };
-    const stepOk = function(r) { return !layout.hasStep || String(r.step || "-").trim() === String(log.step || "-").trim(); };
-    let ids = {};
-    all.forEach(function(r) { if (pk(r.partNo) === pk(log.partNo) && stepOk(r)) ids[r.submissionId] = true; });
-    // The log keeps the machine's usual spelling while the time rows keep the typed one.
-    if (!Object.keys(ids).length && typeof samePartLoosely_ === "function") all.forEach(function(r) { if (samePartLoosely_(r.partNo, log.partNo) && stepOk(r)) ids[r.submissionId] = true; });
+    // Every round whose Part No. and Step belong to this OEE row (a round's rows all share one part).
+    const ids = {};
+    all.forEach(function(r) { if (String(r.partNo || "").trim() && oeeSlotRowFor_(rows, r.partNo, r.step, layout.hasStep) === target) ids[r.submissionId] = true; });
     const mine = all.filter(function(r) { return ids[r.submissionId]; });
     const slots = [];
     for (let i = 0; i < OEE_SLOT_HISTORY_COUNT_; i++) slots.push([]);
@@ -108,8 +136,8 @@ function refreshOeeSlotHistory_(log, blockRows) {
       list.sort(function(a, b) { return oeeSlotOnShift_(oeeSlotClock_(a.startTime), shift) - oeeSlotOnShift_(oeeSlotClock_(b.startTime), shift); });
       return oeeSlotText_(list);
     });
-    const first = ensureOeeSlotHistoryColumns_(sheet, layout, true);
-    sheet.getRange(row, first, 1, OEE_SLOT_HISTORY_COUNT_).setNumberFormat("@").setValues([texts]);
+    if (!tab.first) tab.first = ensureOeeSlotHistoryColumns_(sheet, layout, true);
+    sheet.getRange(rows[target].row, tab.first, 1, OEE_SLOT_HISTORY_COUNT_).setNumberFormat("@").setValues([texts]);
     return true;
   } catch (error) {
     console.warn("Slot history not written: " + (error && error.message || error));
@@ -140,15 +168,19 @@ function backfillOeeSlotHistoryAction_(params) {
     (groups[k] = groups[k] || { date: date, shift: shift, machineName: String(o.machineName).trim(), machineId: o.machineId, rows: [] }).rows.push(o);
   });
   const result = { apply: apply, from: from, to: to, groups: 0, rows: 0, written: 0, tabs: tabs };
+  const onlyMachine = String(params.machine || "").trim().toLowerCase();
+  const cache = {};
 
   Object.keys(groups).forEach(function(k) {
-    const g = groups[k]; result.groups++;
+    const g = groups[k];
+    if (onlyMachine && g.machineName.toLowerCase() !== onlyMachine) return;
+    result.groups++;
     const logs = {};
     g.rows.forEach(function(r) { if (String(r.partNo || "").trim()) logs[String(r.partNo).trim().toUpperCase() + "|" + String(r.step || "-").trim()] = { date: g.date, shift: g.shift, machineName: g.machineName, machineId: g.machineId, partNo: String(r.partNo).trim(), step: String(r.step || "-").trim() || "-" }; });
     Object.keys(logs).forEach(function(lk) {
       result.rows++;
       if (!apply) return;
-      if (refreshOeeSlotHistory_(logs[lk], g.rows)) result.written++;
+      if (refreshOeeSlotHistory_(logs[lk], g.rows, cache)) result.written++;
       else (result.missed = result.missed || []).push([g.date, g.shift, g.machineName, logs[lk].partNo, logs[lk].step].join(" | "));
     });
   });
