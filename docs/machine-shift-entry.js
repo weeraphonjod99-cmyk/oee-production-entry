@@ -119,13 +119,14 @@
   };
   // The shift has no "main job" box any more: a new row takes the Part No. and speed of the latest
   // production row (draft or sent), so a running job carries on from slot to slot.
+  const stepOf = (r) => clean(r.step) || jobSpec(clean(r.partNo)).step || "-";
   const lastJob = () => {
     const draft = (blocks || []).flatMap((b) => b.rows).filter((r) => r.code === "A" && clean(r.partNo) && (r.good !== "" || r.ng !== "" || r.test !== "")).pop();
-    if (draft) return { partNo: clean(draft.partNo), speed: clean(draft.speed), cavity: clean(draft.cavity) };
+    if (draft) return { partNo: clean(draft.partNo), step: stepOf(draft), speed: clean(draft.speed), cavity: clean(draft.cavity) };
     const s = [...(sent || [])].reverse().find((r) => r.activityCode === "A" && clean(r.partNo));
-    return s ? { partNo: clean(s.partNo), speed: clean(s.machineSpeed), cavity: num(s.cavityQty) > 0 ? String(num(s.cavityQty)) : "" } : { partNo: "", speed: "", cavity: "" };
+    return s ? { partNo: clean(s.partNo), step: clean(s.step) || "-", speed: clean(s.machineSpeed), cavity: num(s.cavityQty) > 0 ? String(num(s.cavityQty)) : "" } : { partNo: "", speed: "", cavity: "" };
   };
-  const newRow = (b, from, to) => { const j = lastJob(); return { id: uid(), start: clockOf(from ?? b.from), end: clockOf(to ?? b.to), code: "A", partNo: j.partNo, speed: j.speed, cavity: j.cavity || (j.partNo ? String(jobSpec(j.partNo).cavity) : ""), good: "", ng: "", test: "", detail: "" }; };
+  const newRow = (b, from, to) => { const j = lastJob(); return { id: uid(), start: clockOf(from ?? b.from), end: clockOf(to ?? b.to), code: "A", partNo: j.partNo, step: j.step || (j.partNo ? jobSpec(j.partNo).step : "-"), speed: j.speed, cavity: j.cavity || (j.partNo ? String(jobSpec(j.partNo).cavity) : ""), good: "", ng: "", test: "", detail: "" }; };
   // Cavity of a row: as entered, else the part's last run on this machine, else 1.
   const cavOf = (r) => num(r.cavity) > 0 ? num(r.cavity) : jobSpec(clean(r.partNo)).cavity;
   const isDirty = (blk) => blk.rows.some((r) => r.good !== "" || r.ng !== "" || r.test !== "" || r.detail || r.code !== "A") || blk.rows.length > 1 || blk.touched;
@@ -142,8 +143,8 @@
   function computeQty() {
     const cum = qtyMode() === "total", out = new Map(), editing = new Set(blocks.map((b) => b.editing?.id).filter(Boolean));
     const items = [];
-    sent.forEach((r) => { if (r.activityCode !== "A" || editing.has(r.submissionId)) return; const from = toShift(r.startTime), to = toShiftEnd(r.endTime); if (from === null || to === null) return; items.push({ sent: true, part: jobKey(r.partNo), from, to, q: { good: num(r.goodQty), ng: num(r.ngQty), test: num(r.testQty) }, o: [0, 0] }); });
-    blocks.forEach((b, bi) => b.rows.forEach((r, ri) => { if (r.code !== "A") return; const from = toShift(r.start), to = toShiftEnd(r.end); if (from === null || to === null) return; items.push({ row: r, part: jobKey(r.partNo), from, to, o: [bi, ri + 1] }); }));
+    sent.forEach((r) => { if (r.activityCode !== "A" || editing.has(r.submissionId)) return; const from = toShift(r.startTime), to = toShiftEnd(r.endTime); if (from === null || to === null) return; items.push({ sent: true, part: `${jobKey(r.partNo)}|${clean(r.step) || "-"}`, from, to, q: { good: num(r.goodQty), ng: num(r.ngQty), test: num(r.testQty) }, o: [0, 0] }); });
+    blocks.forEach((b, bi) => b.rows.forEach((r, ri) => { if (r.code !== "A") return; const from = toShift(r.start), to = toShiftEnd(r.end); if (from === null || to === null) return; items.push({ row: r, part: `${jobKey(r.partNo)}|${stepOf(r)}`, from, to, o: [bi, ri + 1] }); }));
     items.sort((a, b) => a.from - b.from || a.o[0] - b.o[0] || a.o[1] - b.o[1]);
     const state = new Map(), done = [];
     for (const it of items) {
@@ -315,13 +316,13 @@
   function groupsFor(blk) {
     const h = header();
     const fallback = clean(blk.editing?.partNo) || h.partNo || lastJob().partNo;
-    const rows = blk.rows.map((r) => { const partNo = clean(r.partNo) || fallback; return { ...r, partNo, speed: num(r.speed) || num(productForPart(partNo)?.machineSpeed), cavity: cavOf({ ...r, partNo }) }; });
+    const rows = blk.rows.map((r) => { const partNo = clean(r.partNo) || fallback; return { ...r, partNo, step: stepOf({ ...r, partNo }), speed: num(r.speed) || num(productForPart(partNo)?.machineSpeed), cavity: cavOf({ ...r, partNo }) }; });
     const groups = [];
-    const keyOf = (r) => `${r.partNo.toLowerCase()}|${r.speed}`;
-    rows.filter((r) => r.code === "A").forEach((r) => { let g = groups.find((x) => x.key === keyOf(r)); if (!g) groups.push(g = { key: keyOf(r), partNo: r.partNo, speed: r.speed, cavity: r.cavity, rows: [] }); g.rows.push(r); });
+    const keyOf = (r) => `${r.partNo.toLowerCase()}|${r.step}|${r.speed}`;
+    rows.filter((r) => r.code === "A").forEach((r) => { let g = groups.find((x) => x.key === keyOf(r)); if (!g) groups.push(g = { key: keyOf(r), partNo: r.partNo, step: r.step, speed: r.speed, cavity: r.cavity, rows: [] }); g.rows.push(r); });
     rows.filter((r) => r.code !== "A").forEach((r) => {
-      const g = groups.find((x) => x.partNo.toLowerCase() === r.partNo.toLowerCase()) || groups[0];
-      if (g) g.rows.push(r); else groups.push({ key: keyOf(r), partNo: r.partNo, speed: r.speed, cavity: r.cavity, rows: [r] });
+      const g = groups.find((x) => x.partNo.toLowerCase() === r.partNo.toLowerCase() && x.step === r.step);
+      if (g) g.rows.push(r); else groups.push({ key: keyOf(r), partNo: r.partNo, step: r.step, speed: r.speed, cavity: r.cavity, rows: [r] });
     });
     return groups;
   }
@@ -331,7 +332,8 @@
     const pk = (v) => String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
     const ed = blk.editing && blk.editing.id === id && pk(blk.editing.partNo) === pk(g.partNo) ? blk.editing : null;
     const spec = { ...jobSpec(g.partNo), ...(ed ? { step: ed.step || "-", ...(ed.toolingNo ? { toolingNo: ed.toolingNo } : {}), ...(ed.cavity ? { cavity: ed.cavity } : {}), ...(realName(ed.productName, g.partNo) ? { productName: ed.productName } : {}) } : {}) };
-    const { productName, step, toolingNo } = spec;
+    const { productName, toolingNo } = spec;
+    const step = clean(g.step) || spec.step || "-";
     const rows = [...g.rows].sort((a, b) => toShift(a.start) - toShift(b.start));
     const mins = (r) => toShiftEnd(r.end) - toShift(r.start);
     const qmap = computeQty(), q = (r, k) => qtyOf(r, k, qmap);
@@ -392,7 +394,7 @@
       const key = (v) => String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
       const ek = key(blk.editing.partNo || groups[0]?.partNo);
       const same = (p) => { const k = key(p); return !!k && (k === ek || ek.startsWith(k) || k.startsWith(ek)); };
-      const hits = groups.filter((g) => same(g.partNo));
+      const hits = groups.filter((g) => same(g.partNo) && g.step === (clean(blk.editing.step) || "-"));
       // A changed Part No. (or Step) moves the sent round to that part: the first job of the slot takes its place.
       if (!hits.length && groups.length) hits.push(groups[0]);
       const partNo = same(hits[0].partNo) ? blk.editing.partNo || hits[0].partNo : hits[0].partNo;
@@ -403,7 +405,7 @@
     if (blk.pending.length !== fresh.length) blk.pending = fresh.map(() => uid());
     saveDraft();
     sendingBlock = true; blk.sending = true; $("send-all").disabled = true; renderBlocks(); if (!quiet) setStatus(`กำลังส่งช่วง ${blk.label} …`);
-    const remember = (payload) => { try { const list = JSON.parse(localStorage.getItem(localKey()) || "[]").filter((r) => r.submissionId !== payload.id); payload.blockRows.forEach((r) => list.push({ submissionId: payload.id, block: r.block, startTime: r.start, endTime: r.end, activityCode: r.code, minutes: r.minutes, productName: r.productName, partNo: r.partNo, machineSpeed: r.machineSpeed, goodQty: r.goodQty, ngQty: r.ngQty, testQty: r.testQty, detail: r.detail, entryUser: payload.entryUser, submittedAt: payload.submittedAt, version: payload.submittedAt })); localStorage.setItem(localKey(), JSON.stringify(list.slice(-300))); } catch {} };
+    const remember = (payload) => { try { const list = JSON.parse(localStorage.getItem(localKey()) || "[]").filter((r) => r.submissionId !== payload.id); payload.blockRows.forEach((r) => list.push({ submissionId: payload.id, block: r.block, startTime: r.start, endTime: r.end, activityCode: r.code, minutes: r.minutes, productName: r.productName, partNo: r.partNo, step: payload.step, machineSpeed: r.machineSpeed, goodQty: r.goodQty, ngQty: r.ngQty, testQty: r.testQty, detail: r.detail, entryUser: payload.entryUser, submittedAt: payload.submittedAt, version: payload.submittedAt })); localStorage.setItem(localKey(), JSON.stringify(list.slice(-300))); } catch {} };
     // A phone often loses the answer (screen locked, app switched, weak signal: Safari says "Load failed")
     // while Google Sheet still saves. Before calling it a failure, look in the sheet for these submission
     // IDs; then resend only what is missing (the server ignores a repeated ID, so nothing is counted twice).
@@ -491,7 +493,7 @@
     if (!rows.length) return;
     if (isDirty(blk) && !blk.editing && !confirm("ช่วงนี้มีร่างที่ยังไม่ส่ง ต้องการแทนที่ด้วยรายการที่จะแก้ไขหรือไม่?")) return;
     const legacy = sentSource === "legacy";
-    blk.rows = rows.map((r, n) => ({ id: uid(), start: r.startTime, end: r.endTime, code: r.activityCode, partNo: r.partNo, speed: clean(r.machineSpeed), cavity: num(r.cavityQty) > 0 ? String(num(r.cavityQty)) : "",
+    blk.rows = rows.map((r, n) => ({ id: uid(), start: r.startTime, end: r.endTime, code: r.activityCode, partNo: r.partNo, step: clean(r.step) || "-", speed: clean(r.machineSpeed), cavity: num(r.cavityQty) > 0 ? String(num(r.cavityQty)) : "",
       good: legacy && n > 0 ? "" : clean(r.goodQty), ng: legacy && n > 0 ? "" : clean(r.ngQty), test: legacy && n > 0 ? "" : clean(r.testQty), detail: r.detail || "" }));
     const a = rows.find((r) => r.activityCode === "A") || rows[0];
     blk.editing = { id: submissionId, version: rows[0].version || rows[0].submittedAt || "", partNo: a.partNo || rows[0].partNo || "", step: clean(a.step) || "-", toolingNo: clean(a.toolingNo), cavity: num(a.cavityQty) || 0, productName: clean(a.productName) };
@@ -556,6 +558,7 @@
       <div class="f f-time"><span>ถึง / End</span>${timePicker("end", r.end, blk, disabled)}</div>
       <label class="f f-code"><span>รหัส / ทำอะไร</span><select data-k="code" class="code-${r.code}"${disabled}>${codeOptions(r.code)}</select></label>
       <label class="f f-part"><span>Part No.</span><input data-k="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="Part No."${disabled}><small class="part-name">${partNameHtml(r.partNo)}</small></label>
+      <label class="f f-step"><span>Step</span><input data-k="step" value="${esc(stepOf(r))}" placeholder="เช่น 1/3" maxlength="30"${disabled}></label>
       <label class="f f-num" title="ครั้งต่อนาที / strokes per minute"><span>ความเร็ว / Speed</span><input data-k="speed" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(r.speed)}"${disabled}></label>
       <label class="f f-num f-cav" title="จำนวนชิ้นที่ได้ต่อ 1 ครั้งที่เครื่องปั๊ม / Pieces made per stroke"><span>คาวิตี้ / Cavity</span><input data-k="cavity" type="number" min="1" step="1" inputmode="numeric" value="${esc(r.cavity ?? "")}" placeholder="${esc(String(cavOf(r)))}"${disabled}></label>
       <label class="f f-num f-qty"><span>${tot ? "งานดีสะสม / Total good" : "งานดี / Good"}</span><input data-k="good" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.good)}" placeholder="${isA ? "0" : "–"}"${isA ? disabled : " disabled"}></label>
@@ -570,10 +573,10 @@
     if (!rows.length) return "";
     const ids = [...new Set(rows.map((r) => r.submissionId))];
     const legacy = sentSource === "legacy";
-    return `<table class="sent"><thead><tr><th>เวลา</th><th>รหัส</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th class="n">คาวิตี้ / Cav.</th><th>ผู้กรอก / หมายเหตุ</th><th></th></tr></thead><tbody>${rows.map((r) => {
+    return `<table class="sent"><thead><tr><th>เวลา</th><th>รหัส</th><th>Part No.</th><th>Step</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th class="n">คาวิตี้ / Cav.</th><th>ผู้กรอก / หมายเหตุ</th><th></th></tr></thead><tbody>${rows.map((r) => {
       const first = rows.find((x) => x.submissionId === r.submissionId) === r;
       const showQty = !legacy || first;
-      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${r.activityCode === "A" && num(r.cavityQty) > 0 ? fmt(num(r.cavityQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>${first ? ` <button type="button" class="link-btn danger-link" data-act="delete-sent" data-id="${esc(r.submissionId)}">ลบ / Delete</button>` : ""}` : ""}</td></tr>`;
+      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td>${esc(clean(r.step) || "-")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${r.activityCode === "A" && num(r.cavityQty) > 0 ? fmt(num(r.cavityQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>${first ? ` <button type="button" class="link-btn danger-link" data-act="delete-sent" data-id="${esc(r.submissionId)}">ลบ / Delete</button>` : ""}` : ""}</td></tr>`;
     }).join("")}</tbody></table>${legacy && ids.length ? `<p class="hint">ยอดแสดงรวมต่อรอบส่ง (อัปเดต Apps Script แล้วจะแยกยอดทุกรายการ)</p>` : ""}`;
   }
   // ---------- overtime slot ----------
@@ -687,15 +690,15 @@
     const legacy = sentSource === "legacy";
     const body = blocks.map((b, i) => {
       const list = sentRowsOf(i);
-      if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="11">— ไม่มีบันทึก / No record —</td></tr>`;
+      if (!list.length) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="12">— ไม่มีบันทึก / No record —</td></tr>`;
       return list.map((r, n) => {
         const showQty = !legacy || rows.find((x) => x.submissionId === r.submissionId) === r;
         const t = target(r);
-        return `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${b.label}</td>` : ""}<td>${esc(r.startTime)}–${esc(r.endTime)}</td><td class="c"><b>${esc(r.activityCode)}</b> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${t ? fmt(t) : ""}</td><td class="n">${t && showQty && !legacy ? fmt((num(r.goodQty) + num(r.ngQty)) / t * 100, 0) + "%" : ""}</td><td>${esc(r.entryUser || "")}</td><td>${esc(r.detail || "")}</td></tr>`;
+        return `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${b.label}</td>` : ""}<td>${esc(r.startTime)}–${esc(r.endTime)}</td><td class="c"><b>${esc(r.activityCode)}</b> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "")}</td><td>${esc(clean(r.step) || "-")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${t ? fmt(t) : ""}</td><td class="n">${t && showQty && !legacy ? fmt((num(r.goodQty) + num(r.ngQty)) / t * 100, 0) + "%" : ""}</td><td>${esc(r.entryUser || "")}</td><td>${esc(r.detail || "")}</td></tr>`;
       }).join("");
     }).join("");
     const stops = CODES.filter(([c]) => c !== "A").map(([c, th]) => [c, th, sum(rows.filter((r) => r.activityCode === c), "minutes")]).filter((x) => x[2] > 0);
-    const parts = [...new Set(aRows.map((r) => r.partNo))].map((p) => { const l = rows.filter((r) => r.partNo === p); return [p, l.find((r) => r.productName)?.productName || "", sum(l, "goodQty"), sum(l, "ngQty"), sum(l.filter((r) => r.activityCode === "A"), "minutes")]; });
+    const parts = [...new Set(aRows.map((r) => JSON.stringify([r.partNo, clean(r.step) || "-"])))].map((key) => { const [p, step] = JSON.parse(key); const l = rows.filter((r) => r.partNo === p && (clean(r.step) || "-") === step); return [p, step, l.find((r) => r.productName)?.productName || "", sum(l, "goodQty"), sum(l, "ngQty"), sum(l.filter((r) => r.activityCode === "A"), "minutes")]; });
     const issued = bkk();
     const doc = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบรายงานกะ-${esc(machineName)}-${h.date}-${h.shift === "night" ? "กลางคืน" : "กลางวัน"}</title><style>
       @page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;color:#0f2a44;font-size:10.5px;margin:0}
@@ -709,9 +712,9 @@
       <div class="hd"><div><h1>ใบรายงานการผลิตประจำกะ</h1><p>Shift Production Report · JRTL-PS</p></div><div class="r"><b>${esc(machineName)}</b><p>พิมพ์ ${dateLabel(issued.date)} ${issued.time}</p></div></div>
       <div class="meta"><div><span>เครื่องจักร</span><b>${esc(machineName)}</b></div><div><span>วันที่ผลิต</span><b>${dateLabel(h.date)}</b></div><div><span>กะ</span><b>${shiftLabel(h.shift)}</b></div><div><span>ผู้กรอก</span><b>${esc(people.join(", ") || h.employee || "—")}</b></div></div>
       <div class="kp"><div><span>งานดี</span><b>${fmt(good)}</b></div><div><span>NG</span><b>${fmt(ng)}</b>${test ? ` <small>ทดลอง / Trial ${fmt(test)}</small>` : ""}</div><div><span>เวลาผลิต (A)</span><b>${fmt(aMin / 60, 1)} ชม.</b></div><div><span>เวลาหยุด/อื่น ๆ</span><b>${fmt((allMin - aMin) / 60, 1)} ชม.</b></div><div><span>เทียบความเร็วเครื่อง</span><b>${tgt ? fmt((good + ng) / tgt * 100, 0) + "%" : "—"}</b></div></div>
-      <table><thead><tr><th>ช่วง</th><th>เวลา</th><th>รหัส / กิจกรรม</th><th>Part No.</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th class="n">ยอดตามความเร็ว</th><th class="n">%</th><th>ผู้กรอก</th><th>หมายเหตุ / สาเหตุ</th></tr></thead><tbody>${body}</tbody>
-      <tfoot><tr><td colspan="4">รวมทั้งกะ</td><td class="n">${fmt(allMin)}</td><td class="n">${fmt(good)}</td><td class="n">${fmt(ng)}</td><td class="n">${tgt ? fmt(tgt) : ""}</td><td class="n">${tgt ? fmt((good + ng) / tgt * 100, 0) + "%" : ""}</td><td colspan="2"></td></tr></tfoot></table>
-      <div class="two"><div><h2>สรุปตามรุ่นงาน</h2><table><thead><tr><th>Part No.</th><th>รุ่น</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">เวลาผลิต</th></tr></thead><tbody>${parts.map(([p, n, g, x, m]) => `<tr><td>${esc(p)}</td><td>${esc(n)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td><td class="n">${dur(m)}</td></tr>`).join("") || `<tr class="empty"><td colspan="5">—</td></tr>`}</tbody></table></div>
+      <table><thead><tr><th>ช่วง</th><th>เวลา</th><th>รหัส / กิจกรรม</th><th>Part No.</th><th>Step</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th class="n">ยอดตามความเร็ว</th><th class="n">%</th><th>ผู้กรอก</th><th>หมายเหตุ / สาเหตุ</th></tr></thead><tbody>${body}</tbody>
+      <tfoot><tr><td colspan="5">รวมทั้งกะ</td><td class="n">${fmt(allMin)}</td><td class="n">${fmt(good)}</td><td class="n">${fmt(ng)}</td><td class="n">${fmt(test)}</td><td class="n">${tgt ? fmt(tgt) : ""}</td><td class="n">${tgt ? fmt((good + ng) / tgt * 100, 0) + "%" : ""}</td><td colspan="2"></td></tr></tfoot></table>
+      <div class="two"><div><h2>สรุปตามรุ่นงาน</h2><table><thead><tr><th>Part No.</th><th>Step</th><th>รุ่น</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">เวลาผลิต</th></tr></thead><tbody>${parts.map(([p, step, n, g, x, m]) => `<tr><td>${esc(p)}</td><td>${esc(step)}</td><td>${esc(n)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td><td class="n">${dur(m)}</td></tr>`).join("") || `<tr class="empty"><td colspan="6">—</td></tr>`}</tbody></table></div>
       <div><h2>เวลาหยุด / กิจกรรมอื่น</h2><table><thead><tr><th>รหัส</th><th>กิจกรรม</th><th class="n">นาที</th></tr></thead><tbody>${stops.map(([c, th, m]) => `<tr><td><b>${c}</b></td><td>${th}</td><td class="n">${fmt(m)}</td></tr>`).join("") || `<tr class="empty"><td colspan="3">ไม่มีเวลาหยุด</td></tr>`}</tbody></table></div></div>
       ${repairSection(repairs)}
       <div class="sign"><div>ผู้กรอก / Operator</div><div>หัวหน้างาน / Leader</div><div>QC / ผู้ตรวจสอบ</div></div>
@@ -962,6 +965,8 @@
     if (el.dataset.k === "partNo") { const t = rowEl.querySelector(".part-name"); if (t) t.innerHTML = partNameHtml(el.value); }
     if (el.dataset.k === "partNo" && e.type === "change") {
       const sp = productForPart(el.value);
+      row.step = clean(sp?.step) || "-";
+      const stepInput = rowEl.querySelector('[data-k="step"]'); if (stepInput) stepInput.value = row.step;
       if (sp) { row.cavity = String(num(sp.cavityQty) || 1); const c = rowEl.querySelector('[data-k="cavity"]'); if (c) { c.value = row.cavity; c.classList.remove("auto-filled"); void c.offsetWidth; c.classList.add("auto-filled"); } }
       if (sp && num(sp.machineSpeed) > 0) { row.speed = sp.machineSpeed; const q = rowEl.querySelector('[data-k="speed"]'); if (q) { q.value = sp.machineSpeed; q.title = specText(sp); q.classList.remove("auto-filled"); void q.offsetWidth; q.classList.add("auto-filled"); } }
     }
@@ -992,7 +997,7 @@
       let cut = lastEnd;
       if (lastEnd >= blk.to) { cut = Math.max(lastStart + 5, Math.round((lastStart + (lastEnd - lastStart) / 2) / 5) * 5); last.end = clockOf(cut); }
       if (cut >= blk.to) { setStatus(`ช่วง ${blk.label} เต็มแล้ว แก้เวลาสิ้นสุดของรายการก่อนหน้าก่อน / The slot is full — shorten the previous row first`, "error"); return; }
-      const r = newRow(blk, cut, blk.to); r.code = "B"; r.partNo = last.partNo; r.speed = last.speed; blk.rows.push(r);
+      const r = newRow(blk, cut, blk.to); r.code = "B"; r.partNo = last.partNo; r.step = stepOf(last); r.speed = last.speed; blk.rows.push(r);
     }
     if (act === "remove") { const n = +btn.closest("[data-row]").dataset.row; blk.rows.splice(n, 1); if (!blk.rows.length) blk.rows = [newRow(blk)]; }
     if (act === "reset") { if (!confirm(`ล้างร่างของช่วง ${blk.label}?`)) return; Object.assign(blk, { rows: [newRow(blk)], touched: false, pending: [], open: false }); }
