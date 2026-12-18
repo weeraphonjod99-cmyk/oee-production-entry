@@ -302,10 +302,44 @@
     return { rows, problem: el.querySelector('[data-f="problem"]').value.trim(), note: el.querySelector('[data-f="note"]').value.trim(),
       start: el.querySelector('[data-t="start"]').value, end: el.querySelector('[data-t="end"]').value };
   }
+  // Sorting target: KPI 85% pieces per minute of the part on a "Sorting …" line of Production Capacity
+  // (the same file as the machine targets). Kept in the browser for 12 hours.
+  const RATE_KEY = "jrtl-sorting-rates-v1", capKey = (v) => String(v ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+  let sortRates = null;
+  try { const c = JSON.parse(localStorage.getItem(RATE_KEY) || "null"); if (c && Date.now() - c.at < 12 * 36e5) sortRates = new Map(c.list); } catch {}
+  async function loadRates() {
+    if (sortRates) return;
+    try {
+      const ans = await get("productionCapacity"), list = [];
+      (ans.capacity?.machines || []).forEach((m) => (m.records || []).forEach((r) => {
+        const rate = Number(r.kpi85PerMinute);
+        if (!(rate > 0) || !/^sorting/i.test(String(r.machineName || m.machineName || "").trim())) return;
+        String(r.partNo || "").split(/[\n,&]+/).map(capKey).filter(Boolean).forEach((k) => { if (!list.some((x) => x[0] === k)) list.push([k, rate]); });
+      }));
+      if (!list.length) return;
+      sortRates = new Map(list);
+      try { localStorage.setItem(RATE_KEY, JSON.stringify({ at: Date.now(), list })); } catch {}
+      $("blocks").querySelectorAll(".block").forEach(updateTotal);
+    } catch {}
+  }
+  const rateOf = (part) => { if (!sortRates || !clean(part)) return null;
+    return sortRates.get(capKey(part)) || sortRates.get(capKey(String(part).replace(/\s*\d+\s*\/\s*\d+\s*$/, ""))) || null; };
+  const spanOf = (a, z) => { const x = clockMin(a), y = clockMin(z); return x === null || y === null ? 0 : (y - x + 1440) % 1440; };
   function updateTotal(el) {
     const { rows } = readBlock(el);
     const sorted = rows.reduce((a, r) => a + num(r.sortedQty), 0), ng = rows.reduce((a, r) => a + num(r.ngQty), 0);
-    el.querySelector(".block-total").innerHTML = `รวม / Total: คัด / Sorted <b>${fmt(sorted)}</b> · NG <b>${fmt(ng)}</b>${sorted ? ` (${fmt(ng / sorted * 100, 1)}%)` : ""}`;
+    let target = 0, got = 0, missing = 0;
+    el.querySelectorAll("tbody tr").forEach((tr, k) => {
+      const r = rows[k] || {}, rate = rateOf(r.partNo), mins = spanOf(r.start, r.end), name = productName(r.partNo);
+      const t = rate && mins ? rate * mins : 0;
+      if (t) { target += t; got += num(r.sortedQty); } else if (clean(r.partNo)) missing++;
+      const hint = !clean(r.partNo) ? "" : rate ? `เป้า / Target ${fmt(Math.round(rate * 60))}/ชม./h${t ? ` · ช่วงนี้ / this row ${fmt(Math.round(t))}` : ""}` : sortRates ? "ไม่มีเป้า / No target" : "";
+      const pe = tr.querySelector(".prod"); if (pe) pe.textContent = [name, hint].filter(Boolean).join(" · ");
+    });
+    const pct = target ? Math.round(got / target * 100) : null;
+    el.querySelector(".block-total").innerHTML = `รวม / Total: คัด / Sorted <b>${fmt(sorted)}</b> · NG <b>${fmt(ng)}</b>${sorted ? ` (${fmt(ng / sorted * 100, 1)}%)` : ""}`
+      + (target ? ` · เป้า / Target <b>${fmt(Math.round(target))}</b>${got ? ` · <b class="${pct >= 100 ? "tgt-ok" : pct >= 85 ? "tgt-warn" : "tgt-bad"}">${pct}%</b>` : ""}` : "")
+      + (missing && sortRates ? ` · <span class="tgt-none">${missing} งานไม่มีเป้า / ${missing} part(s) without a target</span>` : "");
   }
   function renderKpis() {
     const rows = ownRows(), mine = !viewOnly && signer;
@@ -641,6 +675,7 @@
     if (viewOnly) showView(); else if (signer) showWork(); else showSignin();
     if (!params.get("date")) checkPrevious();
     loadProducts().then(() => { if (!$("work").hidden) renderBlocks(); });
+    void loadRates();
     loadSent();
     setInterval(() => { if (!document.hidden && !$("work").hidden && !document.activeElement?.closest?.(".block, .close-shift")) loadSent(); }, 120000);
   }

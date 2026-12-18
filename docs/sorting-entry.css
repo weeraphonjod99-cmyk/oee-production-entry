@@ -141,3 +141,5 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
 @media (min-width:761px){.parts td.made{width:1%}.parts td.made input{min-width:140px}}
 .parts td.made input{font-variant-numeric:tabular-nums}
 
+/* Sorting target from Production Capacity */
+.block-total .tgt-ok{color:#05603a}.block-total .tgt-warn{color:#b54708}.block-total .tgt-bad{color:#b42318}.block-total .tgt-none{color:#8aa0b5}

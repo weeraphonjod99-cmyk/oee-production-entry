@@ -191,3 +191,7 @@ a.mon-sort-row { text-decoration: none; }
 .mon-rowview .mon { max-width: none; padding: 0; margin: 0; }
 .mon-rowview .mon-top, .mon-rowview .mon-controls, .mon-rowview .mon-kpis, .mon-rowview .mon-cum, .mon-rowview .mon-note { display: none; }
 .mon-rowview .mon-board { margin: 0; }
+/* Sorting target (KPI 85% from Production Capacity "Sorting …" lines) */
+.mon-sort-row .mon-row-total { flex-wrap: nowrap; } .mon-sort-row .mon-row-total i.mon-sort-tgt { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted); text-align: center; line-height: 1.2; }
+.mon-sort-row .mon-row-total i.mon-tgt-good { color: var(--good, #05603a); } .mon-sort-row .mon-row-total i.mon-tgt-warn { color: #b54708; } .mon-sort-row .mon-row-total i.mon-tgt-bad { color: var(--bad); }
+.mon-sort-row .mon-cell small.mon-sort-cell-tgt { font-weight: 600; color: var(--muted); }
