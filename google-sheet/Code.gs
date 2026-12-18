@@ -699,6 +699,9 @@ function doGet(e) {
     if (action === "toolingRegistry") {
       return jsonResponse({ ok: true, tooling: getToolingRegistryList_() });
     }
+    if (action === "backfillOeeSlotHistory") {
+      return jsonResponse({ ok: true, result: backfillOeeSlotHistoryAction_(e.parameter || {}) });
+    }
     if (action === "repairProductNames") {
       return jsonResponse({ ok: true, result: repairProductNamesAction_(e.parameter || {}) });
     }
@@ -1174,6 +1177,7 @@ function appendLog(payload, skipShiftOverlapCheck) {
     }
     if (timeIntervals.length) appendTimeIntervals(submissionId, submittedDelta, timeIntervals);
     if (blockRows.length) appendShiftBlockRows_(submissionId, submittedDelta, blockRows);
+    if (blockRows.length) refreshOeeSlotHistory_(log);
     recordToolingShots_(submissionId, submittedDelta);
     return log;
   } finally {

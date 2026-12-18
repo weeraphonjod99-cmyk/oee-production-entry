@@ -1,0 +1,147 @@
+// Slot history on each machine's OEE tab: five text columns at the end of the tab ("ประวัติช่วง 1–5 / Slot
+// history 1–5") show, on the shift's row, what the web time sheet recorded in each report slot (time, code,
+// minutes, good / NG). They are history only: no formula reads them. The first time a tab gets them, the
+// formula copies of the minutes (V–AD style, "normalMinutes" + 8) are hidden; they keep working.
+const OEE_SLOT_HISTORY_COUNT_ = 5;
+const OEE_SLOT_HISTORY_SLOTS_ = {
+  day: [["08:00", "10:00"], ["10:00", "12:00"], ["13:00", "15:00"], ["15:00", "17:00"], ["17:30", "20:00"]],
+  night: [["20:00", "22:00"], ["22:00", "00:00"], ["01:00", "03:00"], ["03:00", "05:00"], ["05:30", "08:00"]],
+};
+
+function oeeSlotHistoryHeader_(i) {
+  const d = OEE_SLOT_HISTORY_SLOTS_.day[i], n = OEE_SLOT_HISTORY_SLOTS_.night[i];
+  return "ประวัติช่วง " + (i + 1) + " / Slot history " + (i + 1) + "\n" + d[0] + "–" + d[1] + " · " + n[0] + "–" + n[1];
+}
+
+// First column of the slot history on a tab (adds the five columns, and hides the minute formulas, when missing).
+function ensureOeeSlotHistoryColumns_(sheet, layout, create) {
+  const width = sheet.getLastColumn();
+  const headers = sheet.getRange(OEE_HEADER_ROW, 1, 1, width).getDisplayValues()[0];
+  const at = headers.findIndex(function(h) { return /^ประวัติช่วง 1 \/ Slot history 1/.test(String(h)); });
+  if (at >= 0) return at + 1;
+  if (!create) return 0;
+  const first = width + 1;
+  if (sheet.getMaxColumns() < first + OEE_SLOT_HISTORY_COUNT_ - 1) sheet.insertColumnsAfter(sheet.getMaxColumns(), first + OEE_SLOT_HISTORY_COUNT_ - 1 - sheet.getMaxColumns());
+  const titles = [];
+  for (let i = 0; i < OEE_SLOT_HISTORY_COUNT_; i++) titles.push(oeeSlotHistoryHeader_(i));
+  sheet.getRange(OEE_HEADER_ROW, first, 1, OEE_SLOT_HISTORY_COUNT_).setValues([titles])
+    .setFontWeight("bold").setWrap(true).setBackground("#e8f0fe").setVerticalAlignment("middle");
+  sheet.getRange(OEE_FIRST_DATA_ROW, first, Math.max(1, sheet.getMaxRows() - OEE_FIRST_DATA_ROW + 1), OEE_SLOT_HISTORY_COUNT_).setNumberFormat("@");
+  sheet.setColumnWidths(first, OEE_SLOT_HISTORY_COUNT_, 260);
+  try { sheet.hideColumns(layout.normalMinutes, 9); } catch (ignore) {}
+  return first;
+}
+
+const oeeSlotClock_ = function(t) { const m = String(t || "").match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const oeeSlotOnShift_ = function(min, shift) { return min === null ? null : shift === "night" && min < 480 ? min + 1440 : min; };
+
+// Slot index (0–4) of a block row: its block label's start, else its own start time.
+function oeeSlotIndex_(row, shift) {
+  const slots = OEE_SLOT_HISTORY_SLOTS_[shift];
+  const start = oeeSlotOnShift_(oeeSlotClock_(String(row.block || "").split(/[–-]/)[0]) ?? oeeSlotClock_(row.startTime), shift);
+  if (start === null) return -1;
+  let index = 0;
+  for (let i = 0; i < slots.length; i++) if (start >= oeeSlotOnShift_(oeeSlotClock_(slots[i][0]), shift)) index = i;
+  return index;
+}
+
+function oeeSlotText_(rows) {
+  const fmt = function(v) { return String(Number(v) || 0); };
+  return rows.map(function(r) {
+    const code = String(r.activityCode || "").trim().toUpperCase();
+    const label = r.activityLabel || (typeof SHIFT_BLOCK_CODE_LABELS !== "undefined" && SHIFT_BLOCK_CODE_LABELS[code]) || "";
+    let text = r.startTime + "–" + r.endTime + " " + code + (label ? " " + label : "") + " " + fmt(r.minutes) + " นาที/min";
+    if (code === "A") text += " · ดี/Good " + fmt(r.goodQty) + " · NG " + fmt(r.ngQty) + (Number(r.testQty) > 0 ? " · ทดลอง/Trial " + fmt(r.testQty) : "");
+    if (String(r.detail || "").trim()) text += " (" + String(r.detail).trim() + ")";
+    return text;
+  }).join("\n");
+}
+
+// Block rows (shift block sheet) of one date, shift and machine; read once per call.
+function oeeSlotBlockRows_(date, shift, machineName, machineId) {
+  const sheet = timeSheetSheet_(SHIFT_BLOCK_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const width = Math.min(sheet.getLastColumn(), SHIFT_BLOCK_HEADERS.length);
+  const values = sheet.getRange(1, 1, sheet.getLastRow(), width).getDisplayValues();
+  const h = values[0], key = function(v) { return String(v || "").trim().toLowerCase(); };
+  const wantShift = toOriginalShift(shift);
+  return values.slice(1).map(function(row) { const o = {}; h.forEach(function(name, i) { o[name] = row[i]; }); return o; })
+    .filter(function(o) {
+      return formatRecordDate(o.productionDate) === date && toOriginalShift(o.shift) === wantShift
+        && ((machineId && String(o.machineId) === String(machineId)) || key(o.machineName) === key(machineName));
+    });
+}
+
+// Rewrites the slot history of the OEE row of one log (date, shift, machine, Part No., Step). Never throws.
+function refreshOeeSlotHistory_(log, blockRows) {
+  try {
+    const sheet = findOeeMachineSheet(getWorkbook(), log.machineName, log.machineId);
+    if (!sheet || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return false;
+    const layout = getOeeLayout(sheet);
+    const date = formatRecordDate(log.date), shift = toOriginalShift(log.shift) === "夜" ? "night" : "day";
+    const wantedKey = buildDuplicateOeeLogKey(Object.assign({}, log, { step: layout.hasStep ? log.step : "-" }));
+    const width = layout.hasStep ? layout.step : layout.partNo;
+    const values = sheet.getRange(OEE_FIRST_DATA_ROW, 1, sheet.getLastRow() - OEE_FIRST_DATA_ROW + 1, width).getValues();
+    let row = 0;
+    for (let i = 0; i < values.length && !row; i++) {
+      const c = values[i];
+      const candidate = { date: c[layout.date - 1], shift: c[layout.shift - 1], machineName: log.machineName, partNo: c[layout.partNo - 1], step: layout.hasStep ? c[layout.step - 1] : "-" };
+      if (buildDuplicateOeeLogKey(candidate) === wantedKey) row = OEE_FIRST_DATA_ROW + i;
+    }
+    if (!row) return false;
+    const all = blockRows || oeeSlotBlockRows_(date, shift, log.machineName, log.machineId);
+    const pk = function(v) { return String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, ""); };
+    const stepOk = function(r) { return !layout.hasStep || String(r.step || "-").trim() === String(log.step || "-").trim(); };
+    let ids = {};
+    all.forEach(function(r) { if (pk(r.partNo) === pk(log.partNo) && stepOk(r)) ids[r.submissionId] = true; });
+    // The log keeps the machine's usual spelling while the time rows keep the typed one.
+    if (!Object.keys(ids).length && typeof samePartLoosely_ === "function") all.forEach(function(r) { if (samePartLoosely_(r.partNo, log.partNo) && stepOk(r)) ids[r.submissionId] = true; });
+    const mine = all.filter(function(r) { return ids[r.submissionId]; });
+    const slots = [];
+    for (let i = 0; i < OEE_SLOT_HISTORY_COUNT_; i++) slots.push([]);
+    mine.forEach(function(r) { const i = oeeSlotIndex_(r, shift); if (i >= 0) slots[i].push(r); });
+    const texts = slots.map(function(list) {
+      list.sort(function(a, b) { return oeeSlotOnShift_(oeeSlotClock_(a.startTime), shift) - oeeSlotOnShift_(oeeSlotClock_(b.startTime), shift); });
+      return oeeSlotText_(list);
+    });
+    const first = ensureOeeSlotHistoryColumns_(sheet, layout, true);
+    sheet.getRange(row, first, 1, OEE_SLOT_HISTORY_COUNT_).setNumberFormat("@").setValues([texts]);
+    return true;
+  } catch (error) {
+    console.warn("Slot history not written: " + (error && error.message || error));
+    return false;
+  }
+}
+
+// GET ?action=backfillOeeSlotHistory&date=YYYY-MM-DD[&to=YYYY-MM-DD][&apply=1]
+// Preview (default) or write the slot history of the OEE rows already saved in that range.
+function backfillOeeSlotHistoryAction_(params) {
+  const from = String(params.date || "").trim(), to = String(params.to || from).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) throw new Error("date (and to) are required");
+  const apply = String(params.apply || "") === "1";
+  const sheet = timeSheetSheet_(SHIFT_BLOCK_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return { apply: apply, rows: 0 };
+  const width = Math.min(sheet.getLastColumn(), SHIFT_BLOCK_HEADERS.length);
+  const values = sheet.getRange(1, 1, sheet.getLastRow(), width).getDisplayValues();
+  const h = values[0];
+  const groups = {};
+  values.slice(1).forEach(function(row) {
+    const o = {}; h.forEach(function(name, i) { o[name] = row[i]; });
+    const date = formatRecordDate(o.productionDate);
+    if (!date || date < from || date > to) return;
+    const shift = toOriginalShift(o.shift) === "夜" ? "night" : "day";
+    const k = [date, shift, String(o.machineName).trim().toLowerCase()].join("|");
+    (groups[k] = groups[k] || { date: date, shift: shift, machineName: String(o.machineName).trim(), machineId: o.machineId, rows: [] }).rows.push(o);
+  });
+  const result = { apply: apply, from: from, to: to, groups: 0, rows: 0, written: 0 };
+  Object.keys(groups).forEach(function(k) {
+    const g = groups[k]; result.groups++;
+    const logs = {};
+    g.rows.forEach(function(r) { if (String(r.partNo || "").trim()) logs[String(r.partNo).trim().toUpperCase() + "|" + String(r.step || "-").trim()] = { date: g.date, shift: g.shift, machineName: g.machineName, machineId: g.machineId, partNo: String(r.partNo).trim(), step: String(r.step || "-").trim() || "-" }; });
+    Object.keys(logs).forEach(function(lk) {
+      result.rows++;
+      if (apply && refreshOeeSlotHistory_(logs[lk], g.rows)) result.written++;
+    });
+  });
+  return result;
+}
