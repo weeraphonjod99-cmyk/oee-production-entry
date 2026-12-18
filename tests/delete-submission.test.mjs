@@ -6,7 +6,7 @@ import vm from "node:vm";
 // An administrator deletes one sent round: its rows go, and the shift total for that Part No. drops by it.
 function backend() {
   const context = vm.createContext({ LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, Utilities: { getUuid: () => "x" } });
-  for (const f of ["Code.gs", "ProductNames.gs", "TimeSheetCorrections.gs"]) vm.runInContext(readFileSync(new URL(`../google-sheet/${f}`, import.meta.url), "utf8"), context);
+  for (const f of ["Code.gs", "ProductNames.gs", "OeeSlotHistory.gs", "TimeSheetCorrections.gs"]) vm.runInContext(readFileSync(new URL(`../google-sheet/${f}`, import.meta.url), "utf8"), context);
   return context;
 }
 const H = ["submissionId", "productionDate", "shift", "machineId", "machineName", "productName", "partNo", "step", "entryUser", "startTime", "endTime", "activityCode", "minutes", "detail", "submittedAt", "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty"];

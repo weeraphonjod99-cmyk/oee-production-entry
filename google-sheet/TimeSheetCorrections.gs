@@ -72,6 +72,7 @@ function updateTimeSheetSubmissionInPlace_(p) {
     if (nextBlocks.length) { deleteShiftBlockRowsBySubmission_(id); appendShiftBlockRows_(id, changed, nextBlocks); }
     writeSerializedLogRow(logSheet, logRow, log);
     var formatted = updateFormattedOeeRow(log);
+    refreshOeeSlotHistory_(log);
     recordToolingShots_(id, Object.assign({}, changed, { date: first.productionDate, shift: first.shift, machineId: first.machineId, machineName: first.machineName, partNo: first.partNo, step: first.step }), true);
     appendSubmitHistory(Object.assign({}, changed, { note: 'แก้ไขรอบส่งเดิม ' + id }), 'แก้ไขยอดและช่วงเวลาที่ส่งแล้ว', formatted);
     return log;
@@ -140,6 +141,7 @@ function removeSubmissionRows_(id, by, action) {
   } else if (log) {
     writeSerializedLogRow(logSheet, logRow, log); result.logRow = 'updated';
     var formatted = updateFormattedOeeRow(log); result.oeeRow = formatted ? 'updated' : 'none';
+    refreshOeeSlotHistory_(log);
   }
   return result;
 }

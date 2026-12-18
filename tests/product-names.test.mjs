@@ -17,6 +17,7 @@ function context(tabRows, capacity) {
     getPublicProductionCapacityData: () => capacity,
   });
   vm.runInContext(readFileSync(new URL("../google-sheet/ProductNames.gs", import.meta.url), "utf8"), ctx);
+  vm.runInContext(readFileSync(new URL("../google-sheet/OeeSlotHistory.gs", import.meta.url), "utf8"), ctx);
   return ctx;
 }
 const row = (name, part) => ["", "2026-12-01", "白", name, part];
