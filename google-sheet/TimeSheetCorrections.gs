@@ -1,6 +1,7 @@
 // Edit a sent round. When the edit changes the round's Part No. or Step, the round is taken off the old
 // part's total and sent again under the same ID, so it adds to the new part's total (made if needed).
 function updateTimeSheetSubmission_(p) {
+  p = withProductName_(p || {});
   var r = updateTimeSheetSubmissionInPlace_(p);
   if (r && r.movedRound) return appendLog(Object.assign({}, p, { id: String(p.id || '').trim() }));
   return r;
