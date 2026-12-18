@@ -214,11 +214,7 @@
   // Sent rows touching a slot's window (an older 2-hour row can cross a slot edge), cut to that window.
   const sentInWindow = (i) => { const b = blocks[i]; return b ? sent.filter((r) => { const f = toShift(r.startTime); let t = toShiftEnd(r.endTime); if (f === null || t === null) return r._block === i; if (t <= f) t += 1440; return f < b.to && t > b.binFrom; }) : []; };
   const clipTo = (x, from, to) => ({ ...x, from: Math.max(x.from, from), to: Math.min(x.to, to) });
-  // A machine can run several parts at the same time (one stroke makes more than one Part No.):
-  // production rows (A) of different Part No. may share the same minutes; each job then gets the full time.
-  // Anything else may not overlap. Machine time (the "x / 120" cover) counts shared minutes once.
-  const partKey = (p) => clean(p || header().partNo).toLowerCase();
-  const canShare = (a, b) => a.code === "A" && b.code === "A" && partKey(a.part) !== partKey(b.part);
+  // A machine can have only one activity at a time, including production for different parts.
   const unionMin = (spans) => {
     const list = spans.filter((x) => x.to > x.from).sort((a, b) => a.from - b.from);
     let total = 0, end = -Infinity;
@@ -233,11 +229,6 @@
   const sentMin = (i, f = () => true) => ownMin(blocks[i], sentSpans(i).filter(f));
   const coverMin = (blk, i) => ownMin(blk, draftSpans(blk).concat(sentSpans(i, blk.editing?.id)));
   const draftSpans = (blk) => blk.rows.map((r, n) => ({ from: toShift(r.start), to: toShiftEnd(r.end), code: r.code, part: r.partNo, n })).filter((x) => x.from !== null && x.to !== null);
-  const togetherRows = (blk) => {
-    const list = draftSpans(blk), out = new Set();
-    list.forEach((a) => list.forEach((b) => { if (a.n !== b.n && a.from < b.to && b.from < a.to && canShare(a, b)) out.add(a.n); }));
-    return out;
-  };
   const evaluateBlock = (blk, i) => {
     const errors = [];
     const spans = [];
@@ -260,9 +251,9 @@
     clash: for (let a = 0; a < spans.length; a++) for (let b = a + 1; b < spans.length; b++) {
       const x = spans[a], y = spans[b];
       if (x.n < 0 && y.n < 0) continue;
-      if (x.from < y.to && y.from < x.to && !canShare(x, y)) {
+      if (x.from < y.to && y.from < x.to) {
         const pair = x.n < 0 || y.n < 0 ? "ช่วงเวลาทับกับรายการที่ส่งแล้ว / Overlaps a sent record" : `รายการ ${Math.min(x.n, y.n) + 1} กับ ${Math.max(x.n, y.n) + 1}: เวลาทับกัน / times overlap`;
-        errors.push(x.code === "A" && y.code === "A" ? `${pair} — ผลิตพร้อมกันได้เฉพาะ Part No. ต่างกัน / only different Part No. can run at the same time` : pair);
+        errors.push(pair);
         break clash;
       }
     }
@@ -558,9 +549,9 @@
     const opt = (v, sel) => `<option value="${pad(v)}"${v === sel ? " selected" : ""}>${pad(v)}</option>`;
     return `<span class="tp" data-tp="${k}"><select data-tp-part="h" aria-label="${k === "start" ? "ชั่วโมงเริ่ม / Start hour" : "ชั่วโมงสิ้นสุด / End hour"}"${disabled}>${h === null ? '<option value="">--</option>' : ""}${hours.map((v) => opt(v, h)).join("")}</select><b>:</b><select data-tp-part="m" aria-label="${k === "start" ? "นาทีเริ่ม / Start minute" : "นาทีสิ้นสุด / End minute"}"${disabled}>${mm === null ? '<option value="">--</option>' : ""}${mins.map((v) => opt(v, mm)).join("")}</select><input type="hidden" data-k="${k}" value="${esc(value)}"></span>`;
   }
-  function rowHtml(r, n, disabled, blk, together = false, qmap = computeQty()) {
+  function rowHtml(r, n, disabled, blk, qmap = computeQty()) {
     const isA = r.code === "A", tot = qtyMode() === "total";
-    return `<div class="row${isA ? "" : " is-stop"}${together ? " is-together" : ""}" data-row="${n}">${together ? `<span class="together-chip">ผลิตพร้อมกัน / Same time</span>` : ""}
+    return `<div class="row${isA ? "" : " is-stop"}" data-row="${n}">
       <div class="f f-time"><span>เริ่ม / Start</span>${timePicker("start", r.start, blk, disabled)}</div>
       <div class="f f-time"><span>ถึง / End</span>${timePicker("end", r.end, blk, disabled)}</div>
       <label class="f f-code"><span>รหัส / ทำอะไร</span><select data-k="code" class="code-${r.code}"${disabled}>${codeOptions(r.code)}</select></label>
@@ -621,11 +612,10 @@
           ${!showForm && state === "partial" ? `<button type="button" class="button small" data-act="open">+ เพิ่มรายการในช่วงนี้</button>` : ""}
         </header>
         ${sentTable(done)}
-        ${showForm ? `<div class="rows">${(() => { const tg = togetherRows(blk); const qm = computeQty(); return blk.rows.map((r, n) => rowHtml(r, n, disabled, blk, tg.has(n), qm)).join(""); })()}</div>
+        ${showForm ? `<div class="rows">${(() => { const qm = computeQty(); return blk.rows.map((r, n) => rowHtml(r, n, disabled, blk, qm)).join(""); })()}</div>
           ${ev.errors.length && dirty ? `<p class="block-err">${esc(ev.errors[0])}</p>` : ""}
           <div class="block-actions">
             <button type="button" class="button small" data-act="split"${disabled}>+ แบ่งช่วง / เพิ่มกิจกรรม</button>
-            <button type="button" class="button small" data-act="together"${disabled} title="เครื่องผลิตหลาย Part No. ในเวลาเดียวกัน / The machine makes more than one Part No. at once">+ งานที่ผลิตพร้อมกัน / Same-time job</button>
             <span class="cover">${coverMin(blk, i)} / ${blk.len} นาที / min</span>
             ${blk.editing ? `<button type="button" class="button small" data-act="cancel"${disabled}>ยกเลิกแก้ไข</button>` : dirty ? `<button type="button" class="button small ghost-btn" data-act="reset"${disabled}>ล้างร่าง</button>` : ""}
             <button type="button" class="button primary small" data-act="send"${disabled}>${blk.sending ? "กำลังส่ง…" : blk.editing ? "บันทึกแก้ไข" : "ส่งช่วงนี้"}</button>
@@ -954,12 +944,6 @@
     const stats = el.querySelector(".block-stats");
     if (stats) stats.innerHTML = `${doneMin ? `<span>ส่งแล้ว <b>${fmt(doneGood)}</b> ชิ้น${doneNg ? ` · NG ${fmt(doneNg)}` : ""}</span>` : ""}<span>ร่าง <b>${fmt(draftGood)}</b> ชิ้น · ${dur(ev.minutes)}</span>`;
     const cover = el.querySelector(".cover"); if (cover) cover.textContent = `${coverMin(blk, i)} / ${blk.len} นาที / min`;
-    const tg = togetherRows(blk);
-    el.querySelectorAll("[data-row]").forEach((rowEl) => {
-      const on = tg.has(+rowEl.dataset.row); rowEl.classList.toggle("is-together", on);
-      const chip = rowEl.querySelector(".together-chip");
-      if (on && !chip) rowEl.insertAdjacentHTML("afterbegin", `<span class="together-chip">ผลิตพร้อมกัน / Same time</span>`); else if (!on) chip?.remove();
-    });
     // Later blocks depend on this one's totals: refresh every block's calculation line.
     const qm = computeQty();
     blocks.forEach((b, bi) => { const be = $(`block-${bi}`); if (!be) return; be.querySelectorAll("[data-row]").forEach((rowEl) => { const r = b.rows[+rowEl.dataset.row]; const c = rowEl.querySelector("[data-calc]"); if (r && c) c.innerHTML = calcText(r, qm); }); });
@@ -1009,15 +993,6 @@
       if (lastEnd >= blk.to) { cut = Math.max(lastStart + 5, Math.round((lastStart + (lastEnd - lastStart) / 2) / 5) * 5); last.end = clockOf(cut); }
       if (cut >= blk.to) { setStatus(`ช่วง ${blk.label} เต็มแล้ว แก้เวลาสิ้นสุดของรายการก่อนหน้าก่อน / The slot is full — shorten the previous row first`, "error"); return; }
       const r = newRow(blk, cut, blk.to); r.code = "B"; r.partNo = last.partNo; r.speed = last.speed; blk.rows.push(r);
-    }
-    if (act === "together") {
-      // A second job in the same minutes as the last production row: same start/end, its own Part No. and speed.
-      const src = [...blk.rows].reverse().find((r) => r.code === "A") || blk.rows[blk.rows.length - 1];
-      const r = newRow(blk); r.start = src.start; r.end = src.end; r.partNo = ""; r.speed = ""; blk.rows.push(r);
-      blk.open = true;
-      saveDraft(); renderBlocks(); renderSummary();
-      document.querySelector(`#block-${i} [data-row="${blk.rows.length - 1}"] [data-k="partNo"]`)?.focus();
-      return;
     }
     if (act === "remove") { const n = +btn.closest("[data-row]").dataset.row; blk.rows.splice(n, 1); if (!blk.rows.length) blk.rows = [newRow(blk)]; }
     if (act === "reset") { if (!confirm(`ล้างร่างของช่วง ${blk.label}?`)) return; Object.assign(blk, { rows: [newRow(blk)], touched: false, pending: [], open: false }); }

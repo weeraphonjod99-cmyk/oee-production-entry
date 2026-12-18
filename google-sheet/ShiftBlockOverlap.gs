@@ -18,8 +18,7 @@ function assertShiftBlockNoOverlap_(log, rows, excludedId) {
     return { from: from, to: to, code: String(code || ''), part: String(part || '').trim().toLowerCase(), start: start, end: end };
   }
   function conflicts(a, b) {
-    if (!(a.from < b.to && b.from < a.to)) return false;
-    return !(a.code === 'A' && b.code === 'A' && a.part && b.part && a.part !== b.part);
+    return a.from < b.to && b.from < a.to;
   }
   var incoming = rows.map(function(r) { return span(r.start, r.end, r.code, r.partNo || log.partNo); });
   for (var i = 0; i < incoming.length; i++) for (var j = 0; j < i; j++) {

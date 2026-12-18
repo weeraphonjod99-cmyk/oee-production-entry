@@ -10,6 +10,7 @@ function backend() {
   });
   vm.runInContext(readFileSync(new URL("../google-sheet/Code.gs", import.meta.url), "utf8"), context);
   vm.runInContext(readFileSync(new URL("../google-sheet/ProductNames.gs", import.meta.url), "utf8"), context);
+  vm.runInContext(readFileSync(new URL("../google-sheet/ShiftBlockOverlap.gs", import.meta.url), "utf8"), context);
   return context;
 }
 
