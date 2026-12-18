@@ -86,7 +86,8 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
   .parts thead{display:none}
   .parts tr{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:6px 0;border-bottom:1px dashed var(--line)}
   .parts td{padding:0}
-  .parts td.part,.parts td.reason,.parts td.time{grid-column:1/-1}
+  .parts td.part,.parts td.reason,.parts td.time,.parts td.made{grid-column:1/-1}
+  .parts td.made input{min-width:0}
   .parts td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted);font-weight:600}
 }
 /* view only, previous shift, end of shift */
@@ -136,3 +137,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
 .ph-view img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 10px 40px #0008}
 .ph-view button{position:absolute;top:14px;right:14px;width:44px;height:44px;border:0;border-radius:50%;background:#fff;font-size:18px;cursor:pointer}
 .sent-by.others{color:#8a5a00;font-weight:600}
+/* Production date of the parts (stamped / welded) */
+@media (min-width:761px){.parts td.made{width:1%}.parts td.made input{min-width:140px}}
+.parts td.made input{font-variant-numeric:tabular-nums}
+

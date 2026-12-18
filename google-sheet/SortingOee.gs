@@ -90,6 +90,13 @@ function sortingOeeMin_(t, shift) {
 }
 
 // One person's rows of a shift, joined into continuous runs of the same table and Part No.
+// The parts' own production date (stamped / welded) as YYYY-MM-DD, or "" when not given.
+function sortingOeeMadeDate_(v) {
+  const m = String(v == null ? "" : v).trim().match(/^(\d{4}-\d{2}-\d{2})|^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return "";
+  return m[1] || (m[4] + "-" + ("0" + m[3]).slice(-2) + "-" + ("0" + m[2]).slice(-2));
+}
+
 function sortingOeeRuns_(rows, shift, codes) {
   const known = {};
   (codes || []).forEach(function(c) { known[c.code] = c.name; });
@@ -109,11 +116,12 @@ function sortingOeeRuns_(rows, shift, codes) {
   list.forEach(function(x) {
     const r = x.r, last = runs[runs.length - 1];
     const same = last && String(last.table).toLowerCase() === String(r.sortingGroup).toLowerCase()
-      && String(last.partNo).replace(/\s+/g, "").toLowerCase() === String(r.partNo).replace(/\s+/g, "").toLowerCase();
+      && String(last.partNo).replace(/\s+/g, "").toLowerCase() === String(r.partNo).replace(/\s+/g, "").toLowerCase()
+      && last.madeDate === sortingOeeMadeDate_(r.madeDate);
     const gap = last ? gapBreak(last.to, x.from) : -1;
     let run = last;
     if (!same || gap < 0) {
-      run = { table: r.sortingGroup, partNo: r.partNo, from: x.from, to: x.to, ok: 0, ng: 0, breakMin: 0, codes: {}, notes: [],
+      run = { table: r.sortingGroup, partNo: r.partNo, madeDate: sortingOeeMadeDate_(r.madeDate), from: x.from, to: x.to, ok: 0, ng: 0, breakMin: 0, codes: {}, notes: [],
         employeeId: r.employeeId, employeeName: r.employeeName };
       runs.push(run);
     } else {
@@ -136,7 +144,7 @@ function sortingOeeRuns_(rows, shift, codes) {
   const clock = function(v) { v = ((v % 1440) + 1440) % 1440; return ("0" + Math.floor(v / 60)).slice(-2) + ":" + ("0" + v % 60).slice(-2); };
   return runs.map(function(x) {
     return {
-      start: clock(x.from), end: clock(x.to), table: x.table, partNo: x.partNo, ok: x.ok, ng: x.ng, breakMin: x.breakMin,
+      start: clock(x.from), end: clock(x.to), table: x.table, partNo: x.partNo, madeDate: x.madeDate, ok: x.ok, ng: x.ng, breakMin: x.breakMin,
       ngCode: Object.keys(x.codes).map(function(c) { return c + "/" + x.codes[c]; }).join(","), note: x.notes.join("; "),
       employeeId: x.employeeId, employeeName: x.employeeName,
     };
@@ -199,7 +207,7 @@ function syncSortingOee_(date, shift, personKey, apply) {
       values[col.start] = run.start;
       values[col.end] = run.end;
       values[col.table] = run.table;
-      if (col.productionDate >= 0) values[col.productionDate] = "-";
+      if (col.productionDate >= 0) values[col.productionDate] = run.madeDate || "-";
       values[col.partNo] = run.partNo;
       values[col.ok] = run.ok;
       values[col.ng] = run.ng;
