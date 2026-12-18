@@ -1,4 +1,12 @@
+// Edit a sent round. When the edit changes the round's Part No. or Step, the round is taken off the old
+// part's total and sent again under the same ID, so it adds to the new part's total (made if needed).
 function updateTimeSheetSubmission_(p) {
+  var r = updateTimeSheetSubmissionInPlace_(p);
+  if (r && r.movedRound) return appendLog(Object.assign({}, p, { id: String(p.id || '').trim() }));
+  return r;
+}
+
+function updateTimeSheetSubmissionInPlace_(p) {
   var id = String(p.id || '').trim();
   if (!id || !String(p.entryUser || '').trim()) throw new Error('Missing submission or employee');
   var next = validateTimeIntervals(p.timeIntervals);
@@ -33,7 +41,11 @@ function updateTimeSheetSubmission_(p) {
     if (samePart(p.partNo)) p.partNo = String(first.partNo);
     next.forEach(function(x) { if (samePart(x.partNo)) x.partNo = String(first.partNo); });
     (nextBlocks || []).forEach(function(x) { if (samePart(x.partNo)) x.partNo = String(first.partNo); });
-    if (next.some(function(x) { return String(x.partNo).trim().toLowerCase() !== String(first.partNo).trim().toLowerCase(); }) || String(p.partNo).trim().toLowerCase() !== String(first.partNo).trim().toLowerCase() || String(p.step || '-').trim() !== String(first.step || '-').trim()) throw new Error('การแก้ Part No. หรือ Step ต้องให้ผู้ดูแลตรวจสอบก่อน เพราะอาจกระทบรายการรวมของรุ่นอื่น');
+    if (next.some(function(x) { return String(x.partNo).trim().toLowerCase() !== String(p.partNo).trim().toLowerCase(); })) throw new Error('รอบส่งหนึ่งต้องเป็น Part No. เดียว / One round must be one Part No.');
+    if (String(p.partNo).trim().toLowerCase() !== String(first.partNo).trim().toLowerCase() || String(p.step || '-').trim() !== String(first.step || '-').trim()) {
+      removeSubmissionRows_(id, String(p.entryUser || ''), 'แก้ Part No./Step ของรอบส่ง / Part No. or Step of a sent round changed');
+      return { movedRound: true };
+    }
     var beforeQty = { goodQty: Number(first.goodQty || 0), ngQty: Number(first.ngQty || 0), testQty: Number(first.testQty || 0) };
     var afterQty = { goodQty: Number(p.goodQty || 0), ngQty: Number(p.ngQty || 0), testQty: Number(p.testQty || 0) };
     if (Object.keys(afterQty).some(function(f) { return !Number.isInteger(afterQty[f]) || afterQty[f] < 0; })) throw new Error('ยอดผลิตต้องเป็นจำนวนเต็มที่ไม่ติดลบ');
@@ -75,53 +87,59 @@ function deleteTimeSheetSubmission_(p) {
   if (!id) throw new Error('Missing submission');
   var lock = LockService.getScriptLock(); lock.waitLock(90000);
   try {
-    var timeSheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
-    var data = timeSheet.getDataRange().getValues(), old = [];
-    for (var i = 1; i < data.length; i++) if (String(data[i][0]) === id) old.push({ row: i + 1, entry: rowToObject(TIME_INTERVAL_HEADERS, data[i]) });
-    if (!old.length) throw new Error('ไม่พบรายการที่ส่งแล้ว กรุณาโหลดหน้าใหม่ / Sent round not found — please reload');
-    var first = old[0].entry;
-    var qty = { goodQty: Number(first.goodQty || 0), ngQty: Number(first.ngQty || 0), testQty: Number(first.testQty || 0) };
-    var fields = { A: 'normalMinutes', B: 'changeoverMinutes', C: 'inspectionMinutes', D: 'equipmentRepairMinutes', E: 'moldRepairMinutes', F: 'materialChangeMinutes', G: 'emergencyStopMinutes', H: 'meetingMinutes', X: 'plannedStopMinutes', N: 'newModelMinutes' };
-    var minutes = { workMinutes: 0 };
-    old.forEach(function(x) { var m = Number(x.entry.minutes || 0), f = fields[x.entry.activityCode]; minutes.workMinutes += m; if (f) minutes[f] = (minutes[f] || 0) + m; });
-
-    var logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS), logs = logSheet.getDataRange().getValues();
-    var key = buildDuplicateOeeLogKey({ date: first.productionDate, shift: first.shift, machineName: first.machineName, partNo: first.partNo, step: first.step });
-    var firstKey = key;
-    var found = findSubmissionLog_(logs, first), log = found.log, logRow = found.row;
-    if (log) key = buildDuplicateOeeLogKey(log);
-
-    // Other rounds of the same Part No. in this shift still count.
-    var othersLeft = false;
-    for (var k = 1; k < data.length; k++) {
-      if (String(data[k][0]) === id || !data[k].some(function(c) { return c !== ''; })) continue;
-      var e = rowToObject(TIME_INTERVAL_HEADERS, data[k]);
-      var ek = buildDuplicateOeeLogKey({ date: e.productionDate, shift: e.shift, machineName: e.machineName, partNo: e.partNo, step: e.step });
-      if (ek === key || ek === firstKey) { othersLeft = true; break; }
-    }
-
-    var result = { id: id, timeIntervals: old.length, logRow: 'none', oeeRow: 'none' };
-    if (log) {
-      Object.keys(qty).forEach(function(f) { log[f] = Math.max(0, Number(log[f] || 0) - qty[f]); });
-      Object.keys(fields).forEach(function(code) { var f = fields[code]; if (minutes[f]) log[f] = Math.max(0, Number(log[f] || 0) - minutes[f]); });
-      log.workMinutes = Math.max(0, Number(log.workMinutes || 0) - minutes.workMinutes);
-      log.timeSlots = Number(log.minutesPerSlot) > 0 ? roundNumber(log.workMinutes / Number(log.minutesPerSlot)) : log.timeSlots;
-      log.updatedAt = new Date().toISOString();
-    }
-    appendSubmitHistory(Object.assign({}, first, { note: 'ลบรอบส่ง ' + id + ' โดย ' + user.username }), 'ลบยอดรอบส่งโดยผู้ดูแล / Admin deleted a sent round', { sheetName: TIME_INTERVAL_SHEET, row: old[0].row, requestedBy: user.username });
-
-    old.slice().reverse().forEach(function(x) { timeSheet.deleteRow(x.row); });
-    result.shiftBlockRows = deleteShiftBlockRowsBySubmission_(id);
-    recordToolingShots_(id, { toolingNo: '' }, false);
-    if (log && !othersLeft) {
-      logSheet.deleteRow(logRow); result.logRow = 'deleted';
-      result.oeeRow = deleteOeeRowForLog_(log) ? 'deleted' : 'none';
-    } else if (log) {
-      writeSerializedLogRow(logSheet, logRow, log); result.logRow = 'updated';
-      var formatted = updateFormattedOeeRow(log); result.oeeRow = formatted ? 'updated' : 'none';
-    }
-    return result;
+    return removeSubmissionRows_(id, user.username, 'ลบยอดรอบส่งโดยผู้ดูแล / Admin deleted a sent round');
   } finally { lock.releaseLock(); }
+}
+
+// Removes one sent round (the caller holds the script lock): its time rows, slot rows and tooling shots,
+// and takes its quantities and minutes off the shift total of its Part No.
+function removeSubmissionRows_(id, by, action) {
+  var timeSheet = ensureSheet(TIME_INTERVAL_SHEET, TIME_INTERVAL_HEADERS);
+  var data = timeSheet.getDataRange().getValues(), old = [];
+  for (var i = 1; i < data.length; i++) if (String(data[i][0]) === id) old.push({ row: i + 1, entry: rowToObject(TIME_INTERVAL_HEADERS, data[i]) });
+  if (!old.length) throw new Error('ไม่พบรายการที่ส่งแล้ว กรุณาโหลดหน้าใหม่ / Sent round not found — please reload');
+  var first = old[0].entry;
+  var qty = { goodQty: Number(first.goodQty || 0), ngQty: Number(first.ngQty || 0), testQty: Number(first.testQty || 0) };
+  var fields = { A: 'normalMinutes', B: 'changeoverMinutes', C: 'inspectionMinutes', D: 'equipmentRepairMinutes', E: 'moldRepairMinutes', F: 'materialChangeMinutes', G: 'emergencyStopMinutes', H: 'meetingMinutes', X: 'plannedStopMinutes', N: 'newModelMinutes' };
+  var minutes = { workMinutes: 0 };
+  old.forEach(function(x) { var m = Number(x.entry.minutes || 0), f = fields[x.entry.activityCode]; minutes.workMinutes += m; if (f) minutes[f] = (minutes[f] || 0) + m; });
+
+  var logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS), logs = logSheet.getDataRange().getValues();
+  var key = buildDuplicateOeeLogKey({ date: first.productionDate, shift: first.shift, machineName: first.machineName, partNo: first.partNo, step: first.step });
+  var firstKey = key;
+  var found = findSubmissionLog_(logs, first), log = found.log, logRow = found.row;
+  if (log) key = buildDuplicateOeeLogKey(log);
+
+  // Other rounds of the same Part No. in this shift still count.
+  var othersLeft = false;
+  for (var k = 1; k < data.length; k++) {
+    if (String(data[k][0]) === id || !data[k].some(function(c) { return c !== ''; })) continue;
+    var e = rowToObject(TIME_INTERVAL_HEADERS, data[k]);
+    var ek = buildDuplicateOeeLogKey({ date: e.productionDate, shift: e.shift, machineName: e.machineName, partNo: e.partNo, step: e.step });
+    if (ek === key || ek === firstKey) { othersLeft = true; break; }
+  }
+
+  var result = { id: id, timeIntervals: old.length, logRow: 'none', oeeRow: 'none' };
+  if (log) {
+    Object.keys(qty).forEach(function(f) { log[f] = Math.max(0, Number(log[f] || 0) - qty[f]); });
+    Object.keys(fields).forEach(function(code) { var f = fields[code]; if (minutes[f]) log[f] = Math.max(0, Number(log[f] || 0) - minutes[f]); });
+    log.workMinutes = Math.max(0, Number(log.workMinutes || 0) - minutes.workMinutes);
+    log.timeSlots = Number(log.minutesPerSlot) > 0 ? roundNumber(log.workMinutes / Number(log.minutesPerSlot)) : log.timeSlots;
+    log.updatedAt = new Date().toISOString();
+  }
+  appendSubmitHistory(Object.assign({}, first, { note: 'ลบรอบส่ง ' + id + ' โดย ' + by }), action, { sheetName: TIME_INTERVAL_SHEET, row: old[0].row, requestedBy: by });
+
+  old.slice().reverse().forEach(function(x) { timeSheet.deleteRow(x.row); });
+  result.shiftBlockRows = deleteShiftBlockRowsBySubmission_(id);
+  recordToolingShots_(id, { toolingNo: '' }, false);
+  if (log && !othersLeft) {
+    logSheet.deleteRow(logRow); result.logRow = 'deleted';
+    result.oeeRow = deleteOeeRowForLog_(log) ? 'deleted' : 'none';
+  } else if (log) {
+    writeSerializedLogRow(logSheet, logRow, log); result.logRow = 'updated';
+    var formatted = updateFormattedOeeRow(log); result.oeeRow = formatted ? 'updated' : 'none';
+  }
+  return result;
 }
 
 // Removes the machine's OEE row of one date, shift and Part No.; true when a row was removed.

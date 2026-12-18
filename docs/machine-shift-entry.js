@@ -282,7 +282,9 @@
   }
   function payloadFor(blk, g, id) {
     const h = header(), now = new Date(), t = bkk(now);
-    const ed = blk.editing && blk.editing.id === id ? blk.editing : null;
+    // An edited round keeps its own step, tooling and name unless the edit changed its Part No.
+    const pk = (v) => String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
+    const ed = blk.editing && blk.editing.id === id && pk(blk.editing.partNo) === pk(g.partNo) ? blk.editing : null;
     const spec = { ...jobSpec(g.partNo), ...(ed ? { step: ed.step || "-", ...(ed.toolingNo ? { toolingNo: ed.toolingNo } : {}), ...(ed.cavity ? { cavity: ed.cavity } : {}), ...(ed.productName ? { productName: ed.productName } : {}) } : {}) };
     const { productName, step, toolingNo } = spec;
     const rows = [...g.rows].sort((a, b) => toShift(a.start) - toShift(b.start));
@@ -345,12 +347,9 @@
       const ek = key(blk.editing.partNo || groups[0]?.partNo);
       const same = (p) => { const k = key(p); return !!k && (k === ek || ek.startsWith(k) || k.startsWith(ek)); };
       const hits = groups.filter((g) => same(g.partNo));
-      if (!hits.length) {
-        const msg = `ช่วง ${blk.label}: รอบเดิมเป็น Part No. ${blk.editing.partNo} ต้องมีแถวของ Part No. นี้อยู่ด้วย (ใส่ยอด 0 ได้) · ถ้าจะเปลี่ยน Part No. ให้ผู้ดูแลแก้ / Keep a row for the sent Part No. ${blk.editing.partNo} (0 is fine) · a Part No. change needs an admin`;
-        setStatus(msg, "error"); popup("error", msg, () => document.querySelector(`#block-${i} [data-k="partNo"]`)?.closest("[data-row]") || $(`block-${i}`));
-        return false;
-      }
-      const partNo = blk.editing.partNo || hits[0].partNo;
+      // A changed Part No. (or Step) moves the sent round to that part: the first job of the slot takes its place.
+      if (!hits.length && groups.length) hits.push(groups[0]);
+      const partNo = same(hits[0].partNo) ? blk.editing.partNo || hits[0].partNo : hits[0].partNo;
       edit = { ...hits[0], partNo, rows: hits.flatMap((g) => g.rows).map((r) => ({ ...r, partNo })) };
       fresh = groups.filter((g) => !hits.includes(g));
     }
