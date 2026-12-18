@@ -63,9 +63,57 @@
   });
   const productForPart = (part) => products.find((p) => p.partNo.toLowerCase() === clean(part).toLowerCase());
   // Product name, Step, Tooling No. and cavity of a part: its last run on this machine (partSpecs), else defaults.
+  // Product name of a part: this machine's history first (OEE tab via partSpecs / the product list), then
+  // Production Capacity (this machine's tab, else any tab). A Part No. typed as the name is not a name.
+  const pKey = (v) => String(v ?? "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
+  const realName = (name, part) => { const n = clean(name); return n && pKey(n) !== pKey(part) ? n : ""; };
+  const CAPN_KEY = "jrtl-capacity-names-v1";
+  let capNames = null; // Map partKey -> [{ m: machineKey, name, part }]
+  try { const c = JSON.parse(localStorage.getItem(CAPN_KEY) || "null"); if (c && Date.now() - c.at < 12 * 36e5 && Array.isArray(c.list)) capNames = new Map(c.list); } catch {}
+  const historyPart = (part) => productForPart(part) || products.find((p) => pKey(p.partNo) === pKey(part) && pKey(part));
+  function partInfo(part) {
+    if (!pKey(part)) return { src: "" };
+    const p = historyPart(part), own = realName(p?.productName, part);
+    if (own) return { name: own, src: "history" };
+    const list = capNames?.get(pKey(part)) || [], mine = list.find((x) => x.m === pKey(machineName));
+    if (mine) return { name: mine.name, src: p ? "history" : "capacity" };
+    if (list.length) return { name: list[0].name, src: p ? "history" : "other", other: list[0].machine };
+    return { src: p ? "history" : "" };
+  }
+  const partNameHtml = (part) => {
+    const x = partInfo(part); if (!x.src) return pKey(part) ? `<span class="pn-warn" title="ไม่พบในประวัติเครื่องนี้และ Production Capacity / Not in this machine's history or Production Capacity">⚠ ไม่พบ Part นี้ / Part not found</span>` : "";
+    const name = x.name ? `<b>${esc(x.name)}</b>` : `<span class="pn-muted">ไม่มีชื่องาน / No product name</span>`;
+    return x.src === "history" ? `<span title="ประวัติเครื่องนี้ / this machine's history">${name}</span>`
+      : x.src === "capacity" ? `<span title="จาก Production Capacity ของเครื่องนี้ / from this machine's Production Capacity">${name} <span class="pn-muted">· Capacity</span></span>`
+      : `<span title="ยังไม่เคยผลิตที่เครื่องนี้ มีที่ ${esc(x.other || "")} / not run on this machine before, listed on ${esc(x.other || "")}">${name} <span class="pn-warn">· ⚠ ใหม่ที่เครื่องนี้ / new here</span></span>`;
+  };
+  const refreshPartNames = () => document.querySelectorAll('[data-row] [data-k="partNo"]').forEach((inp) => { const t = inp.closest(".f-part")?.querySelector(".part-name"); if (t) t.innerHTML = partNameHtml(inp.value); });
+  async function loadCapNames() {
+    if (!capNames) {
+      try {
+        const url = new URL(API); url.searchParams.set("action", "productionCapacity");
+        const ans = await (await fetch(url, { cache: "no-store" })).json(), map = new Map();
+        (ans.capacity?.machines || []).forEach((m) => (m.records || []).forEach((r) => {
+          const name = realName(r.productName, r.partNo); if (!name) return;
+          String(r.partNo || "").split(/[\n,&]+/).map((x) => x.trim()).filter(Boolean).forEach((part) => {
+            const k = pKey(part); if (!map.has(k)) map.set(k, []);
+            map.get(k).push({ m: pKey(r.machineName || m.machineName), machine: clean(r.machineName || m.machineName), name, part });
+          });
+        }));
+        if (!map.size) return;
+        capNames = map;
+        try { localStorage.setItem(CAPN_KEY, JSON.stringify({ at: Date.now(), list: [...map] })); } catch {}
+      } catch { return; }
+    }
+    // Parts registered for this machine in Production Capacity join the Part No. list.
+    const have = new Set(products.map((p) => pKey(p.partNo))), extra = [];
+    capNames.forEach((list) => list.forEach((x) => { if (x.m === pKey(machineName) && !have.has(pKey(x.part))) { have.add(pKey(x.part)); extra.push(x); } }));
+    if (extra.length) $("part-list").insertAdjacentHTML("beforeend", extra.map((x) => `<option value="${esc(x.part)}">${esc(x.name)} · Capacity</option>`).join(""));
+    refreshPartNames();
+  }
   const jobSpec = (part) => {
     const p = productForPart(part);
-    return { productName: clean(p?.productName) || clean(part), step: clean(p?.step) || "-", toolingNo: clean(p?.toolingNo), cavity: num(p?.cavityQty) || 1 };
+    return { productName: partInfo(part).name || "", step: clean(p?.step) || "-", toolingNo: clean(p?.toolingNo), cavity: num(p?.cavityQty) || 1 };
   };
   // The shift has no "main job" box any more: a new row takes the Part No. and speed of the latest
   // production row (draft or sent), so a running job carries on from slot to slot.
@@ -287,7 +335,7 @@
     // An edited round keeps its own step, tooling and name unless the edit changed its Part No.
     const pk = (v) => String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
     const ed = blk.editing && blk.editing.id === id && pk(blk.editing.partNo) === pk(g.partNo) ? blk.editing : null;
-    const spec = { ...jobSpec(g.partNo), ...(ed ? { step: ed.step || "-", ...(ed.toolingNo ? { toolingNo: ed.toolingNo } : {}), ...(ed.cavity ? { cavity: ed.cavity } : {}), ...(ed.productName ? { productName: ed.productName } : {}) } : {}) };
+    const spec = { ...jobSpec(g.partNo), ...(ed ? { step: ed.step || "-", ...(ed.toolingNo ? { toolingNo: ed.toolingNo } : {}), ...(ed.cavity ? { cavity: ed.cavity } : {}), ...(realName(ed.productName, g.partNo) ? { productName: ed.productName } : {}) } : {}) };
     const { productName, step, toolingNo } = spec;
     const rows = [...g.rows].sort((a, b) => toShift(a.start) - toShift(b.start));
     const mins = (r) => toShiftEnd(r.end) - toShift(r.start);
@@ -508,7 +556,7 @@
       <div class="f f-time"><span>เริ่ม / Start</span>${timePicker("start", r.start, blk, disabled)}</div>
       <div class="f f-time"><span>ถึง / End</span>${timePicker("end", r.end, blk, disabled)}</div>
       <label class="f f-code"><span>รหัส / ทำอะไร</span><select data-k="code" class="code-${r.code}"${disabled}>${codeOptions(r.code)}</select></label>
-      <label class="f f-part"><span>Part No.</span><input data-k="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="Part No."${disabled}></label>
+      <label class="f f-part"><span>Part No.</span><input data-k="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="Part No."${disabled}><small class="part-name">${partNameHtml(r.partNo)}</small></label>
       <label class="f f-num" title="ครั้งต่อนาที / strokes per minute"><span>ความเร็ว / Speed</span><input data-k="speed" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(r.speed)}"${disabled}></label>
       <label class="f f-num f-cav" title="จำนวนชิ้นที่ได้ต่อ 1 ครั้งที่เครื่องปั๊ม / Pieces made per stroke"><span>คาวิตี้ / Cavity</span><input data-k="cavity" type="number" min="1" step="1" inputmode="numeric" value="${esc(r.cavity ?? "")}" placeholder="${esc(String(cavOf(r)))}"${disabled}></label>
       <label class="f f-num f-qty"><span>${tot ? "งานดีสะสม / Total good" : "งานดี / Good"}</span><input data-k="good" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.good)}" placeholder="${isA ? "0" : "–"}"${isA ? disabled : " disabled"}></label>
@@ -771,7 +819,7 @@
       $("product-list").innerHTML = [...new Set(products.map((p) => p.productName))].map((n) => `<option value="${esc(n)}"></option>`).join("");
       $("part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
     } catch {}
-    void loadPartSpecs();
+    void loadPartSpecs().then(() => loadCapNames());
   }
   // Latest speed / cavity per Part No. straight from this machine's Google Sheet tab
   // (the CSV above holds a snapshot; the live values win when Apps Script answers).
@@ -791,7 +839,7 @@
         p.registeredTooling = Array.isArray(sp.registeredTooling) ? sp.registeredTooling.map(clean).filter(Boolean) : [];
       }
       specsLoaded = true;
-      refreshLocks();
+      refreshLocks(); refreshPartNames();
       $("product-list").innerHTML = [...new Set(products.map((p) => p.productName))].map((n) => `<option value="${esc(n)}"></option>`).join("");
       $("part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
     } catch {}
@@ -919,6 +967,7 @@
     const blkEl = el.closest("[data-block]"), rowEl = el.closest("[data-row]");
     const i = +blkEl.dataset.block, blk = blocks[i], row = blk.rows[+rowEl.dataset.row];
     row[el.dataset.k] = el.value; blk.touched = true; scheduleSave();
+    if (el.dataset.k === "partNo") { const t = rowEl.querySelector(".part-name"); if (t) t.innerHTML = partNameHtml(el.value); }
     if (el.dataset.k === "partNo" && e.type === "change") {
       const sp = productForPart(el.value);
       if (sp) { row.cavity = String(num(sp.cavityQty) || 1); const c = rowEl.querySelector('[data-k="cavity"]'); if (c) { c.value = row.cavity; c.classList.remove("auto-filled"); void c.offsetWidth; c.classList.add("auto-filled"); } }

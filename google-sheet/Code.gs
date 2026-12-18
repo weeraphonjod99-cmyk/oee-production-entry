@@ -699,6 +699,9 @@ function doGet(e) {
     if (action === "toolingRegistry") {
       return jsonResponse({ ok: true, tooling: getToolingRegistryList_() });
     }
+    if (action === "repairProductNames") {
+      return jsonResponse({ ok: true, result: repairProductNamesAction_(e.parameter || {}) });
+    }
     if (action === "partSpecs") {
       return jsonResponse({ ok: true, parts: getMachinePartSpecs_(e.parameter || {}) });
     }
@@ -1099,7 +1102,7 @@ function pruneRoleNotifications(sheet, now) {
 }
 
 function appendLog(payload) {
-  payload = canonicalizeSubmissionParts_(payload || {});
+  payload = withProductName_(canonicalizeSubmissionParts_(payload || {}));
   // At the end of a report slot many machines send at once and queue for this lock: wait up to 90 s
   // (was 30 s, which ran out as "Lock timeout" on busy slots). The page also retries a lock timeout.
   const lock = LockService.getScriptLock();
@@ -7155,7 +7158,9 @@ function buildMachinePartSpecs_(rows, layout, registry) {
     const step = layout.hasStep ? String(row[layout.step - 1] || "-").trim() || "-" : "-";
     const toolingNo = layout.toolingNo ? String(row[layout.toolingNo - 1] || "").trim() : "";
     const cavityQty = numberValue(row[layout.cavityQty - 1]);
-    const productName = String(row[layout.productName - 1] || "").trim();
+    const typedName = String(row[layout.productName - 1] || "").trim();
+    // A Part No. typed as the product name is not a name (it would be offered again as one).
+    const productName = productNameMissing_(typedName, partNo) ? "" : typedName;
     let part = byPart[key];
     if (!part) part = byPart[key] = { partNo: partNo, productName: productName, step: step, toolingNo: toolingNo, machineSpeed: speed, cavityQty: cavityQty, lastDate: date, combos: {} };
     else if (!date || !part.lastDate || date >= part.lastDate) Object.assign(part, { partNo: partNo, productName: productName || part.productName, step: step, toolingNo: toolingNo, machineSpeed: speed, cavityQty: cavityQty, lastDate: date || part.lastDate });
