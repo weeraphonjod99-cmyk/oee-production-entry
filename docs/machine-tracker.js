@@ -274,6 +274,7 @@
           <header><h4>ผลผลิตเทียบเป้าหมาย <span>Output vs target</span></h4><span class="mt-legend"><i class="mt-key-bar"></i>ผลผลิตจริง <i class="mt-key-tcol"></i>เป้าหมาย <i class="mt-key-chip"></i>% ถึงเป้า</span></header>
           ${outputChart(width, keys, series, state.period, cur)}
         </section>
+        <div class="mt-part-search-slot"></div>
         <div class="mt-chart-row">
           <section class="mt-chart"><header><h4>OEE <span>ประสิทธิภาพ</span></h4><span class="mt-legend"><i class="mt-key-line mt-s2"></i>OEE <i class="mt-key-line mt-s1"></i>เดินเครื่อง / A <i class="mt-key-line mt-s4"></i>ความเร็ว / P <i class="mt-key-line mt-s3"></i>คุณภาพ / Q <i class="mt-key-ref"></i>85%</span></header>${oeeChart(width / 2 - 8, keys, series, state.period, cur)}</section>
           <section class="mt-chart"><header><h4>เวลาผลิตจริงเทียบเวลาหยุด <span>ชั่วโมง</span></h4><span class="mt-legend"><i class="mt-key-bar mt-run"></i>เดินเครื่อง <i class="mt-key-bar mt-down"></i>หยุด</span></header>${timeChart(width / 2 - 8, keys, series, state.period, cur)}</section>
@@ -306,6 +307,8 @@
         </tbody></table></div>` : `<p class="pd-empty">ไม่มีการผลิตในช่วงเวลานี้</p>`}
       </section>`;
     body.querySelectorAll(`.mt-col[data-i="${cur}"]`).forEach((el) => el.classList.add("is-current"));
+    // Part production search (part-production-search.js) under the output chart.
+    globalThis.__JRTL_PART_SEARCH__?.mount(body.querySelector(".mt-part-search-slot"));
     root._view = { keys, series, period: state.period, machine: state.machine };
     const endInput = root.querySelector(".mt-end");
     endInput.value = end; endInput.max = h.today();
