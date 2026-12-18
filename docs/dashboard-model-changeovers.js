@@ -4,8 +4,10 @@
   // Two dashboard panels under "การเปลี่ยนรุ่นและการบำรุงรักษา / Changeovers & maintenance":
   //  - #mr-daily-model-changeover: changeovers per machine on one date (ranked bars).
   //  - #mr-changeover-trends: changeover counts by month, week and day for a chosen month.
-  // A changeover is a production record with changeoverMinutes > 0. Both panels follow the
-  // shift selected in the all-machine daily report above them. All text is Thai / English.
+  // A changeover (mold change) is a change of Part No. on a machine within a production day: the machine's
+  // records of the day are put in order (day shift before night shift, then the time they were entered) and
+  // every switch to another Part No. counts once. Time is the changeover minutes recorded on those records.
+  // Both panels follow the shift selected in the all-machine daily report above them. All text is Thai / English.
   const reportSelector = ".mr-all-machine-daily-report";
   const TH_MONTH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
   const EN_MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -29,6 +31,33 @@
     const [y, m, d] = iso.split("-").map(Number);
     return d + " " + TH_MONTH[m - 1] + " " + String(y + 543).slice(-2) + " / " + d + " " + EN_MONTH[m - 1] + " " + y;
   };
+  const partKey = row => String(row?.partNo || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
+  const orderKey = row => String(row?.submittedAt || row?.recordDate && (row.recordDate + " " + (row.recordTime || "")) || row?.id || "");
+  // One entry per machine and production day: Part No. switches, recorded changeover minutes and the run of parts.
+  let mdCache = { src: null, shift: null, list: [] };
+  function machineDays(logs, shift) {
+    if (mdCache.src === logs && mdCache.shift === shift && mdCache.len === logs.length) return mdCache.list;
+    const groups = new Map();
+    for (const row of logs) {
+      const date = String(row?.date || "").slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      const sh = shiftOf(row);
+      if (shift !== "all" && sh !== shift) continue;
+      const k = nameOf(row) + "\u0000" + date;
+      if (!groups.has(k)) groups.set(k, { machine: nameOf(row), date, rows: [] });
+      groups.get(k).rows.push(row);
+    }
+    const rank = { day: 0, other: 1, night: 2 };
+    const list = [...groups.values()].map(g => {
+      g.rows.sort((a, b) => rank[shiftOf(a)] - rank[shiftOf(b)] || orderKey(a).localeCompare(orderKey(b)));
+      const seq = [];
+      for (const row of g.rows) { const k = partKey(row); if (k && (!seq.length || seq[seq.length - 1].k !== k)) seq.push({ k, part: String(row.partNo).trim() }); }
+      const minutes = g.rows.reduce((t, row) => t + (Number(row.changeoverMinutes) > 0 ? Number(row.changeoverMinutes) : 0), 0);
+      return { machine: g.machine, date: g.date, changes: Math.max(0, seq.length - 1), minutes, parts: seq.map(x => x.part) };
+    });
+    mdCache = { src: logs, shift, len: logs.length, list };
+    return list;
+  }
   const minutesText = minutes => minutes >= 120 ? num(minutes / 60, 1) + " ชม. / h" : num(minutes) + " นาที / min";
   const logsSource = () => Array.isArray(globalThis.__JRTL_WEEKLY_REPORT_SOURCE__) && globalThis.__JRTL_WEEKLY_REPORT_SOURCE__.length
     ? globalThis.__JRTL_WEEKLY_REPORT_SOURCE__
@@ -200,16 +229,14 @@
     const todayIso = today();
     const monthKey = year + "-" + mm + "-";
 
-    const counts = new Map(), minutesByDay = new Map(), byMachine = new Map();
-    for (const row of logs) {
-      const date = String(row?.date || "").slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number(date.slice(0, 4)) !== year) continue;
-      if (shift !== "all" && shiftOf(row) !== shift) continue;
-      const minutes = Number(row.changeoverMinutes) || 0;
-      if (minutes <= 0) continue;
-      counts.set(date, (counts.get(date) || 0) + 1);
-      minutesByDay.set(date, (minutesByDay.get(date) || 0) + minutes);
-      if (date.startsWith(monthKey)) { const m = nameOf(row), it = byMachine.get(m) || { count: 0, minutes: 0 }; it.count++; it.minutes += minutes; byMachine.set(m, it); }
+    const counts = new Map(), minutesByDay = new Map(), byMachine = new Map(), runsByDay = new Map();
+    for (const md of machineDays(logs, shift)) {
+      const date = md.date;
+      if (Number(date.slice(0, 4)) !== year || (!md.changes && !md.minutes)) continue;
+      counts.set(date, (counts.get(date) || 0) + md.changes);
+      minutesByDay.set(date, (minutesByDay.get(date) || 0) + md.minutes);
+      if (md.changes) { if (!runsByDay.has(date)) runsByDay.set(date, []); runsByDay.get(date).push(md); }
+      if (date.startsWith(monthKey) && md.changes) { const it = byMachine.get(md.machine) || { count: 0, minutes: 0 }; it.count += md.changes; it.minutes += md.minutes; byMachine.set(md.machine, it); }
     }
     const signature = JSON.stringify([picker.value, shift, todayIso, metric, [...counts]]);
     if (panel.dataset.signature === signature) return;
@@ -237,7 +264,9 @@
       const key = monthKey + String(index + 1).padStart(2, "0");
       const c = counts.get(key) || 0, m = minutesByDay.get(key) || 0;
       const dow = new Date(Date.UTC(year, monthIndex, index + 1)).getUTCDay();
-      return { label: String(index + 1), value: valueOf(c, m), count: c, title: dateName(key) + (dow === 0 ? " · อาทิตย์ / Sun" : ""), lines: lines(c, m), future: key > todayIso, weekend: dow === 0, today: key === todayIso, sel: key === selectedDate };
+      const runs = (runsByDay.get(key) || []).sort((a, b) => b.changes - a.changes || a.machine.localeCompare(b.machine, undefined, { numeric: true }));
+      const detail = runs.slice(0, 8).map(r => r.machine + ": " + r.parts.join(" → ")).concat(runs.length > 8 ? ["+" + (runs.length - 8) + " เครื่อง / machines"] : []);
+      return { label: String(index + 1), value: valueOf(c, m), count: c, title: dateName(key) + (dow === 0 ? " · อาทิตย์ / Sun" : ""), lines: lines(c, m).concat(detail), future: key > todayIso, weekend: dow === 0, today: key === todayIso, sel: key === selectedDate };
     });
 
     const monthTotal = sumWhere(counts, d => d.startsWith(monthKey));
@@ -278,7 +307,7 @@
     const topMax = Math.max(1, ...top.map(([, v]) => valueOf(v.count, v.minutes)));
     panel.querySelector('[data-period="top"]').innerHTML = `<header><h4>เครื่องที่เปลี่ยนรุ่นมากสุด / Top machines</h4><span>${monthName(year, monthIndex)}</span></header><p>8 อันดับแรก · ${unit} / Top 8</p>` +
       (top.length ? `<div class="mco-top">${top.map(([name, v]) => { const val = valueOf(v.count, v.minutes); return `<div title="${esc(name + ": " + num(v.count) + " ครั้ง / times · " + minutesText(v.minutes))}"><strong>${esc(name)}</strong><em><i style="width:${val / topMax * 100}%"></i></em><b>${tv(val)}</b></div>`; }).join("")}</div>` : '<p class="mco-empty">ไม่มีการเปลี่ยนรุ่นในเดือนนี้ / No changeovers this month</p>');
-    panel.querySelector(".mco-note").textContent = "นับรายการผลิตที่มีเวลาเปลี่ยนรุ่นมากกว่า 0 นาที · " + shiftLabel(shift) + " · เส้นประ = ค่าเฉลี่ยต่อวันถึงวันนี้ / Counts records with changeover time over 0 min · dashed line = daily average to date";
+    panel.querySelector(".mco-note").textContent = "นับ 1 ครั้งทุกครั้งที่เครื่องเปลี่ยน Part No. ภายในวัน (เรียงกะเช้า → กะดึก ตามเวลาที่บันทึก) · เวลา = นาทีเปลี่ยนรุ่นที่บันทึก · " + shiftLabel(shift) + " · เส้นประ = ค่าเฉลี่ยต่อวันถึงวันนี้ / Counts 1 each time a machine switches Part No. within the day (day shift → night shift, in entry order); time = recorded changeover minutes · dashed line = daily average to date";
   }
 
   let dailySection = null; // the per-day card, kept detached (see below)
