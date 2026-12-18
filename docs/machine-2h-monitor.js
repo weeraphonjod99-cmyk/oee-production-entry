@@ -97,6 +97,14 @@
     return own.length ? { rate: pick(own).r, other: false } : { rate: pick(all).r, other: true };
   }
 
+  // Sorting target: the part's KPI 85% rate on a "Sorting …" line of Production Capacity (pieces per minute).
+  // "2567475-AD 1/3" style names also try the Part No. without the trailing set number.
+  function sortingRate(partNo) {
+    const keys = [capKey(partNo), capKey(String(partNo || "").replace(/\s*\d+\s*\/\s*\d+\s*$/, ""))];
+    for (const k of keys) { const hit = (capacity?.get(k) || []).find((x) => x.m.startsWith("SORTING")); if (hit) return hit.r; }
+    return null;
+  }
+
   const base = (shift) => shift === "night" ? 1200 : 480;
   // Report slots (shift-slots.js): 08:00–10:00, 10:00–12:00, 13:00–15:00, 15:00–17:00, 17:30–20:00 and the night mirror.
   const SLOTS = window.JRTL_SHIFT_SLOTS;
@@ -219,10 +227,15 @@
     for (const r of sorting) {
       // A person is their employee ID with their name (two people can share a name, one person a group).
       const g = `${clean(r.employeeName) || "ไม่ระบุชื่อ / No name"}${clean(r.employeeId) ? ` · ${clean(r.employeeId)}` : ""}`;
-      if (!groups.has(g)) groups.set(g, SLOTS.slots(shift).map((sl) => ({ binFrom: sl.binFrom, to: sl.to, label: sl.label, ot: sl.i === SLOTS.COUNT - 1, rows: 0, sorted: 0, good: 0, ng: 0, parts: new Set(), users: new Set(), problems: [] })));
+      if (!groups.has(g)) groups.set(g, SLOTS.slots(shift).map((sl) => ({ binFrom: sl.binFrom, to: sl.to, label: sl.label, ot: sl.i === SLOTS.COUNT - 1, rows: 0, sorted: 0, good: 0, ng: 0, target: 0, noTarget: 0, parts: new Set(), users: new Set(), problems: [] })));
       const at = SLOTS.place(r, shift).sort((a, b) => b.frac - a.frac)[0]; if (!at) continue;
       const c = groups.get(g)[at.i];
       c.rows++; c.sorted += num(r.sortedQty); c.good += num(r.goodQty); c.ng += num(r.ngQty);
+      // Target = KPI 85% pieces per minute × the minutes of this part row (sorted pieces are compared with it).
+      const clk = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || "")); return m ? +m[1] * 60 + +m[2] : null; };
+      const a0 = clk(r.startTime), z0 = clk(r.endTime), span = a0 === null || z0 === null ? 0 : (z0 - a0 + 1440) % 1440;
+      const rate = sortingRate(r.partNo), mins = num(r.minutes) || span;
+      if (rate && mins) c.target += rate * mins; else c.noTarget++;
       if (clean(r.partNo)) c.parts.add(clean(r.partNo)); if (clean(r.sortingGroup)) c.users.add(clean(r.sortingGroup));
       for (const t of [r.problem, r.ngReason]) if (clean(t) && !c.problems.includes(clean(t))) c.problems.push(clean(t));
     }
@@ -235,14 +248,16 @@
       [...groups].sort((a, b) => a[0].localeCompare(b[0], "th")).map(([g, cells]) => {
         cells.forEach((c) => { c.state = stateOf(c, date, shift); });
         const s = cells.reduce((a, c) => a + c.sorted, 0), gd = cells.reduce((a, c) => a + c.good, 0), n = cells.reduce((a, c) => a + c.ng, 0);
+        const tg = cells.reduce((a, c) => a + c.target, 0), tgSorted = cells.reduce((a, c) => a + (c.target ? c.sorted : 0), 0);
+        const pctTxt = (got, t) => t ? `${Math.round(got / t * 100)}%` : "";
         const users = [...new Set(cells.flatMap((c) => [...c.users]))], last = [...cells].reverse().find((c) => c.parts.size);
         const missing = cells.some((c) => c.state === "missing");
         const link = new URL("./sorting-entry.html", location.href); Object.entries({ group: users[0] || "", date, shift, view: "1" }).forEach(([k, v]) => link.searchParams.set(k, v));
         return `<a class="mon-row mon-sort-row mon-${missing ? "bad" : "good"}" href="${esc(link.href)}" target="_blank" rel="noopener" title="เปิดรายงานคัดงานของกลุ่มนี้ / Open this group's sorting report">
           <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(g.split(" · ")[0])}</b>${users.length ? `<small class="mon-row-users">กลุ่ม / Group: ${esc(users.join(", "))}</small>` : ""}<small>${esc(last ? [...last.parts].join(" + ") : "—")}</small></span>${whoHtml([{ name: g.split(" · ")[0], id: g.split(" · ")[1] || "" }])}</span>
-          <span class="mon-row-total"><b>${fmt(s)}</b><small>ดี / Good ${fmt(gd)}</small><em class="${n ? "mon-sort-ng" : ""}">NG ${fmt(n)}${s ? ` · ${(n / s * 100).toFixed(1)}%` : ""}</em></span>
-          ${cells.map((c) => `<span class="mon-cell mon-state-${c.state} mon-${c.rows ? "good" : "none"}" title="${esc(`${c.label} · คัด / Sorted ${fmt(c.sorted)} · ดี / Good ${fmt(c.good)} · NG ${fmt(c.ng)}${c.parts.size ? ` · ${[...c.parts].join(", ")}` : ""}${c.users.size ? ` · กลุ่ม / Group ${[...c.users].join(", ")}` : ""}${c.problems.length ? "\n" + c.problems.join("; ") : ""}`)}">${c.rows
-            ? `<b>${fmt(c.sorted)}</b><small>NG ${fmt(c.ng)}${c.sorted ? ` · ${(c.ng / c.sorted * 100).toFixed(1)}%` : ""}</small>${c.problems.length ? `<span class="mon-why-note">⚠ ${esc(c.problems[0])}</span>` : ""}`
+          <span class="mon-row-total"><b>${fmt(s)}</b><small>ดี / Good ${fmt(gd)}</small><em class="${n ? "mon-sort-ng" : ""}">NG ${fmt(n)}${s ? ` · ${(n / s * 100).toFixed(1)}%` : ""}</em><i class="mon-sort-tgt mon-tgt-${tone(tg ? tgSorted / tg : null)}">${tg ? `เป้า / Target ${fmt(Math.round(tg))} · ${pctTxt(tgSorted, tg)}` : capacity ? "ไม่มีเป้า / No target" : "เป้า… / Target…"}</i></span>
+          ${cells.map((c) => `<span class="mon-cell mon-state-${c.state} mon-${c.rows ? (c.target ? tone(c.sorted / c.target) : "good") : "none"}" title="${esc(`${c.label} · คัด / Sorted ${fmt(c.sorted)}${c.target ? ` · เป้า / Target ${fmt(Math.round(c.target))} (${pctTxt(c.sorted, c.target)})` : " · ไม่มีเป้าใน Production Capacity / No target in Production Capacity"} · ดี / Good ${fmt(c.good)} · NG ${fmt(c.ng)}${c.parts.size ? ` · ${[...c.parts].join(", ")}` : ""}${c.users.size ? ` · กลุ่ม / Group ${[...c.users].join(", ")}` : ""}${c.problems.length ? "\n" + c.problems.join("; ") : ""}`)}">${c.rows
+            ? `<b>${fmt(c.sorted)}</b>${c.target ? `<small class="mon-sort-cell-tgt">เป้า / Tgt ${fmt(Math.round(c.target))} · ${pctTxt(c.sorted, c.target)}</small>` : (capacity ? `<small class="mon-sort-cell-tgt">ไม่มีเป้า / No target</small>` : "")}<small>NG ${fmt(c.ng)}${c.sorted ? ` · ${(c.ng / c.sorted * 100).toFixed(1)}%` : ""}</small>${c.problems.length ? `<span class="mon-why-note">⚠ ${esc(c.problems[0])}</span>` : ""}`
             : c.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : c.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : c.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`).join("")}
         </a>`;
       }).join("");
