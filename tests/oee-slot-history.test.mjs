@@ -111,10 +111,10 @@ test("backfill previews by default and writes only with apply=1", () => {
 test("tabs=1 adds the columns to every machine tab, history or not", () => {
   const app = backend();
   const sheet = setup(app, []);
-  const other = { getName: () => "Summary" };
+  const other = { getName: () => "submit_history" };
   sheet.getName = () => "CNC-C1";
   app.getWorkbook = () => ({ getSheets: () => [sheet, other] });
-  app.isOeeDataSheet = s => s === sheet;
+  app.isOeeDataSheet = () => true;
   const preview = app.backfillOeeSlotHistoryAction_({ date: "2026-12-18", tabs: "1" });
   assert.deepEqual([preview.tabs.total, preview.tabs.missing, preview.tabs.added], [1, 1, 0]);
   assert.equal(sheet.getLastColumn(), header.length);
