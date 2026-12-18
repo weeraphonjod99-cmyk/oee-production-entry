@@ -156,6 +156,8 @@
           res.prev[k] = st[k];
           if (r[k] === "" || r[k] == null) { res[k] = 0; return; }
           const v = num(r[k]);
+          // A running total of 0 is "nothing made in this block", not a counter that went backwards.
+          if (cum && v === 0) { res[k] = 0; return; }
           if (cum) { res[k] = v - st[k]; if (res[k] < 0 && !res.err) res.err = `${k === "good" ? "งานดี" : k.toUpperCase()} สะสม ${fmt(v)} น้อยกว่ายอดก่อนหน้า ${fmt(st[k])} / total is lower than the previous total — ถ้าเริ่มนับใหม่ ให้เลือก “ยอดของช่วงนี้” / if the count restarted, switch to “This block only”`; st[k] = v; }
           else { res[k] = v; st[k] += v; }
         });
