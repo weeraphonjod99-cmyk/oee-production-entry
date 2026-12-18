@@ -288,7 +288,7 @@
       if (ans.record?.photoError) {
         // Record saved, photos not: keep them on the form so the next Save sends them again.
         clearSign(); renderPhotos(); setSaveLabel(); saveDraft();
-        setMsg(`⚠️ บันทึกใบซ่อมแล้ว แต่ยังเก็บรูปไม่ได้ (${photos.length} รูปยังอยู่ในฟอร์ม) — ผู้ดูแลต้องอนุญาต Google Drive ใน Apps Script (ฟังก์ชัน setupRepairPhotos) แล้วกดบันทึกอีกครั้ง / Repair saved, but the photos were not stored (${photos.length} still on the form) — an admin must allow Google Drive in Apps Script (setupRepairPhotos), then press Save again`, "error");
+        setMsg(`⚠️ บันทึกใบซ่อมแล้ว แต่ยังเก็บรูปไม่ได้ (${photos.length} รูปยังอยู่ในฟอร์ม) — ผู้ดูแลต้องอนุญาต Google Drive ใน Apps Script (ฟังก์ชัน setupRepairPhotos) แล้วกดบันทึกอีกครั้ง / Repair saved, but the photos were not stored (${photos.length} still on the form) — an admin must allow Google Drive in Apps Script (setupRepairPhotos), then press Save again${ans.record.photoError ? ` · ${ans.record.photoError}` : ""}`, "error");
         await loadList();
         return;
       }
