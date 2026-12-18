@@ -63,6 +63,7 @@ function updateTimeSheetSubmissionInPlace_(p) {
     if (log.workMinutes < 0) throw new Error('เวลารวมไม่ถูกต้อง');
     log.timeSlots = Number(log.minutesPerSlot) > 0 ? roundNumber(log.workMinutes / Number(log.minutesPerSlot)) : log.timeSlots;
     log.machineSpeed = Number(p.machineSpeed || log.machineSpeed); log.productName = String(p.productName || log.productName);
+    if (Number(p.cavityQty) > 0) log.cavityQty = Number(p.cavityQty); // a corrected cavity reaches the OEE row
     log.entryUser = String(p.entryUser); log.updatedAt = new Date().toISOString();
     var changed = Object.assign({}, p, { submittedAt: new Date().toISOString() });
     old.slice().reverse().forEach(function(x) { timeSheet.deleteRow(x.row); });
