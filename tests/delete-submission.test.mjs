@@ -71,3 +71,20 @@ test("a round finds its shift total when the total keeps another spelling of the
   assert.equal(found.log.goodQty, 240);
   assert.equal(app.findSubmissionLog_(logs, { ...first, partNo: "9999" }).row, -1);
 });
+
+test("an edit that changes the Part No. moves the round to the new part's total", () => {
+  const app = backend();
+  vm.runInContext(readFileSync(new URL("../google-sheet/PartSpellingCleanup.gs", import.meta.url), "utf8"), app);
+  const rows = [iv("r1", "22:00", "00:00", "A", 120, 0)].map((r) => { r[2] = "night"; r[14] = "v1"; return r; });
+  app.ensureSheet = () => ({ getDataRange: () => ({ getValues: () => [H, ...rows] }), getRange: () => ({ getDisplayValue: () => "v1" }) });
+  const calls = [];
+  app.removeSubmissionRows_ = (id, by) => calls.push(["remove", id, by]);
+  app.appendLog = (p) => { calls.push(["append", p.id, p.partNo, p.goodQty]); return { partNo: p.partNo }; };
+  const edit = { id: "r1", entryUser: "นายจีรพล (69128)", date: "2026-12-17", shift: "night", machineName: "2# MHS-80T", machineId: "",
+    partNo: "P2", step: "-", goodQty: 120, ngQty: 0, testQty: 0, expectedSubmittedAt: "v1", blockRows: [],
+    timeIntervals: [{ start: "22:00", end: "00:00", code: "A", minutes: 120, partNo: "P2" }] };
+  const out = app.updateTimeSheetSubmission_(edit);
+  assert.deepEqual(J(calls), [["remove", "r1", "นายจีรพล (69128)"], ["append", "r1", "P2", 120]]);
+  assert.equal(out.partNo, "P2");
+});
+function J(x) { return JSON.parse(JSON.stringify(x)); }
