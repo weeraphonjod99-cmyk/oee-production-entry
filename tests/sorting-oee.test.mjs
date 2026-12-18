@@ -118,3 +118,17 @@ test("the sync action previews without writing, then writes the reports already 
   assert.equal(rows.length, 2);
   assert.deepEqual(rows[1].slice(0, 3), ["2026-12-16", "ดึก", "NCN532"]);
 });
+
+test("the parts' production date is saved and goes to Sorting_OEE column H; a new date starts a new row", () => {
+  const { context, oee } = backend();
+  send(context, { submissionId: "srt-md-s0", block: "08:00–10:00", rows: [{ partNo: "TM-755A-1", sortedQty: 100, madeDate: "2026-12-15" }] });
+  send(context, { submissionId: "srt-md-s1", block: "10:00–12:00", rows: [{ partNo: "TM-755A-1", sortedQty: 50, madeDate: "2026-12-15", start: "10:00", end: "11:00" }, { partNo: "TM-755A-1", sortedQty: 60, madeDate: "2026-12-16", start: "11:00", end: "12:00" }] });
+  const saved = context.getSortingBlocks_({ date: "2026-12-17", shift: "day" });
+  assert.deepEqual(saved.map((r) => r.madeDate), ["2026-12-15", "2026-12-15", "2026-12-16"]);
+  const rows = rowsOf(oee);
+  assert.deepEqual(rows.slice(1).map((r) => [r[4], r[5], r[7], r[9]]), [["08:00", "11:00", "2026-12-15", 150], ["11:00", "12:00", "2026-12-16", 60]]);
+  assert.throws(() => send(context, { submissionId: "srt-md-s2", block: "13:00–15:00", rows: [{ partNo: "X", sortedQty: 1, madeDate: "15/12" }] }), /production date/);
+  // Without a date the cell keeps "-".
+  send(context, { submissionId: "srt-md-s3", block: "15:00–17:00", rows: [{ partNo: "SB-068C-1", sortedQty: 5 }] });
+  assert.equal(rowsOf(oee)[3][7], "-");
+});

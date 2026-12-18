@@ -4,13 +4,21 @@ const SORTING_SHEET = "sorting_blocks";
 const SORTING_HEADERS = [
   "submissionId", "productionDate", "shift", "sortingGroup", "block", "startTime", "endTime",
   "partNo", "productName", "sortedQty", "goodQty", "ngQty", "ngReason", "workers", "minutes",
-  "problem", "employeeId", "employeeName", "submittedAt", "updatedAt", "note", "photoIds",
+  "problem", "employeeId", "employeeName", "submittedAt", "updatedAt", "note", "photoIds", "madeDate",
 ];
 const SORTING_MAX_PHOTOS_ = 6;
 const SORTING_NUMBER_HEADERS_ = { sortedQty: true, goodQty: true, ngQty: true, workers: true, minutes: true };
 
 function sortingText_(value, max) {
   return String(value == null ? "" : value).replace(/\s+/g, " ").trim().slice(0, max || 200);
+}
+
+// Date the parts were made (stamped / welded) — YYYY-MM-DD or blank.
+function sortingMadeDate_(value, row) {
+  const t = String(value == null ? "" : value).trim();
+  if (!t) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || isNaN(new Date(t + "T00:00:00Z").getTime())) throw new Error("แถว " + row + ": วันที่ผลิตงานไม่ถูกต้อง / Row " + row + ": invalid production date");
+  return t;
 }
 
 function sortingNumber_(value, label) {
@@ -70,7 +78,7 @@ function validateSortingBlock_(p) {
     }
     return {
       submissionId: submissionId, productionDate: date, shift: shift, sortingGroup: group, block: m[1] + "–" + m[2],
-      startTime: start, endTime: end, partNo: partNo, productName: sortingText_(r.productName, 150),
+      startTime: start, endTime: end, partNo: partNo, productName: sortingText_(r.productName, 150), madeDate: sortingMadeDate_(r.madeDate, i + 1),
       sortedQty: sorted, goodQty: good, ngQty: ng, ngReason: sortingText_(r.ngReason, 200),
       workers: sortingNumber_(r.workers, "workers"), minutes: Math.min(720, sortingNumber_(r.minutes == null || r.minutes === "" ? minutes : r.minutes, "minutes")),
       problem: problem, note: note, photoIds: keep.join("\n"), employeeId: sortingText_(p.employeeId, 40), employeeName: employeeName,

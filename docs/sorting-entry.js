@@ -161,7 +161,17 @@
   const sendIdOf = (i) => { const id = subId($("date").value, $("shift").value, i), subs = subsIn(i);
     if (subs.some((l) => l[0].submissionId === id)) return id;
     return subs.length === 1 ? subs[0][0].submissionId : subs.length ? null : id; };
-  const emptyRow = (start = "", end = "") => ({ start, end, partNo: "", sortedQty: "", ngQty: "", goodQty: "", ngReason: "", workers: "" });
+  const emptyRow = (start = "", end = "") => ({ start, end, partNo: "", sortedQty: "", ngQty: "", goodQty: "", ngReason: "", workers: "", madeDate: "" });
+  // Production date of the parts (stamped / welded): remembered per Part No. so the next row fills itself.
+  const MADE_KEY = "jrtl-sorting-made-dates-v1";
+  const madeMemory = () => { try { return JSON.parse(localStorage.getItem(MADE_KEY) || "{}"); } catch { return {}; } };
+  const rememberMade = (rows) => { const m = madeMemory(); rows.forEach((r) => { if (r.partNo && r.madeDate) m[clean(r.partNo).toLowerCase()] = r.madeDate; }); try { localStorage.setItem(MADE_KEY, JSON.stringify(m)); } catch {} };
+  const madeFor = (part) => { const k = clean(part).toLowerCase(); if (!k) return "";
+    const hit = [...sent].reverse().find((r) => clean(r.partNo).toLowerCase() === k && isoMade(r.madeDate)); return hit ? isoMade(hit.madeDate) : madeMemory()[k] || ""; };
+  const isoMade = (v) => { const t = String(v || "").trim(), m = /^(\d{4}-\d{2}-\d{2})/.exec(t) || null; if (m) return m[1];
+    const d = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t); return d ? `${d[3]}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}` : ""; };
+  const madeLabel = (v) => { const d = isoMade(v); return d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : ""; };
+  const dayAfter = (d) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
   const clockMin = (t) => { const m = /^(\d{2}):(\d{2})$/.exec(String(t || "")); return m ? +m[1] * 60 + +m[2] : null; };
   // Minutes from the block's start (across midnight); each part row's time must sit inside the block.
   const offsetIn = (t, from) => { const m = clockMin(t); return m === null ? null : (m - from + 1440) % 1440; };
@@ -180,7 +190,7 @@
     const list = sentOf(i), [ds, de] = blocksOf($("shift").value)[i].label.split("–");
     const lbl = /^(\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2})$/.exec(String(list[0]?.block || ""));
     const bs = lbl ? lbl[1] : list[0]?.startTime || ds, be = lbl ? lbl[2] : list[0]?.endTime || de;
-    const saved = list.length ? { rows: list.map((r) => ({ start: r.startTime || bs, end: r.endTime || be, partNo: r.partNo, sortedQty: r.sortedQty, ngQty: r.ngQty, goodQty: r.goodQty, ngReason: r.ngReason, workers: r.workers || "" })),
+    const saved = list.length ? { rows: list.map((r) => ({ start: r.startTime || bs, end: r.endTime || be, partNo: r.partNo, sortedQty: r.sortedQty, ngQty: r.ngQty, goodQty: r.goodQty, ngReason: r.ngReason, workers: r.workers || "", madeDate: isoMade(r.madeDate) })),
       problem: list[0].problem || "", note: list[0].note || "", start: bs, end: be } : { rows: [emptyRow(ds, de)], problem: "", note: "", start: ds, end: de };
     const f = draft ? { ...saved, ...draft, start: draft.start || saved.start, end: draft.end || saved.end } : saved;
     // Drafts from before part rows had times take the block's time.
@@ -252,6 +262,7 @@
     return `<tr data-n="${n}">
       <td class="time" data-l="เวลา / Time"><span class="row-times"><input type="time" data-f="start" value="${esc(r.start || "")}" step="300" aria-label="เริ่ม / Start"><span>–</span><input type="time" data-f="end" value="${esc(r.end || "")}" step="300" aria-label="ถึง / End"></span></td>
       <td class="part" data-l="Part No."><input data-f="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="Part No." autocomplete="off"><span class="prod">${esc(productName(r.partNo))}</span></td>
+      <td class="made" data-l="วันที่ผลิตงาน / Made on"><input type="date" data-f="madeDate" value="${esc(isoMade(r.madeDate))}" max="${esc(dayAfter($("date").value || new Date().toISOString().slice(0, 10)))}" aria-label="วันที่ผลิตงาน (ปั๊ม/เชื่อม) / Production date (stamped/welded)" title="วันที่ปั๊ม/เชื่อมงานชุดนี้ / Date these parts were stamped or welded"></td>
       <td class="n" data-l="คัด / Sorted"><input data-f="sortedQty" type="number" min="0" inputmode="numeric" value="${esc(r.sortedQty)}"></td>
       <td class="n" data-l="NG"><input data-f="ngQty" type="number" min="0" inputmode="numeric" value="${esc(r.ngQty)}"></td>
       <td class="n" data-l="ดี / Good"><input data-f="goodQty" type="number" min="0" inputmode="numeric" value="${esc(good)}" placeholder="${auto === "" ? "" : fmt(auto)}"></td>
@@ -269,7 +280,7 @@
       const otherNote = others.length ? `<span class="sent-by others">คนอื่นในกลุ่มส่งช่วงนี้แล้ว / Others in the group sent this slot: ${esc(others.map((r) => `${r.employeeName}${r.employeeId ? ` (${r.employeeId})` : ""}`).join(", "))}</span>` : "";
       return `<article class="block state-${st}" data-i="${b.i}">
         <header><span class="times"><input type="time" data-t="start" data-prev="${esc(f.start)}" value="${esc(f.start)}" step="300" aria-label="เวลาเริ่ม / Start time"><span>–</span><input type="time" data-t="end" data-prev="${esc(f.end)}" value="${esc(f.end)}" step="300" aria-label="เวลาจบ / End time"><small class="time-hint">${f.start + "–" + f.end !== b.label ? `เดิม / Was ${b.label}` : "แก้เวลาได้ / Time editable"}</small></span><span class="chip ${cls}">${text}</span></header>
-        <table class="parts"><thead><tr><th>เวลา / Time</th><th>Part No.</th><th>คัด / Sorted</th><th>NG</th><th>ดี / Good</th><th>สาเหตุ NG / NG reason</th><th>คน / People</th><th></th></tr></thead>
+        <table class="parts"><thead><tr><th>เวลา / Time</th><th>Part No.</th><th title="วันที่ปั๊ม/เชื่อมงาน / Date stamped or welded">วันที่ผลิตงาน / Made on</th><th>คัด / Sorted</th><th>NG</th><th>ดี / Good</th><th>สาเหตุ NG / NG reason</th><th>คน / People</th><th></th></tr></thead>
         <tbody>${f.rows.map(rowHtml).join("")}</tbody></table>
         <button type="button" class="link-btn" data-add>+ เพิ่มงาน / Add part</button>
         <label class="problem">ปัญหาในช่วงนี้ / Problems in this block<textarea data-f="problem" maxlength="500" placeholder="เช่น รองานจากเครื่องปั๊ม ขาดคน / e.g. waiting for parts, short of people">${esc(f.problem)}</textarea></label>
@@ -330,6 +341,8 @@
     if (!rows.length) return setStatus("กรุณากรอกอย่างน้อย 1 งาน / Enter at least one part", "error");
     for (const r of rows) {
       if (!r.partNo) return setStatus("กรุณาระบุ Part No. ทุกแถว / Every row needs a Part No.", "error");
+      if (!r.madeDate) return setStatus(`${r.partNo}: กรุณาระบุวันที่ผลิตงาน (วันที่ปั๊ม/เชื่อม) / enter the production date (stamped/welded)`, "error");
+      if (r.madeDate > dayAfter($("date").value)) return setStatus(`${r.partNo}: วันที่ผลิตงานต้องไม่เกินวันที่คัด / production date cannot be after the sorting date`, "error");
       if (!num(r.sortedQty) && !num(r.goodQty)) return setStatus(`${r.partNo}: กรุณากรอกจำนวนที่คัด / enter the quantity sorted`, "error");
       const sortedQ = num(r.sortedQty) || num(r.goodQty) + num(r.ngQty);
       if (r.goodQty !== "" && num(r.goodQty) + num(r.ngQty) > sortedQ) return setStatus(`${r.partNo}: ดี + NG มากกว่าจำนวนที่คัด / good + NG is more than sorted`, "error");
@@ -351,7 +364,7 @@
         keepPhotoIds: ph.keep, photos: ph.add,
         rows: rows.map((r) => ({ ...r, productName: productName(r.partNo) })),
       } });
-      writeDraft(i, null); photoState.delete(photoKey(i));
+      rememberMade(rows); writeDraft(i, null); photoState.delete(photoKey(i));
       const sync = ans.saved && ans.saved.oeeSync;
       setStatus(`ส่ง ${b.label} แล้ว / Sent ✔${sync && sync.ok ? " · ลง Google Sheet (Sorting_OEE) แล้ว / Saved to Sorting_OEE" : sync ? ` · ยังลง Sorting_OEE ไม่ได้ / Not copied to Sorting_OEE (${sync.error})` : ""}`, "success");
       await loadSent();
@@ -431,11 +444,11 @@
     const body = blocksOf(shift).map((b) => {
       // The shift report holds the whole group: every person's report in the slot, one under the other.
       const subs = subsIn(b.i, sent), total = subs.reduce((a, l) => a + l.length, 0);
-      if (!total) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="9">— ไม่มีรายงาน / No report —</td></tr>`;
+      if (!total) return `<tr class="empty"><td class="blk">${b.label}</td><td colspan="10">— ไม่มีรายงาน / No report —</td></tr>`;
       return subs.map((list, k) => {
         const lbl = list[0].block ? String(list[0].block).replace("-", "–") : b.label, pics = String(list[0].photoIds || "").split(/\n+/).filter(Boolean);
         const extra = `${list[0].note ? `<div class="nt">หมายเหตุ / Note: ${esc(list[0].note)}</div>` : ""}${pics.length ? `<div class="pics">${pics.map((id) => `<img src="${esc(photoSrc(id, 200))}" alt="">`).join("")}</div>` : ""}`;
-        return list.map((r, n) => `<tr>${k === 0 && n === 0 ? `<td class="blk" rowspan="${total}">${lbl}</td>` : ""}<td>${esc(r.startTime || "")}–${esc(r.endTime || "")}</td><td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}${extra}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
+        return list.map((r, n) => `<tr>${k === 0 && n === 0 ? `<td class="blk" rowspan="${total}">${lbl}</td>` : ""}<td>${esc(r.startTime || "")}–${esc(r.endTime || "")}</td><td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td>${madeLabel(r.madeDate) || "—"}</td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td class="n">${r.workers ? fmt(r.workers) : ""}</td>${n === 0 ? `<td rowspan="${list.length}">${esc(r.problem || "")}${extra}</td><td rowspan="${list.length}">${esc(r.employeeName)}<small> ${esc(r.employeeId || "")}</small></td>` : ""}</tr>`).join("");
       }).join("");
     }).join("");
     const parts = [...new Set(sent.map((r) => r.partNo))].map((p) => { const l = sent.filter((r) => r.partNo === p); return [p, l[0].productName || "", sum(l, "sortedQty"), sum(l, "goodQty"), sum(l, "ngQty")]; });
@@ -452,8 +465,8 @@
       <div class="hd"><div><h1>ใบรายงานคัดงานประจำกะ / Sorting Shift Report</h1><p>แผนกคัดงาน / Sorting Section · JRTL-PS</p></div><div class="r"><b>${esc(group)}</b><p>พิมพ์ / Printed ${dateLabel(issued.date)} ${issued.time}</p></div></div>
       <div class="meta"><div><span>กลุ่ม / Group</span><b>${esc(group)}</b></div><div><span>วันที่ผลิต / Date</span><b>${dateLabel(date)}</b></div><div><span>กะ / Shift</span><b>${shiftLabel(shift)}</b></div><div><span>ผู้รายงาน / Reported by</span><b>${esc(people.join(", ") || "—")}</b></div></div>
       <div class="kp"><div><span>คัดแล้ว / Sorted</span><b>${fmt(S)}</b></div><div><span>งานดี / Good</span><b>${fmt(G)}</b></div><div><span>NG</span><b>${fmt(N)}</b></div><div><span>% NG</span><b>${S ? fmt(N / S * 100, 1) + "%" : "—"}</b></div></div>
-      <table><thead><tr><th>ช่วง / Block</th><th>เวลา / Time</th><th>Part No.</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th class="n">คน / People</th><th>ปัญหา / หมายเหตุ / รูป · Problems / Notes / Photos</th><th>ผู้รายงาน / Reported by</th></tr></thead><tbody>${body}</tbody>
-      <tfoot><tr><td colspan="3">รวมทั้งกะ / Shift total</td><td class="n">${fmt(S)}</td><td class="n">${fmt(G)}</td><td class="n">${fmt(N)}</td><td colspan="4"></td></tr></tfoot></table>
+      <table><thead><tr><th>ช่วง / Block</th><th>เวลา / Time</th><th>Part No.</th><th>วันที่ผลิตงาน / Made on</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th class="n">คน / People</th><th>ปัญหา / หมายเหตุ / รูป · Problems / Notes / Photos</th><th>ผู้รายงาน / Reported by</th></tr></thead><tbody>${body}</tbody>
+      <tfoot><tr><td colspan="4">รวมทั้งกะ / Shift total</td><td class="n">${fmt(S)}</td><td class="n">${fmt(G)}</td><td class="n">${fmt(N)}</td><td colspan="4"></td></tr></tfoot></table>
       <div class="two"><div><h2>สรุปตามงาน / By part</h2><table><thead><tr><th>Part No.</th><th>รุ่น / Product</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th></tr></thead><tbody>${parts.map(([p, n, s, g, x]) => `<tr><td>${esc(p)}</td><td>${esc(n)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td></tr>`).join("") || `<tr class="empty"><td colspan="5">—</td></tr>`}</tbody></table></div>
       <div><h2>สาเหตุ NG / NG reasons</h2><table><thead><tr><th>สาเหตุ / Reason</th><th class="n">ชิ้น / pcs</th></tr></thead><tbody>${Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${fmt(v)}</td></tr>`).join("") || `<tr class="empty"><td colspan="2">ไม่มี NG / No NG</td></tr>`}</tbody></table></div></div>
       ${report ? `<p class="closed">✔ ปิดกะและบันทึกโดย / Closed and saved by <b>${esc(report.closedByName)}${report.closedById ? ` (${esc(report.closedById)})` : ""}</b> · ${esc(stamp(report.closedAt))}${report.note ? ` · หมายเหตุ / Note: ${esc(report.note)}` : ""}</p>` : `<p class="closed open">ยังไม่ได้ปิดกะ / Shift not closed yet</p>`}
@@ -493,13 +506,13 @@
       const body = list.map((l) => {
         l.sort((a, b) => onLine(a.startTime, shift) - onLine(b.startTime, shift));
         const s = sum(l, "sortedQty"), g = sum(l, "goodQty"), n = sum(l, "ngQty");
-        return l.map((r, i) => `<tr>${i === 0 ? `<td rowspan="${l.length + 1}"><b>${esc(r.employeeName)}</b><br><small>${esc(r.employeeId || "")} · ${esc(r.sortingGroup)}</small></td>` : ""}<td>${esc(r.startTime || "")}–${esc(r.endTime || "")}</td><td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td>${esc([r.problem, r.note].filter(Boolean).join("; "))}</td></tr>`).join("")
-          + `<tr class="sub"><td colspan="2">รวม / Total</td><td class="n">${fmt(s)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(n)}${s ? ` (${fmt(n / s * 100, 1)}%)` : ""}</td><td colspan="2"></td></tr>`;
+        return l.map((r, i) => `<tr>${i === 0 ? `<td rowspan="${l.length + 1}"><b>${esc(r.employeeName)}</b><br><small>${esc(r.employeeId || "")} · ${esc(r.sortingGroup)}</small></td>` : ""}<td>${esc(r.startTime || "")}–${esc(r.endTime || "")}</td><td>${esc(r.partNo)}<small> ${esc(r.productName || "")}</small></td><td>${madeLabel(r.madeDate) || "—"}</td><td class="n">${fmt(r.sortedQty)}</td><td class="n">${fmt(r.goodQty)}</td><td class="n">${fmt(r.ngQty)}</td><td>${esc(r.ngReason || "")}</td><td>${esc([r.problem, r.note].filter(Boolean).join("; "))}</td></tr>`).join("")
+          + `<tr class="sub"><td colspan="3">รวม / Total</td><td class="n">${fmt(s)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(n)}${s ? ` (${fmt(n / s * 100, 1)}%)` : ""}</td><td colspan="2"></td></tr>`;
       }).join("");
       const S = sum(rows, "sortedQty"), G = sum(rows, "goodQty"), N = sum(rows, "ngQty");
       return `<h2>${shiftLabel(shift)} · ${fmt(list.length)} คน / people · คัด / Sorted ${fmt(S)} · ดี / Good ${fmt(G)} · NG ${fmt(N)}${S ? ` (${fmt(N / S * 100, 1)}%)` : ""}</h2>
-        <table><thead><tr><th>ผู้รายงาน / Reporter</th><th>เวลา / Time</th><th>Part No.</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th>ปัญหา / หมายเหตุ · Problems / Notes</th></tr></thead>
-        <tbody>${body || `<tr class="empty"><td colspan="8">— ไม่มีรายงาน / No report —</td></tr>`}</tbody></table>`;
+        <table><thead><tr><th>ผู้รายงาน / Reporter</th><th>เวลา / Time</th><th>Part No.</th><th>วันที่ผลิตงาน / Made on</th><th class="n">คัด / Sorted</th><th class="n">ดี / Good</th><th class="n">NG</th><th>สาเหตุ NG / NG reason</th><th>ปัญหา / หมายเหตุ · Problems / Notes</th></tr></thead>
+        <tbody>${body || `<tr class="empty"><td colspan="9">— ไม่มีรายงาน / No report —</td></tr>`}</tbody></table>`;
     };
     // Spellings that differ only by spaces ("2567475-AD 3/3" / "2567475-AD3/3") count as one part.
     const pk = (p) => String(p || "").replace(/\s+/g, "").toUpperCase();
@@ -603,7 +616,8 @@
     });
     $("blocks").addEventListener("input", (e) => {
       const el = e.target.closest(".block"); if (!el) return;
-      if (e.target.dataset.f === "partNo") e.target.parentElement.querySelector(".prod").textContent = productName(e.target.value);
+      if (e.target.dataset.f === "partNo") { e.target.parentElement.querySelector(".prod").textContent = productName(e.target.value);
+        const md = e.target.closest("tr").querySelector('[data-f="madeDate"]'), guess = madeFor(e.target.value); if (md && !md.value && guess) md.value = guess; }
       if (e.target.dataset.f === "sortedQty" || e.target.dataset.f === "ngQty") { const tr = e.target.closest("tr"); const s = num(tr.querySelector('[data-f="sortedQty"]').value); tr.querySelector('[data-f="goodQty"]').placeholder = s ? fmt(Math.max(0, s - num(tr.querySelector('[data-f="ngQty"]').value))) : ""; }
       writeDraft(+el.dataset.i, readBlock(el)); updateTotal(el);
     });
