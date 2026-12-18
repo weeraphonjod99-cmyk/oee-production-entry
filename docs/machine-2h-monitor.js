@@ -89,12 +89,22 @@
     } catch {}
   }
   // KPI 85% rate for a part: this machine first (matching Step when given), else the same part on another machine.
+  // A press never takes a "Sorting …" line's rate. When the exact spelling is missing, a Part No. that only adds or
+  // drops a suffix ("51207042-AA" ↔ "51207042") still counts, this machine first.
   function capacityRate(machineName, partNo, step) {
-    const all = capacity?.get(capKey(partNo)); if (!all?.length) return null;
+    if (!capacity) return null;
+    const key = capKey(partNo); if (!key) return null;
     const mk = capKey(machineName), st = String(step || "").trim();
+    const sortingMachine = mk.startsWith("SORTING");
+    const usable = (x) => sortingMachine || !x.m.startsWith("SORTING");
     const pick = (list) => (st && st !== "-" && list.find((x) => x.s.split(/[-,\s]+/).includes(st))) || list[0];
-    const own = all.filter((x) => x.m === mk);
-    return own.length ? { rate: pick(own).r, other: false } : { rate: pick(all).r, other: true };
+    const exact = (capacity.get(key) || []).filter(usable);
+    const near = [];
+    if (key.length >= 6) capacity.forEach((list, k) => { if (k !== key && k.length >= 6 && (k.startsWith(key) || key.startsWith(k))) list.forEach((x) => { if (usable(x)) near.push(x); }); });
+    for (const [list, other] of [[exact.filter((x) => x.m === mk), false], [near.filter((x) => x.m === mk), false], [exact, true], [near, true]]) {
+      if (list.length) return { rate: pick(list).r, other };
+    }
+    return null;
   }
 
   // Sorting target: the part's KPI 85% rate on a "Sorting …" line of Production Capacity (pieces per minute).
