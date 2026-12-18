@@ -154,7 +154,7 @@ function ensureOeeSlotHistoryOnAllTabs_(apply) {
   const out = { total: 0, missing: 0, added: 0, names: [], errors: [] };
   getWorkbook().getSheets().forEach(function(sheet) {
     try {
-      if (!isOeeDataSheet(sheet)) return;
+      if (!isOeeDataSheet(sheet) || !isOeeSlotHistoryTab_(sheet)) return;
       out.total++;
       const layout = getOeeLayout(sheet);
       if (ensureOeeSlotHistoryColumns_(sheet, layout, false)) return;
@@ -165,4 +165,13 @@ function ensureOeeSlotHistoryOnAllTabs_(apply) {
     }
   });
   return out;
+}
+
+// A machine tab: not a log sheet, and its header row has Part No. where the layout expects it.
+function isOeeSlotHistoryTab_(sheet) {
+  const name = String(sheet.getName()).trim();
+  if (name === LOG_SHEET || name === SUBMIT_HISTORY_SHEET || name.charAt(0) === "_") return false;
+  const layout = getOeeLayout(sheet);
+  const headers = sheet.getRange(OEE_HEADER_ROW, 1, 1, Math.min(sheet.getLastColumn(), 90)).getDisplayValues()[0];
+  return /part/i.test(String(headers[layout.partNo - 1] || "")) && String(headers[layout.normalMinutes - 1] || "").trim() !== "";
 }
