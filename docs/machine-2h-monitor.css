@@ -195,3 +195,14 @@ a.mon-sort-row { text-decoration: none; }
 .mon-sort-row .mon-row-total { flex-wrap: nowrap; } .mon-sort-row .mon-row-total i.mon-sort-tgt { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted); text-align: center; line-height: 1.2; }
 .mon-sort-row .mon-row-total i.mon-tgt-good { color: var(--good, #05603a); } .mon-sort-row .mon-row-total i.mon-tgt-warn { color: #b54708; } .mon-sort-row .mon-row-total i.mon-tgt-bad { color: var(--bad); }
 .mon-sort-row .mon-cell small.mon-sort-cell-tgt { font-weight: 600; color: var(--muted); }
+/* Jobs of a slot after a model change, and per-job shift totals */
+.mon-jobs { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; width: 100%; }
+.mon-job { display: block; font-size: 10.5px; line-height: 1.2; padding: 2px 4px; border-radius: 5px; background: rgba(255,255,255,.7); color: #1f2937; overflow-wrap: anywhere; }
+.mon-job i { display: block; font-size: 10px; }
+.mon-job i { font-style: normal; color: #6b7280; }
+.mon-job em { font-style: normal; font-weight: 700; }
+.mon-job span { display: block; font-variant-numeric: tabular-nums; }
+.mon-job.mon-good span { color: #15803d; } .mon-job.mon-warn span { color: #b45309; } .mon-job.mon-bad span { color: #b91c1c; }
+.mon-job-totals { display: flex; flex-direction: column; gap: 1px; margin-top: 3px; font-size: 10.5px; font-style: normal; }
+.mon-job-totals span { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; line-height: 1.2; }
+.mon-job-totals .mon-good { color: #15803d; } .mon-job-totals .mon-warn { color: #b45309; } .mon-job-totals .mon-bad { color: #b91c1c; }
