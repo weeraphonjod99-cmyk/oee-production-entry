@@ -168,6 +168,10 @@
           if (cum) { res[k] = v - st[k]; if (res[k] < 0 && !res.err) res.err = `${k === "good" ? "งานดี" : k.toUpperCase()} สะสม ${fmt(v)} น้อยกว่ายอดก่อนหน้า ${fmt(st[k])} / total is lower than the previous total — ถ้าเริ่มนับใหม่ ให้เลือก “ยอดของช่วงนี้” / if the count restarted, switch to “This block only”`; st[k] = v; }
           else { res[k] = v; st[k] += v; }
         });
+        // Good is typed in strokes: more than the machine can stroke in these minutes means pieces were typed,
+        // which would be multiplied by the cavity again.
+        const cav = cavOf(r), speed = num(r.speed) || num(productForPart(clean(r.partNo))?.machineSpeed), maxStrokes = speed * (it.to - it.from) * 1.15;
+        if (cav > 1 && speed > 0 && res.good > 0 && res.good / cav > maxStrokes && !res.err) res.err = `งานดี ${fmt(Math.round(res.good / cav))} ครั้ง เกินกว่าที่เครื่องปั๊มได้ (${fmt(speed)} ครั้ง/นาที × ${fmt(it.to - it.from)} นาที ≈ ${fmt(Math.round(speed * (it.to - it.from)))} ครั้ง) — ช่องงานดีให้กรอกจำนวนครั้งจากตัวนับ ระบบคูณคาวิตี้ ${fmt(cav)} ให้เอง ถ้ากรอกเป็นจำนวนชิ้นให้หารด้วยคาวิตี้ / Good ${fmt(Math.round(res.good / cav))} strokes is more than the machine can make (speed × minutes) — type the counter strokes, the system multiplies by cavity ${fmt(cav)}; if you typed pieces, divide by the cavity`;
         out.set(r.id, res);
         // An empty placeholder row is not a record of work: it neither extends the job nor breaks another.
         if (!QTY_KEYS.some((k) => r[k] !== "" && r[k] != null)) continue;
@@ -182,11 +186,12 @@
     const d = map.get(r.id); if (!d || r.code !== "A") return "";
     const cav = cavOf(r), hasGood = r.good !== "" && r.good != null;
     // Typed counter × cavity = pieces (shown whenever the cavity is above 1).
+    const warn = d.err ? `<span class="qty-err">⚠ ${esc(d.err)}</span><br>` : "";
     const goodPcs = hasGood && cav > 1 ? `${fmt(num(r.good))} ครั้ง/strokes × ${fmt(cav)}` : "";
-    if (!d.cum) return goodPcs ? `ดี / Good ${goodPcs} = <b>${fmt(d.good)}</b> ชิ้น / pcs` : "";
+    if (!d.cum) return warn + (goodPcs ? `ดี / Good ${goodPcs} = <b>${fmt(d.good)}</b> ชิ้น / pcs` : "");
     const typed = QTY_KEYS.filter((k) => r[k] !== "" && r[k] != null);
-    if (!typed.length) return d.prev.good || d.prev.ng ? `ยอดสะสมก่อนหน้า / Previous total: ดี ${fmt(d.prev.good)} · NG ${fmt(d.prev.ng)}` : "";
-    return typed.map((k) => `${k === "good" ? "ดี / Good" : k === "ng" ? "NG" : "ทดลอง / Trial"} ${k === "good" && goodPcs ? `(${goodPcs} = ${fmt(num(r.good) * cav)})` : fmt(num(r[k]))} − ${fmt(d.prev[k])} = <b>${fmt(d[k])}</b>`).join(" · ") + " ชิ้นในช่วงนี้ / pcs in this block";
+    if (!typed.length) return warn + (d.prev.good || d.prev.ng ? `ยอดสะสมก่อนหน้า / Previous total: ดี ${fmt(d.prev.good)} · NG ${fmt(d.prev.ng)}` : "");
+    return warn + typed.map((k) => `${k === "good" ? "ดี / Good" : k === "ng" ? "NG" : "ทดลอง / Trial"} ${k === "good" && goodPcs ? `(${goodPcs} = ${fmt(num(r.good) * cav)})` : fmt(num(r[k]))} − ${fmt(d.prev[k])} = <b>${fmt(d[k])}</b>`).join(" · ") + " ชิ้นในช่วงนี้ / pcs in this block";
   };
 
   // ---------- drafts ----------
