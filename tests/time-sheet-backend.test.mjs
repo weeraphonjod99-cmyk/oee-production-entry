@@ -206,3 +206,16 @@ test("shift activity returns every machine's rows for one shift from both sheets
   assert.equal(ans.intervals.map((r) => r.machineName).join(","), "M3");
   assert.throws(() => app.getShiftActivity_({ date: "", shift: "day" }));
 });
+
+test("a short machine name finds its longer tab instead of making a new one", () => {
+  const app = backend();
+  const tab = (name) => ({ getName: () => name });
+  const sheets = ["SW4 NMS/CU BOX", "SW5 CU COVER", "SW6 Door NLC", "SW6 NLC", "SW7 LC/NLC BOX", "SW1 spot"].map(tab);
+  const book = { getSheetByName: (n) => sheets.find((s) => s.getName() === n) || null, getSheets: () => sheets };
+  app.findMachineById = () => null;
+  assert.equal(app.findOeeMachineSheet(book, "SW5 CU", "").getName(), "SW5 CU COVER");
+  assert.equal(app.findOeeMachineSheet(book, "SW4 NMS", "").getName(), "SW4 NMS/CU BOX");
+  assert.equal(app.findOeeMachineSheet(book, "SW6 NLC", "").getName(), "SW6 NLC");
+  assert.equal(app.findOeeMachineSheet(book, "SW1# spot", "").getName(), "SW1 spot");
+  assert.equal(app.findOeeMachineSheet(book, "SW6", ""), null); // two tabs start with SW6: not guessed
+});

@@ -304,7 +304,7 @@
       const response = await fetch("./assets/machine-time-sheet-machines.csv", { cache: "no-store" });
       if (!response.ok) throw new Error("Machine list unavailable");
       const machines = parseCsv(await response.text());
-      const selected = machines.find(item => item.id === machineId) || machines.find(item => clean(item.name).toLowerCase() === machineName.toLowerCase());
+      const selected = machines.find(item => item.id === machineId) || machines.find(item => [item.name, ...String(item.aliases || "").split("|")].some((n) => clean(n) && clean(n).toLowerCase() === machineName.toLowerCase()));
       if (selected) { machineId = selected.id; machineName = selected.name; $("machine").value = machineName; $("machine-name").textContent = machineName; }
       else if (!machineName) { $("machine-name").textContent = "ไม่พบเครื่องจักร"; setStatus("กรุณาเปิดจากบัตรเครื่องหรือสแกน QR ประจำเครื่อง", "error"); }
     } catch { if (machineName) $("machine-name").textContent = machineName; }

@@ -832,8 +832,20 @@
   async function loadMachineData() {
     try {
       const machines = parseCsv(await (await fetch("./assets/machine-time-sheet-machines.csv", { cache: "no-store" })).text());
-      const m = machines.find((x) => x.id === machineId) || machines.find((x) => clean(x.name).toLowerCase() === machineName.toLowerCase());
-      if (m) { machineId = m.id; machineName = m.name; }
+      const m = machines.find((x) => x.id === machineId) || machines.find((x) => [x.name, ...String(x.aliases || "").split("|")].some((n) => clean(n) && clean(n).toLowerCase() === machineName.toLowerCase()));
+      if (m) {
+        const old = machineName.toLowerCase(), now = clean(m.name).toLowerCase();
+        machineId = m.id; machineName = m.name;
+        // Opened by an older name (SW7 LC 600 → SW7 LC/NLC BOX): drafts, quantity mode and the form saved under
+        // the old name move to the new one, so nothing typed is lost.
+        if (old && old !== now) try {
+          for (let k = localStorage.length - 1; k >= 0; k--) {
+            const key = localStorage.key(k); if (!key || !key.startsWith("jrtl-shift-")) continue;
+            const to = key.replace(`:${old}:`, `:${now}:`).replace(new RegExp(`:${old.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), `:${now}`);
+            if (to !== key && localStorage.getItem(to) == null) localStorage.setItem(to, localStorage.getItem(key));
+          }
+        } catch {}
+      }
     } catch {}
     setMachineLabels();
     try {
