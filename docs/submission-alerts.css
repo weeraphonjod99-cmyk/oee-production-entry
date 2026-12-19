@@ -10,3 +10,6 @@
 .sub-alert-x{position:absolute;top:6px;right:6px;border:0;background:transparent;font-size:14px;color:#6b8299;cursor:pointer;padding:4px 6px}
 @keyframes sub-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @media print{.sub-alerts{display:none}}
+.sub-bell{position:fixed;left:14px;bottom:14px;z-index:9998;border:1px solid #9cc3ef;background:#f2f7ff;color:#0f2a44;border-radius:12px;padding:8px 14px;font:600 13px/1.25 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 6px 18px rgba(15,42,68,.15);cursor:pointer;text-align:left}
+.sub-bell small{font-weight:400;color:#4b6178}
+@media print{.sub-bell{display:none}}
