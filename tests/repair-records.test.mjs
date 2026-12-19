@@ -111,14 +111,19 @@ test("a Drive error still saves the record and reports the photo problem", () =>
   assert.equal(app.sheet.rows.length, 2, "the record row is written");
 });
 
-test("photos are skipped before any Drive call while Drive still needs authorisation", () => {
+test("without Drive permission the photos go to the photo sheet, with no Drive call", () => {
   const app = backend();
-  let driveCalls = 0;
+  let driveCalls = 0, stored = null;
   app.DriveApp.getFolderById = () => { driveCalls++; throw new Error("should not be called"); };
   app.ScriptApp = { AuthMode: { FULL: "FULL" }, AuthorizationStatus: { REQUIRED: "REQUIRED" }, getAuthorizationInfo: () => ({ getAuthorizationStatus: () => "REQUIRED" }) };
+  app.saveSortingPhotos_ = (payload, first) => { stored = { n: payload.photos.length, first }; return payload.photos.map((_, i) => "sp-abcdefgh" + i); };
   const saved = app.saveRepairRecord_({ record: base });
   assert.equal(driveCalls, 0);
-  assert.match(saved.photoError, /setupRepairPhotos/);
+  assert.equal(saved.photoError || "", "");
+  assert.equal(stored.n, base.photos.length);
+  assert.equal(stored.first.submissionId, saved.id);
+  assert.match(stored.first.sortingGroup, /^repair-/);
+  assert.equal(saved.photoIds.join(","), base.photos.map((_, i) => "sp-abcdefgh" + i).join(","));
   assert.equal(app.sheet.rows.length, 2, "the record row is written");
 });
 
