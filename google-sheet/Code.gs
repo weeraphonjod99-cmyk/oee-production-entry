@@ -675,6 +675,9 @@ function doGet(e) {
     if (action === "sortingBlocks") {
       return jsonResponse({ ok: true, rows: getSortingBlocks_(e.parameter || {}), report: getSortingShiftReport_(e.parameter || {}) });
     }
+    if (action === "recentSubmissions") {
+      return jsonResponse(Object.assign({ ok: true }, getRecentSubmissions_(e.parameter || {})));
+    }
     if (action === "shiftActivity") {
       return jsonResponse(Object.assign({ ok: true }, getShiftActivity_(e.parameter || {})));
     }
