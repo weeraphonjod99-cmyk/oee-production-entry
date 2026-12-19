@@ -59,7 +59,7 @@ test("preview lists rounds with cavity above 1 sent before the cutoff, changes n
   const app = backend(); const { time, calls } = setup(app);
   const r = app.repairCavityQuantitiesAction_({ before: "2026-12-19T09:00" });
   assert.equal(r.rounds, 1);
-  assert.match(r.items[0], /W1 \| - \| cav 8 \| 11000 → 88000/);
+  assert.match(r.items[0], /^s1 \| 2026-12-18 \| day \| 2# MHS-80T \| W1 \| - \| cav 8 \| 11000 → 88000/);
   assert.equal(time.grid[1][17], 11000);
   assert.equal(calls.logs.length, 0);
 });
@@ -80,4 +80,5 @@ test("apply multiplies good once everywhere; a second run skips the round", () =
   assert.equal(again.rounds, 0);
   assert.equal(again.skippedDone, 1);
   assert.throws(() => app.repairCavityQuantitiesAction_({}));
+  assert.equal(app.repairCavityQuantitiesAction_({ before: "2026-12-19T09:00", ids: "other" }).rounds, 0, "ids limits the rounds");
 });

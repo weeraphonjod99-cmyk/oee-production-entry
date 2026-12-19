@@ -3,8 +3,8 @@
 // quantity by the round's cavity, in the time sheet, the 2-hour block rows, the shift total, the OEE row,
 // the slot history and the die shot count. NG and trial stay as typed (counted piece by piece).
 //
-// GET ?action=repairCavityQuantities&before=YYYY-MM-DDTHH:mm[&date=YYYY-MM-DD][&to=YYYY-MM-DD][&apply=1]
-// Preview by default. Only rounds sent before `before` are touched, and each round only once (ledger sheet).
+// GET ?action=repairCavityQuantities&before=YYYY-MM-DDTHH:mm[&date=YYYY-MM-DD][&to=YYYY-MM-DD][&ids=a,b][&apply=1]
+// Preview by default. ids limits the repair to the listed rounds (some operators already typed pieces). Only rounds sent before `before` are touched, and each round only once (ledger sheet).
 const CAVITY_REPAIR_SHEET = "cavity_qty_repair";
 const CAVITY_REPAIR_HEADERS = ["submissionId", "productionDate", "shift", "machineName", "partNo", "step", "cavityQty", "goodBefore", "goodAfter", "appliedAt"];
 
@@ -18,6 +18,8 @@ function repairCavityQuantitiesAction_(params) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(before)) throw new Error("before=YYYY-MM-DDTHH:mm is required");
   const from = String(params.date || "").trim(), to = String(params.to || from).trim();
   const apply = String(params.apply || "") === "1";
+  const only = String(params.ids || "").split(",").map(function(x) { return x.trim(); }).filter(Boolean);
+  const onlySet = {}; only.forEach(function(x) { onlySet[x] = true; });
   const timeSheet = timeSheetSheet_(TIME_INTERVAL_SHEET);
   const result = { apply: apply, before: before, rounds: 0, applied: 0, skippedDone: 0, items: [], problems: [] };
   if (!timeSheet || timeSheet.getLastRow() < 2) return result;
@@ -38,12 +40,13 @@ function repairCavityQuantitiesAction_(params) {
     if (cavity <= 1 || !(good > 0)) continue;
     if ((from && date < from) || (to && date > to)) continue;
     if (cavityRepairStamp_(e.submittedAt) >= before) continue;
+    if (only.length && !onlySet[id]) continue;
     if (done[id]) { result.skippedDone++; continue; }
     rounds.push({ id: id, row: i + 1, entry: e, date: date, cavity: cavity, good: good });
   }
   result.rounds = rounds.length;
   rounds.forEach(function(r) {
-    result.items.push([r.date, toOriginalShift(r.entry.shift) === "夜" ? "night" : "day", r.entry.machineName, r.entry.partNo, String(r.entry.step || "-"), "cav " + r.cavity, r.good + " → " + r.good * r.cavity].join(" | "));
+    result.items.push([r.id, r.date, toOriginalShift(r.entry.shift) === "夜" ? "night" : "day", r.entry.machineName, r.entry.partNo, String(r.entry.step || "-"), "cav " + r.cavity, r.good + " → " + r.good * r.cavity].join(" | "));
   });
   if (!apply || !rounds.length) return result;
 
