@@ -1,0 +1,12 @@
+.sub-alerts{position:fixed;right:14px;bottom:14px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:min(340px,calc(100vw - 28px));pointer-events:none}
+.sub-alert{position:relative;pointer-events:auto;background:#fff;border:1px solid #b7e4c7;border-radius:12px;padding:10px 34px 10px 14px;box-shadow:0 8px 24px rgba(15,42,68,.18);font:13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#16324f;animation:sub-in .3s ease-out}
+.sub-alert.is-edit{border-color:#f5d48a;background:#fffbf0}
+.sub-alert.is-out{opacity:0;transform:translateX(30px);transition:.4s}
+.sub-alert-title{font-weight:700;font-size:12px;color:#05603a;margin-bottom:6px}
+.sub-alert.is-edit .sub-alert-title{color:#93600a}
+.sub-alert-machine{font-size:17px;font-weight:800;color:#0f2a44}
+.sub-alert-line,.sub-alert-by{font-size:12px;color:#4b6178}
+.sub-alert-qty{margin:3px 0;font-size:13.5px}
+.sub-alert-x{position:absolute;top:6px;right:6px;border:0;background:transparent;font-size:14px;color:#6b8299;cursor:pointer;padding:4px 6px}
+@keyframes sub-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media print{.sub-alerts{display:none}}
