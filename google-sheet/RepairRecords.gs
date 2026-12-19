@@ -167,8 +167,13 @@ function repairDriveNeedsAuthorization_() {
 
 function saveRepairPhotos_(record) {
   if (!record.photos.length) return [];
+  // Without Google Drive permission the photos go to the photo spreadsheet (ids "sp-…", the same store as
+  // the sorting photos); pages show them through docs/sheet-photos.js.
   if (repairDriveNeedsAuthorization_()) {
-    throw new Error("ยังไม่ได้อนุญาต Google Drive ให้ Apps Script (เรียกใช้ setupRepairPhotos ในตัวแก้ไข Apps Script) / Google Drive is not authorised for Apps Script yet (run setupRepairPhotos in the Apps Script editor)");
+    return saveSortingPhotos_({ photos: record.photos }, {
+      submissionId: record.id, productionDate: record.productionDate, shift: record.shift || "",
+      sortingGroup: "repair-" + record.type, block: record.machineName || record.toolingNo || "", employeeName: record.repairer || "",
+    });
   }
   const folder = repairPhotoFolder_();
   return record.photos.map(function (p, i) {
