@@ -274,13 +274,18 @@
   }
 
   function summarize(list, shift, prods = products, machineName = machine.name) {
-    const blocks = SLOTS.slots(shift).map((s) => ({ i: s.i, from: s.from, to: s.to, binFrom: s.binFrom, len: s.len, label: s.label, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), aSpans: [], spans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map(), ot: s.i === SLOTS.COUNT - 1 }));
+    const blocks = SLOTS.slots(shift).map((s) => ({ i: s.i, from: s.from, to: s.to, binFrom: s.binFrom, len: s.len, label: s.label, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), byPart: new Map(), aSpans: [], spans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map(), ot: s.i === SLOTS.COUNT - 1 }));
     // Each record goes to the slot of its own time; one saved with the older 2-hour blocks that crosses
     // a slot edge is split by minutes (its quantities too).
     for (const r0 of list) for (const { i, frac } of SLOTS.place(r0, shift)) {
       const r = frac === 1 ? r0 : { ...r0, minutes: num(r0.minutes) * frac, goodQty: num(r0.goodQty) * frac, ngQty: num(r0.ngQty) * frac, testQty: num(r0.testQty) * frac };
       const b = blocks[i], code = clean(r.activityCode).toUpperCase(), min = num(r.minutes);
       b.rows++; b.good += num(r.goodQty); b.ng += num(r.ngQty); b.test += num(r.testQty);
+      // Output per job (Part No.), so a model change shows each job against its own target.
+      if (clean(r.partNo) && (num(r.goodQty) || num(r.ngQty))) {
+        const k = clean(r.partNo).toLowerCase(), o = b.byPart.get(k) || { partNo: clean(r.partNo), name: clean(r.productName), out: 0 };
+        o.out += num(r.goodQty) + num(r.ngQty); b.byPart.set(k, o);
+      }
       b.codes[code] = (b.codes[code] || 0) + min;
       // The time the operator entered in this slot (any activity), for the slot's target.
       { let f = SLOTS.onShift(r.startTime, shift), t = SLOTS.onShiftEnd(r.endTime, shift);
@@ -288,7 +293,7 @@
       // Speed per job (Part No.): a machine can make several parts in the same minutes, each with its own target.
       if (code === "A" && num(r.machineSpeed) > 0) {
         const key = clean(r.partNo).toLowerCase() || "-";
-        const j = b.jobs.get(key) || { runMin: 0, speedMin: 0, cavity: 0, partNo: clean(r.partNo), step: clean(r.step) };
+        const j = b.jobs.get(key) || { runMin: 0, speedMin: 0, cavity: 0, partNo: clean(r.partNo), name: clean(r.productName), step: clean(r.step) };
         j.runMin += min; j.speedMin += num(r.machineSpeed) * min; if (num(r.cavityQty) > 0) j.cavity = num(r.cavityQty);
         b.jobs.set(key, j);
         const f = minutesOf(r.startTime), t = minutesOf(r.endTime);
@@ -312,7 +317,7 @@
       const jobs = [...b.jobs.values()], sumRun = jobs.reduce((a, j) => a + j.runMin, 0);
       const runOnce = unionOf(b.aSpans) || sumRun;
       b.runOnce = Math.min(b.len, runOnce);
-      return jobs.map((j) => ({ speed: j.speedMin / j.runMin, cavity: j.cavity || b.cavity || 0, weight: Math.min(1, j.runMin / runOnce), cap: capacityRate(machineName, j.partNo, j.step) }));
+      return jobs.map((j) => ({ partNo: j.partNo, name: j.name, speed: j.speedMin / j.runMin, cavity: j.cavity || b.cavity || 0, weight: Math.min(1, j.runMin / runOnce), cap: capacityRate(machineName, j.partNo, j.step) }));
     });
     const fallback = (() => {
       const p = [...prods].filter((x) => num(x.machineSpeed) > 0).sort((a, b) => String(b.lastDate).localeCompare(String(a.lastDate)))[0];
@@ -336,11 +341,25 @@
       const entered = b.spans.length ? unionOf(b.spans) : (b.rows ? b.len + (b.from - b.binFrom) : b.to - b.binFrom);
       b.available = Math.max(0, Math.min(b.len, entered - planned));
       // Jobs made at the same time each get the full available minutes, so their targets add up.
-      b.ratePerMin = b.specs.length ? b.specs.reduce((a, x) => a + (x.cap ? x.cap.rate : x.speed * (x.cavity || 1) * TARGET_FACTOR) * (x.weight ?? 1), 0) : null;
+      const rateOf = (x) => (x.cap ? x.cap.rate : x.speed * (x.cavity || 1) * TARGET_FACTOR) * (x.weight ?? 1);
+      b.ratePerMin = b.specs.length ? b.specs.reduce((a, x) => a + rateOf(x), 0) : null;
+      // Each job of the slot with its own output and target (the slot's target is their sum).
+      const lines = new Map();
+      if (!b.estimated) b.specs.forEach((x) => lines.set(clean(x.partNo).toLowerCase() || "-", { partNo: clean(x.partNo), name: x.name || "", out: 0, target: Math.round(rateOf(x) * b.available) }));
+      b.byPart.forEach((v, k) => { const l = lines.get(k) || { partNo: v.partNo, name: v.name, out: 0, target: null }; l.out += v.out; if (!l.name) l.name = v.name; lines.set(k, l); });
+      b.jobLines = [...lines.values()].filter((l) => l.partNo && (l.out || l.target));
       b.perHour = b.ratePerMin === null ? null : Math.round(b.ratePerMin * 60);
       b.target = b.ratePerMin === null ? null : Math.round(b.ratePerMin * b.available);
       b.output = b.good + b.ng;
       b.stops = Object.entries(b.codes).filter(([c, m]) => c !== "A" && m > 0).sort((x, y) => y[1] - x[1]);
+    });
+    // A slot shows its jobs by name when it has more than one, or when its job differs from the slot before.
+    let prevKeys = null;
+    blocks.forEach((b) => {
+      if (!b.jobLines.length) return;
+      const keys = b.jobLines.map((l) => l.partNo.toLowerCase()).sort().join("|");
+      b.jobChanged = b.jobLines.length > 1 || (prevKeys !== null && keys !== prevKeys);
+      prevKeys = keys;
     });
     return blocks;
   }
@@ -448,14 +467,37 @@
     });
   }
 
+  // The jobs of a slot after a model change: name, then output / target · % for each when there are several.
+  function jobLinesHtml(b) {
+    if (!b.jobChanged || !b.rows) return "";
+    const one = b.jobLines.length === 1;
+    return `<span class="mon-jobs">${b.jobLines.map((l) => {
+      const p = l.target ? Math.round(l.out / l.target * 100) : null;
+      const name = `${esc(l.partNo)}${l.name && l.name !== l.partNo ? ` · ${esc(l.name)}` : ""}`;
+      return `<span class="mon-job mon-${l.target ? tone(l.out / l.target) : "none"}" title="${name} · ${fmt(l.out)} / ${l.target === null ? "—" : fmt(l.target)}${p === null ? "" : ` (${p}%)`}">${one ? `<i>เปลี่ยนเป็น / Now</i> ` : ""}<em>${name}</em>${one ? "" : `<span>${fmt(l.out)} / ${l.target === null ? "—" : fmt(l.target)}${p === null ? "" : ` · ${p}%`}</span>`}</span>`;
+    }).join("")}</span>`;
+  }
+
+  // Shift totals per job when the machine made more than one (the machine total adds them up).
+  function jobTotalsHtml(blocks) {
+    const map = new Map();
+    blocks.forEach((b) => (b.jobLines || []).forEach((l) => {
+      const k = l.partNo.toLowerCase(), o = map.get(k) || { partNo: l.partNo, out: 0, target: 0 };
+      o.out += l.out; if (l.target && b.state !== "ot" && (b.rows || b.state === "missing" || b.state === "done")) o.target += l.target;
+      map.set(k, o);
+    }));
+    if (map.size < 2) return "";
+    return `<span class="mon-job-totals">${[...map.values()].map((o) => `<span class="mon-${o.target ? tone(o.out / o.target) : "none"}" title="${esc(o.partNo)} · ${fmt(o.out)} / ${o.target ? fmt(Math.round(o.target)) : "—"}">${esc(o.partNo)}: ${fmt(o.out)} / ${o.target ? fmt(Math.round(o.target)) : "—"}${o.target ? ` · ${Math.round(o.out / o.target * 100)}%` : ""}</span>`).join("")}</span>`;
+  }
+
   function boardRowHtml(m) {
       const t = tone(m.pct);
       return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
         <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.map((n) => { const st = staffOf(n); return st && !/\([^()]+\)\s*$/.test(n) ? `${n} (${st.id})` : n; }).join(", "))}</small>` : ""}</span>${whoHtml(m.users.map((n) => ({ name: n })))}</span>
-        <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small></span>
+        <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small>${jobTotalsHtml(m.blocks)}</span>
         ${m.blocks.map((b) => {
           const p = b.target ? b.output / b.target : null;
-          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small>${p === null ? "" : Math.round(p * 100) + "%"}${b.perHour === null ? "" : ` · ${fmt(b.perHour)}/ชม.·h`}</small>${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : b.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`;
+          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small>${p === null ? "" : Math.round(p * 100) + "%"}${b.perHour === null ? "" : ` · ${fmt(b.perHour)}/ชม.·h`}</small>${jobLinesHtml(b)}${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : b.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`;
         }).join("")}
       </button>`;
   }
@@ -564,7 +606,7 @@
         <div class="mon-plot" role="img" aria-label="${b.label}: ${fmt(b.output)} / ${b.target ?? "—"}">
           <i class="mon-bar" style="height:${fill}%"></i>${mark === null ? "" : `<i class="mon-target" style="bottom:${mark}%"></i>`}
         </div>
-        <div class="mon-val"><strong>${b.rows ? fmt(b.output) : "—"}</strong><span>/ ${b.target === null ? "—" : fmt(b.target)} ชิ้น / pcs</span>${b.perHour === null ? "" : `<small class="mon-per-hour">เป้า/ชม. · Target/h ${fmt(b.perHour)}</small>`}</div>
+        <div class="mon-val"><strong>${b.rows ? fmt(b.output) : "—"}</strong><span>/ ${b.target === null ? "—" : fmt(b.target)} ชิ้น / pcs</span>${b.perHour === null ? "" : `<small class="mon-per-hour">เป้า/ชม. · Target/h ${fmt(b.perHour)}</small>`}${jobLinesHtml(b)}</div>
         <div class="mon-pct">${b.rows && pct !== null ? `${Math.round(pct * 100)}%` : b.state === "missing" ? "ยังไม่ส่ง / Not sent" : "&nbsp;"}</div>
         <dl class="mon-meta">
           <div><dt>ดี / Good · NG</dt><dd>${fmt(b.good)} · ${fmt(b.ng)}</dd></div>
