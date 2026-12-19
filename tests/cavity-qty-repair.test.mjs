@@ -82,3 +82,14 @@ test("apply multiplies good once everywhere; a second run skips the round", () =
   assert.throws(() => app.repairCavityQuantitiesAction_({}));
   assert.equal(app.repairCavityQuantitiesAction_({ before: "2026-12-19T09:00", ids: "other" }).rounds, 0, "ids limits the rounds");
 });
+
+test("setGood corrects one round only when it reads the expected value", () => {
+  const app = backend(); const { time, blocks, calls } = setup(app);
+  const TH = vm.runInContext("TIME_INTERVAL_HEADERS", app), BH = vm.runInContext("SHIFT_BLOCK_HEADERS", app);
+  assert.equal(app.repairCavityQuantitiesAction_({ ids: "s1", setGood: "5500", current: "999" }).written, false);
+  const r = app.repairCavityQuantitiesAction_({ ids: "s1", setGood: "5500", current: "11000" });
+  assert.equal(r.written, true);
+  assert.equal(time.grid[1][TH.indexOf("goodQty")], 5500);
+  assert.equal(blocks.grid[1][BH.indexOf("goodQty")], 5500);
+  assert.deepEqual(calls.logs, [{ row: 5, good: 25757 - 5500 }]);
+});
