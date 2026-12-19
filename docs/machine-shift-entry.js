@@ -140,6 +140,10 @@
   const qtyModeKey = () => `jrtl-shift-qty-mode:${machineName.toLowerCase()}`;
   const qtyMode = () => { try { return localStorage.getItem(qtyModeKey()) === "block" ? "block" : "total"; } catch { return "total"; } };
   const jobKey = (p) => String(p || header().partNo || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
+  // Good is typed as the machine's counter (strokes) and saved as pieces = strokes × cavity. NG and trial are
+  // counted piece by piece and stay as typed. Everything below works in pieces.
+  const pcsOf = (r, k, v) => k === "good" ? v * cavOf(r) : v;
+  const strokesOf = (r, k, v) => { if (k !== "good") return v; const c = cavOf(r); return c > 1 ? Math.round(v / c * 100) / 100 : v; };
   function computeQty() {
     const cum = qtyMode() === "total", out = new Map(), editing = new Set(blocks.map((b) => b.editing?.id).filter(Boolean));
     const items = [];
@@ -158,7 +162,7 @@
         QTY_KEYS.forEach((k) => {
           res.prev[k] = st[k];
           if (r[k] === "" || r[k] == null) { res[k] = 0; return; }
-          const v = num(r[k]);
+          const v = pcsOf(r, k, num(r[k]));
           // A running total of 0 is "nothing made in this block", not a counter that went backwards.
           if (cum && v === 0) { res[k] = 0; return; }
           if (cum) { res[k] = v - st[k]; if (res[k] < 0 && !res.err) res.err = `${k === "good" ? "งานดี" : k.toUpperCase()} สะสม ${fmt(v)} น้อยกว่ายอดก่อนหน้า ${fmt(st[k])} / total is lower than the previous total — ถ้าเริ่มนับใหม่ ให้เลือก “ยอดของช่วงนี้” / if the count restarted, switch to “This block only”`; st[k] = v; }
@@ -173,13 +177,16 @@
     }
     return out;
   }
-  const qtyOf = (r, k, map) => { const d = (map || computeQty()).get(r.id); return d ? Math.max(0, d[k]) : num(r[k]); };
+  const qtyOf = (r, k, map) => { const d = (map || computeQty()).get(r.id); return d ? Math.max(0, d[k]) : pcsOf(r, k, num(r[k])); };
   const calcText = (r, map) => {
     const d = map.get(r.id); if (!d || r.code !== "A") return "";
-    if (!d.cum) return "";
+    const cav = cavOf(r), hasGood = r.good !== "" && r.good != null;
+    // Typed counter × cavity = pieces (shown whenever the cavity is above 1).
+    const goodPcs = hasGood && cav > 1 ? `${fmt(num(r.good))} ครั้ง/strokes × ${fmt(cav)}` : "";
+    if (!d.cum) return goodPcs ? `ดี / Good ${goodPcs} = <b>${fmt(d.good)}</b> ชิ้น / pcs` : "";
     const typed = QTY_KEYS.filter((k) => r[k] !== "" && r[k] != null);
     if (!typed.length) return d.prev.good || d.prev.ng ? `ยอดสะสมก่อนหน้า / Previous total: ดี ${fmt(d.prev.good)} · NG ${fmt(d.prev.ng)}` : "";
-    return typed.map((k) => `${k === "good" ? "ดี / Good" : k === "ng" ? "NG" : "ทดลอง / Trial"} ${fmt(num(r[k]))} − ${fmt(d.prev[k])} = <b>${fmt(d[k])}</b>`).join(" · ") + " ชิ้นในช่วงนี้ / pcs in this block";
+    return typed.map((k) => `${k === "good" ? "ดี / Good" : k === "ng" ? "NG" : "ทดลอง / Trial"} ${k === "good" && goodPcs ? `(${goodPcs} = ${fmt(num(r.good) * cav)})` : fmt(num(r[k]))} − ${fmt(d.prev[k])} = <b>${fmt(d[k])}</b>`).join(" · ") + " ชิ้นในช่วงนี้ / pcs in this block";
   };
 
   // ---------- drafts ----------
@@ -494,7 +501,7 @@
     if (isDirty(blk) && !blk.editing && !confirm("ช่วงนี้มีร่างที่ยังไม่ส่ง ต้องการแทนที่ด้วยรายการที่จะแก้ไขหรือไม่?")) return;
     const legacy = sentSource === "legacy";
     blk.rows = rows.map((r, n) => ({ id: uid(), start: r.startTime, end: r.endTime, code: r.activityCode, partNo: r.partNo, step: clean(r.step) || "-", speed: clean(r.machineSpeed), cavity: num(r.cavityQty) > 0 ? String(num(r.cavityQty)) : "",
-      good: legacy && n > 0 ? "" : clean(r.goodQty), ng: legacy && n > 0 ? "" : clean(r.ngQty), test: legacy && n > 0 ? "" : clean(r.testQty), detail: r.detail || "" }));
+      good: legacy && n > 0 ? "" : clean(r.goodQty) === "" ? "" : String(strokesOf({ partNo: r.partNo, cavity: num(r.cavityQty) > 0 ? String(num(r.cavityQty)) : "" }, "good", num(r.goodQty))), ng: legacy && n > 0 ? "" : clean(r.ngQty), test: legacy && n > 0 ? "" : clean(r.testQty), detail: r.detail || "" }));
     const a = rows.find((r) => r.activityCode === "A") || rows[0];
     blk.editing = { id: submissionId, version: rows[0].version || rows[0].submittedAt || "", partNo: a.partNo || rows[0].partNo || "", step: clean(a.step) || "-", toolingNo: clean(a.toolingNo), cavity: num(a.cavityQty) || 0, productName: clean(a.productName) };
     blk.rows.forEach((r) => { if (!clean(r.partNo)) r.partNo = blk.editing.partNo; });
@@ -502,7 +509,8 @@
     if (qtyMode() === "total" && !legacy) {
       const deltas = blk.rows.map((r) => Object.fromEntries(QTY_KEYS.map((k) => [k, r[k]])));
       blk.rows.forEach((r) => QTY_KEYS.forEach((k) => { r[k] = ""; }));
-      blk.rows.forEach((r, n) => { const d = computeQty().get(r.id); QTY_KEYS.forEach((k) => { if (deltas[n][k] !== "") r[k] = String(num(deltas[n][k]) + (d?.prev[k] || 0)); }); });
+      // deltas hold the typed good (strokes); the running total is kept in pieces, shown again as strokes.
+      blk.rows.forEach((r, n) => { const d = computeQty().get(r.id); QTY_KEYS.forEach((k) => { if (deltas[n][k] !== "") r[k] = String(strokesOf(r, k, pcsOf(r, k, num(deltas[n][k])) + (d?.prev[k] || 0))); }); });
     }
     blk.touched = true; blk.open = true; blk.pending = []; saveDraft(); renderBlocks();
     $(`block-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -561,7 +569,7 @@
       <label class="f f-step"><span>Step</span><input data-k="step" value="${esc(stepOf(r))}" placeholder="เช่น 1/3" maxlength="30"${disabled}></label>
       <label class="f f-num" title="ครั้งต่อนาที / strokes per minute"><span>ความเร็ว / Speed</span><input data-k="speed" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(r.speed)}"${disabled}></label>
       <label class="f f-num f-cav" title="จำนวนชิ้นที่ได้ต่อ 1 ครั้งที่เครื่องปั๊ม / Pieces made per stroke"><span>คาวิตี้ / Cavity</span><input data-k="cavity" type="number" min="1" step="1" inputmode="numeric" value="${esc(r.cavity ?? "")}" placeholder="${esc(String(cavOf(r)))}"${disabled}></label>
-      <label class="f f-num f-qty"><span>${tot ? "งานดีสะสม / Total good" : "งานดี / Good"}</span><input data-k="good" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.good)}" placeholder="${isA ? "0" : "–"}"${isA ? disabled : " disabled"}></label>
+      <label class="f f-num f-qty"><span>${tot ? "งานดีสะสม / Total good" : "งานดี / Good"}${cavOf(r) > 1 ? ` <i class="qty-unit">(ครั้ง × ${fmt(cavOf(r))} / strokes)</i>` : ""}</span><input data-k="good" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.good)}" placeholder="${isA ? "0" : "–"}"${isA ? disabled : " disabled"}></label>
       <label class="f f-num"><span>${tot ? "NG สะสม / Total" : "NG"}</span><input data-k="ng" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.ng)}" placeholder="${isA ? "0" : "–"}"${isA ? disabled : " disabled"}></label>
       <label class="f f-num f-trial"><span>งานทดลอง / Trial</span><input data-k="test" type="number" min="0" step="1" inputmode="numeric" value="${esc(r.test)}" placeholder="0"${disabled}></label>
       <label class="f f-detail"><span>${isA ? "หมายเหตุ" : "สาเหตุ / รายละเอียด"}</span><input data-k="detail" value="${esc(r.detail)}" maxlength="200" placeholder="${isA ? "ถ้ามี" : "เช่น ซ่อมเซนเซอร์"}"${disabled}></label>

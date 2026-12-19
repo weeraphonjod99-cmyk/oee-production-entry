@@ -699,6 +699,9 @@ function doGet(e) {
     if (action === "toolingRegistry") {
       return jsonResponse({ ok: true, tooling: getToolingRegistryList_() });
     }
+    if (action === "repairCavityQuantities") {
+      return jsonResponse({ ok: true, result: repairCavityQuantitiesAction_(e.parameter || {}) });
+    }
     if (action === "backfillOeeSlotHistory") {
       return jsonResponse({ ok: true, result: backfillOeeSlotHistoryAction_(e.parameter || {}) });
     }
