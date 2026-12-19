@@ -15,10 +15,13 @@ function assertShiftBlockNoOverlap_(log, rows, excludedId) {
     if (night && from < 480) from += 1440;
     if (night && to <= 480) to += 1440;
     if (to <= from) throw new Error('เวลาในรายการไม่ถูกต้อง กรุณาตรวจสอบข้อมูล');
-    return { from: from, to: to, code: String(code || ''), part: String(part || '').trim().toLowerCase(), start: start, end: end };
+    return { from: from, to: to, code: String(code || '').trim().toUpperCase(), part: String(part || '').trim().toLowerCase(), key: String(part || '').toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, ''), start: start, end: end };
   }
+  // A machine can make two parts at the same time (two jobs running together): production (A) rows of
+  // different Part Nos. may share minutes. Anything else may not overlap.
   function conflicts(a, b) {
-    return a.from < b.to && b.from < a.to;
+    if (!(a.from < b.to && b.from < a.to)) return false;
+    return !(a.code === 'A' && b.code === 'A' && a.key && b.key && a.key !== b.key);
   }
   var incoming = rows.map(function(r) { return span(r.start, r.end, r.code, r.partNo || log.partNo); });
   for (var i = 0; i < incoming.length; i++) for (var j = 0; j < i; j++) {
