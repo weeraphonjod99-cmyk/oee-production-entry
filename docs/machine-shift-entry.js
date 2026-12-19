@@ -242,6 +242,10 @@
   const sentMin = (i, f = () => true) => ownMin(blocks[i], sentSpans(i).filter(f));
   const coverMin = (blk, i) => ownMin(blk, draftSpans(blk).concat(sentSpans(i, blk.editing?.id)));
   const draftSpans = (blk) => blk.rows.map((r, n) => ({ from: toShift(r.start), to: toShiftEnd(r.end), code: r.code, part: r.partNo, n })).filter((x) => x.from !== null && x.to !== null);
+  // Two jobs running at the same time (e.g. two parts made together): production (A) rows of different
+  // Part Nos. may share minutes; each job keeps its own output and target. Anything else may not overlap.
+  const parallelOk = (x, y) => x.code === "A" && y.code === "A" && jobKey(x.part) !== jobKey(y.part);
+  const overlapsJob = (blk, r) => { if (r.code !== "A") return false; const f = toShift(r.start), t = toShiftEnd(r.end); if (f === null || t === null) return false; return blk.rows.some((o) => o !== r && o.code === "A" && jobKey(o.partNo) !== jobKey(r.partNo) && toShift(o.start) < t && f < toShiftEnd(o.end)); };
   const evaluateBlock = (blk, i) => {
     const errors = [];
     const spans = [];
@@ -264,6 +268,7 @@
     clash: for (let a = 0; a < spans.length; a++) for (let b = a + 1; b < spans.length; b++) {
       const x = spans[a], y = spans[b];
       if (x.n < 0 && y.n < 0) continue;
+      if (parallelOk(x, y)) continue;
       if (x.from < y.to && y.from < x.to) {
         const pair = x.n < 0 || y.n < 0 ? "ช่วงเวลาทับกับรายการที่ส่งแล้ว / Overlaps a sent record" : `รายการ ${Math.min(x.n, y.n) + 1} กับ ${Math.max(x.n, y.n) + 1}: เวลาทับกัน / times overlap`;
         errors.push(pair);
@@ -565,8 +570,8 @@
     return `<span class="tp" data-tp="${k}"><select data-tp-part="h" aria-label="${k === "start" ? "ชั่วโมงเริ่ม / Start hour" : "ชั่วโมงสิ้นสุด / End hour"}"${disabled}>${h === null ? '<option value="">--</option>' : ""}${hours.map((v) => opt(v, h)).join("")}</select><b>:</b><select data-tp-part="m" aria-label="${k === "start" ? "นาทีเริ่ม / Start minute" : "นาทีสิ้นสุด / End minute"}"${disabled}>${mm === null ? '<option value="">--</option>' : ""}${mins.map((v) => opt(v, mm)).join("")}</select><input type="hidden" data-k="${k}" value="${esc(value)}"></span>`;
   }
   function rowHtml(r, n, disabled, blk, qmap = computeQty()) {
-    const isA = r.code === "A", tot = qtyMode() === "total";
-    return `<div class="row${isA ? "" : " is-stop"}" data-row="${n}">
+    const isA = r.code === "A", tot = qtyMode() === "total", par = overlapsJob(blk, r);
+    return `<div class="row${isA ? "" : " is-stop"}${par ? " is-together" : ""}" data-row="${n}">${par ? `<span class="together-chip">งานพร้อมกัน / Parallel job</span>` : ""}
       <div class="f f-time"><span>เริ่ม / Start</span>${timePicker("start", r.start, blk, disabled)}</div>
       <div class="f f-time"><span>ถึง / End</span>${timePicker("end", r.end, blk, disabled)}</div>
       <label class="f f-code"><span>รหัส / ทำอะไร</span><select data-k="code" class="code-${r.code}"${disabled}>${codeOptions(r.code)}</select></label>
@@ -632,6 +637,7 @@
           ${ev.errors.length && dirty ? `<p class="block-err">${esc(ev.errors[0])}</p>` : ""}
           <div class="block-actions">
             <button type="button" class="button small" data-act="split"${disabled}>+ แบ่งช่วง / เพิ่มกิจกรรม</button>
+            <button type="button" class="button small parallel-btn" data-act="parallel" title="เครื่องผลิตงานมากกว่า 1 Part No. ในเวลาเดียวกัน แต่ละงานแยกยอดและเป้า / The machine makes more than one Part No. at the same time — each job keeps its own output and target"${disabled}>+ งานพร้อมกัน / Parallel job</button>
             <span class="cover">${coverMin(blk, i)} / ${blk.len} นาที / min</span>
             ${blk.editing ? `<button type="button" class="button small" data-act="cancel"${disabled}>ยกเลิกแก้ไข</button>` : dirty ? `<button type="button" class="button small ghost-btn" data-act="reset"${disabled}>ล้างร่าง</button>` : ""}
             <button type="button" class="button primary small" data-act="send"${disabled}>${blk.sending ? "กำลังส่ง…" : blk.editing ? "บันทึกแก้ไข" : "ส่งช่วงนี้"}</button>
@@ -644,7 +650,8 @@
     const rows = sent;
     const sum = (k, f = () => true) => rows.filter(f).reduce((a, r) => a + num(r[k]), 0);
     const good = sum("goodQty"), ng = sum("ngQty"), test = sum("testQty");
-    const aMin = sum("minutes", (r) => r.activityCode === "A");
+    // Jobs made at the same time share their minutes: machine run time counts them once.
+    const aMin = unionMin(rows.filter((r) => r.activityCode === "A").map((r) => ({ from: toShift(r.startTime), to: toShiftEnd(r.endTime) })).filter((x) => x.from !== null && x.to !== null));
     const stopMin = sum("minutes", (r) => r.activityCode !== "A");
     const speedTarget = rows.filter((r) => r.activityCode === "A").reduce((a, r) => a + (num(r.speedTargetQty) || num(r.machineSpeed) * num(r.minutes) * (num(r.cavityQty) || jobSpec(r.partNo).cavity)), 0);
     const doneBlocks = blocks.filter((b, i) => sentMin(i) >= b.len).length, NB_SHOWN = shownCount();
@@ -698,7 +705,9 @@
     const target = (r) => r.activityCode === "A" ? (num(r.speedTargetQty) || Math.round(num(r.machineSpeed) * num(r.minutes) * (num(r.cavityQty) || jobSpec(r.partNo).cavity))) : 0;
     const aRows = rows.filter((r) => r.activityCode === "A");
     const good = sum(rows, "goodQty"), ng = sum(rows, "ngQty"), test = sum(rows, "testQty");
-    const aMin = sum(aRows, "minutes"), allMin = sum(rows, "minutes"), tgt = aRows.reduce((a, r) => a + target(r), 0);
+    const spanOf = (list) => unionMin(list.map((r) => ({ from: toShift(r.startTime), to: toShiftEnd(r.endTime) })).filter((x) => x.from !== null && x.to !== null));
+    // Jobs made at the same time share their minutes: count them once.
+    const aMin = spanOf(aRows), allMin = spanOf(rows), tgt = aRows.reduce((a, r) => a + target(r), 0);
     const people = [...new Set(rows.map((r) => clean(r.entryUser)).filter(Boolean))];
     const legacy = sentSource === "legacy";
     const body = blocks.map((b, i) => {
@@ -1011,6 +1020,15 @@
       if (lastEnd >= blk.to) { cut = Math.max(lastStart + 5, Math.round((lastStart + (lastEnd - lastStart) / 2) / 5) * 5); last.end = clockOf(cut); }
       if (cut >= blk.to) { setStatus(`ช่วง ${blk.label} เต็มแล้ว แก้เวลาสิ้นสุดของรายการก่อนหน้าก่อน / The slot is full — shorten the previous row first`, "error"); return; }
       const r = newRow(blk, cut, blk.to); r.code = "B"; r.partNo = last.partNo; r.step = stepOf(last); r.speed = last.speed; blk.rows.push(r);
+    }
+    if (act === "parallel") {
+      // Same minutes as the last production row (else the whole slot), for another Part No.
+      const a = [...blk.rows].reverse().find((x) => x.code === "A") || blk.rows[blk.rows.length - 1];
+      const from = toShift(a?.start) ?? blk.from, to = toShiftEnd(a?.end) ?? blk.to;
+      const r = newRow(blk, from, to); Object.assign(r, { code: "A", partNo: "", step: "-", speed: "", cavity: "", good: "", ng: "", test: "", detail: "" }); blk.rows.push(r);
+      blk.touched = true; saveDraft(); renderBlocks(); renderSummary();
+      document.querySelector(`#block-${i} [data-row="${blk.rows.length - 1}"] [data-k="partNo"]`)?.focus();
+      return;
     }
     if (act === "remove") { const n = +btn.closest("[data-row]").dataset.row; blk.rows.splice(n, 1); if (!blk.rows.length) blk.rows = [newRow(blk)]; }
     if (act === "reset") { if (!confirm(`ล้างร่างของช่วง ${blk.label}?`)) return; Object.assign(blk, { rows: [newRow(blk)], touched: false, pending: [], open: false }); }
