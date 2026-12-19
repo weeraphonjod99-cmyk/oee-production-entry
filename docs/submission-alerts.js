@@ -11,6 +11,29 @@
   try { const s = JSON.parse(sessionStorage.getItem(SEEN_KEY) || "null"); if (s && typeof s === "object") seen = s; } catch {}
   const muted = () => { try { return localStorage.getItem(MUTE_KEY) === "1"; } catch { return false; } };
 
+  // System notifications (the phone's notification list / the app icon): need the user's permission, asked
+  // with a button because phones only ask after a tap. The icon badge counts sends since the app was last looked at.
+  const canNotify = "Notification" in window && "serviceWorker" in navigator;
+  let swReg = null, unread = 0;
+  if (canNotify) navigator.serviceWorker.register("./app-notify-sw.js", { scope: "./" }).then((r) => { swReg = r; }).catch(() => {});
+  const setBadge = (n) => { try { if (n > 0) navigator.setAppBadge?.(n); else navigator.clearAppBadge?.(); } catch {} };
+  function systemNotify(s, edited) {
+    if (!canNotify || Notification.permission !== "granted") return;
+    const slot = s.start && s.end ? `${s.start}–${s.end}` : s.block || "";
+    const qty = !s.goodQty && !s.ngQty && !(s.codes || []).includes("A") ? `หยุด / Stop ${(s.codes || []).join(", ")} · ${fmt(s.minutes)} นาที / min` : `งานดี / Good ${fmt(s.goodQty)} ชิ้น / pcs${s.ngQty ? ` · NG ${fmt(s.ngQty)}` : ""}`;
+    const title = `${edited ? "✏️ แก้ไขยอด / Updated" : "📥 ส่งยอด / Sent"} · ${s.machineName || s.machineId || ""}`;
+    const opts = { body: `${slot}${s.partNo ? ` · ${s.partNo}` : ""}\n${qty}\nโดย / by ${s.entryUser || "—"}`, tag: `sub-${s.id}`, icon: "./icon-192.png", badge: "./icon-192.png", renotify: true };
+    const reg = swReg || null;
+    (reg ? reg.showNotification(title, opts) : Promise.reject()).catch(() => { try { new Notification(title, opts); } catch {} });
+  }
+  function bellButton() {
+    if (!canNotify || Notification.permission !== "default" || document.getElementById("sub-bell")) return;
+    const b = document.createElement("button"); b.type = "button"; b.id = "sub-bell"; b.className = "sub-bell";
+    b.innerHTML = "🔔 เปิดแจ้งเตือนส่งยอด<br><small>Turn on output alerts</small>";
+    b.addEventListener("click", async () => { try { await Notification.requestPermission(); } catch {} b.remove(); if (Notification.permission === "granted") systemNotify({ id: "test", machineName: "JRTL-PS", start: "", end: "", goodQty: 0, ngQty: 0, codes: ["A"], entryUser: "แจ้งเตือนเปิดแล้ว / Alerts on" }, false); });
+    stack().before(b);
+  }
+
   function stack() {
     let box = document.getElementById("sub-alerts");
     if (!box) { box = document.createElement("div"); box.id = "sub-alerts"; box.className = "sub-alerts"; box.setAttribute("aria-live", "polite"); document.body.append(box); }
@@ -35,7 +58,6 @@
     setTimeout(() => { el.classList.add("is-out"); setTimeout(() => el.remove(), 400); }, 15000);
   }
   async function poll() {
-    if (document.hidden) return;
     let list;
     try {
       const res = await fetch(`${API}?action=recentSubmissions&t=${Date.now()}`, { cache: "no-store" });
@@ -52,9 +74,18 @@
     // Keep the memory small: only ids still in the latest list.
     const ids = new Set(list.map((s) => s.id)); Object.keys(seen).forEach((k) => { if (!ids.has(k)) delete seen[k]; });
     try { sessionStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch {}
-    if (muted()) return;
-    fresh.reverse().slice(-4).forEach(([s, edited]) => show(s, edited));
+    if (muted() || !fresh.length) return;
+    fresh.reverse();
+    fresh.forEach(([s, edited]) => systemNotify(s, edited));
+    if (document.hidden) { unread += fresh.length; setBadge(unread); }
+    else fresh.slice(-4).forEach(([s, edited]) => show(s, edited));
   }
-  const start = () => { void poll(); setInterval(poll, 30000); document.addEventListener("visibilitychange", () => { if (!document.hidden) void poll(); }); };
+  // Every 30 s while shown; every minute in the background (the browser may slow or stop it once the app is closed).
+  let last = 0;
+  const tick = () => { const gap = document.hidden ? 60000 : 30000; if (Date.now() - last >= gap - 1000) { last = Date.now(); void poll(); } };
+  const start = () => {
+    last = Date.now(); void poll(); bellButton(); setInterval(tick, 10000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { unread = 0; setBadge(0); last = Date.now(); void poll(); } });
+  };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
