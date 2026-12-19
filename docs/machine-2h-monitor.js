@@ -152,7 +152,9 @@
     for (const r of list) {
       const key = clean(r.machineId) || clean(r.machineName).toLowerCase();
       if (!key) continue;
-      if (!groups.has(key)) groups.set(key, { id: clean(r.machineId), name: clean(r.machineName) || clean(r.machineId), rows: [] });
+      // The machine list's name (its sheet tab) wins over an older name saved in the record (SW7 LC 600 → SW7 LC/NLC BOX).
+      const known = clean(r.machineId) && machines.find((m) => m.id === clean(r.machineId));
+      if (!groups.has(key)) groups.set(key, { id: clean(r.machineId), name: clean(known?.name) || clean(r.machineName) || clean(r.machineId), rows: [] });
       groups.get(key).rows.push(r);
     }
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "th", { numeric: true, sensitivity: "base" }));
@@ -683,7 +685,7 @@
   async function loadLists() {
     try {
       machines = parseCsv(await (await fetch("./assets/machine-time-sheet-machines.csv", { cache: "no-store" })).text());
-      const m = isAll() ? null : machines.find((x) => x.id === machine.id) || machines.find((x) => clean(x.name).toLowerCase() === machine.name.toLowerCase());
+      const m = isAll() ? null : machines.find((x) => x.id === machine.id) || machines.find((x) => [x.name, ...String(x.aliases || "").split("|")].some((n) => clean(n) && clean(n).toLowerCase() === machine.name.toLowerCase()));
       if (m) machine = { id: m.id, name: m.name };
       $("m-machine").innerHTML = `<option value="${ALL}"${isAll() ? " selected" : ""}>★ ${ALL_NAME}</option>` + machines.map((x) => `<option value="${esc(x.id)}"${x.id === machine.id ? " selected" : ""}>${esc(x.name)}</option>`).join("");
     } catch {}

@@ -315,7 +315,7 @@
   async function loadMachine() {
     try {
       const machines = parseCsv(await (await fetch("./assets/machine-time-sheet-machines.csv", { cache: "no-store" })).text());
-      const m = machines.find((x) => x.id === machineId) || machines.find((x) => clean(x.name).toLowerCase() === machineName.toLowerCase());
+      const m = machines.find((x) => x.id === machineId) || machines.find((x) => [x.name, ...String(x.aliases || "").split("|")].some((n) => clean(n) && clean(n).toLowerCase() === machineName.toLowerCase()));
       if (m) { machineId = m.id; machineName = m.name; }
       if (workshop) {
         $("r-pick-machine").innerHTML = `<option value="">— เลือกเครื่อง / Choose machine —</option>` + machines.map((x) => `<option value="${esc(x.id)}"${x.name === machineName ? " selected" : ""}>${esc(x.name)}</option>`).join("");

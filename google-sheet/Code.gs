@@ -3635,6 +3635,14 @@ function findOeeMachineSheet(book, machineName, machineId) {
       return sheets[i];
     }
   }
+  // A short machine name of a longer tab name (SW5 CU → "SW5 CU COVER", SW4 NMS → "SW4 NMS/CU BOX"): use the
+  // tab when exactly one tab starts that way, instead of making a new empty tab for the short name.
+  for (let c = 0; c < wantedLooseNames.length; c++) {
+    const want = wantedLooseNames[c];
+    if (want.length < 4) continue;
+    const hits = sheets.filter(function(sheet) { const loose = normalizeLooseSheetName(sheet.getName()); return loose.length > want.length && loose.indexOf(want) === 0; });
+    if (hits.length === 1) return hits[0];
+  }
   return null;
 }
 
