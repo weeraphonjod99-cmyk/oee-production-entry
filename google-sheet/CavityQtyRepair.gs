@@ -13,7 +13,17 @@ function cavityRepairStamp_(v) {
   return String(v || "").trim().replace(" ", "T").slice(0, 16);
 }
 
+// Apply runs hold the script lock from before the first read, so two runs never multiply the same round twice.
+// setGood=N&current=M&ids=<one id> corrects one round whose good reads M to N everywhere (same places).
 function repairCavityQuantitiesAction_(params) {
+  const writes = String(params.apply || "") === "1" || String(params.setGood || "") !== "";
+  if (!writes) return repairCavityQuantitiesCore_(params);
+  const lock = LockService.getScriptLock(); lock.waitLock(90000);
+  try { return repairCavityQuantitiesCore_(params); } finally { lock.releaseLock(); }
+}
+
+function repairCavityQuantitiesCore_(params) {
+  if (String(params.setGood || "") !== "") return setRoundGood_(params);
   const before = cavityRepairStamp_(params.before);
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(before)) throw new Error("before=YYYY-MM-DDTHH:mm is required");
   const from = String(params.date || "").trim(), to = String(params.to || from).trim();
@@ -49,39 +59,56 @@ function repairCavityQuantitiesAction_(params) {
     result.items.push([r.id, r.date, toOriginalShift(r.entry.shift) === "夜" ? "night" : "day", r.entry.machineName, r.entry.partNo, String(r.entry.step || "-"), "cav " + r.cavity, r.good + " → " + r.good * r.cavity].join(" | "));
   });
   if (!apply || !rounds.length) return result;
-
-  const lock = LockService.getScriptLock(); lock.waitLock(90000);
-  try {
-    const logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
-    const goodCol = h.indexOf("goodQty") + 1;
-    const blockSheet = timeSheetSheet_(SHIFT_BLOCK_SHEET);
-    const blockValues = blockSheet && blockSheet.getLastRow() > 1 ? blockSheet.getRange(1, 1, blockSheet.getLastRow(), blockSheet.getLastColumn()).getValues() : [[]];
-    const bh = blockValues[0].map(String), bId = bh.indexOf("submissionId"), bGood = bh.indexOf("goodQty");
-    rounds.forEach(function(r) {
-      const e = r.entry, newGood = r.good * r.cavity, delta = newGood - r.good;
-      const key = buildDuplicateOeeLogKey({ date: e.productionDate, shift: e.shift, machineName: e.machineName, partNo: e.partNo, step: e.step });
-      const found = findDuplicateOeeLogRow_(logSheet, key);
-      if (!found) { result.problems.push(r.id + ": ไม่พบยอดรวมของรอบ / shift total not found"); return; }
-      // Time sheet (first row of the round) and the round's 2-hour block rows.
-      timeSheet.getRange(r.row, goodCol).setValue(newGood);
-      if (bId >= 0 && bGood >= 0) for (let i = 1; i < blockValues.length; i++) {
-        if (String(blockValues[i][bId]) !== r.id) continue;
-        const g = Number(blockValues[i][bGood] || 0);
-        if (g > 0) blockSheet.getRange(i + 1, bGood + 1).setValue(g * r.cavity);
-      }
-      // Shift total and its OEE row.
-      const log = found.log;
-      log.goodQty = Number(log.goodQty || 0) + delta;
-      log.updatedAt = new Date().toISOString();
-      writeSerializedLogRow(logSheet, found.row, log);
-      updateFormattedOeeRow(log);
-      refreshOeeSlotHistory_(log);
-      recordToolingShots_(r.id, { date: e.productionDate, shift: e.shift, machineId: e.machineId, machineName: e.machineName, partNo: e.partNo, step: e.step, goodQty: newGood, ngQty: e.ngQty, testQty: e.testQty, cavityQty: r.cavity, toolingNo: "" }, true);
-      ledger.appendRow([r.id, r.date, String(e.shift || ""), String(e.machineName || ""), String(e.partNo || ""), String(e.step || "-"), r.cavity, r.good, newGood, new Date().toISOString()]);
-      result.applied++;
-    });
-  } finally {
-    lock.releaseLock();
-  }
+  const goodCol = h.indexOf("goodQty") + 1;
+  rounds.forEach(function(r) {
+    const problem = writeRoundGood_(timeSheet, goodCol, r, r.good * r.cavity);
+    if (problem) { result.problems.push(problem); return; }
+    ledger.appendRow([r.id, r.date, String(r.entry.shift || ""), String(r.entry.machineName || ""), String(r.entry.partNo || ""), String(r.entry.step || "-"), r.cavity, r.good, r.good * r.cavity, new Date().toISOString()]);
+    result.applied++;
+  });
   return result;
+}
+
+// Sets one round's good quantity to newGood in the time sheet, its block rows (scaled), the shift total, the OEE
+// row, the slot history and the die shots. Returns a problem text, or "" when written.
+function writeRoundGood_(timeSheet, goodCol, r, newGood) {
+  const e = r.entry, delta = newGood - r.good, scale = r.good > 0 ? newGood / r.good : 0;
+  const logSheet = ensureSheet(LOG_SHEET, LOG_HEADERS);
+  const key = buildDuplicateOeeLogKey({ date: e.productionDate, shift: e.shift, machineName: e.machineName, partNo: e.partNo, step: e.step });
+  const found = findDuplicateOeeLogRow_(logSheet, key);
+  if (!found) return r.id + ": ไม่พบยอดรวมของรอบ / shift total not found";
+  timeSheet.getRange(r.row, goodCol).setValue(newGood);
+  const blockSheet = timeSheetSheet_(SHIFT_BLOCK_SHEET);
+  const blockValues = blockSheet && blockSheet.getLastRow() > 1 ? blockSheet.getRange(1, 1, blockSheet.getLastRow(), blockSheet.getLastColumn()).getValues() : [[]];
+  const bh = blockValues[0].map(String), bId = bh.indexOf("submissionId"), bGood = bh.indexOf("goodQty");
+  if (bId >= 0 && bGood >= 0) for (let i = 1; i < blockValues.length; i++) {
+    if (String(blockValues[i][bId]) !== r.id) continue;
+    const g = Number(blockValues[i][bGood] || 0);
+    if (g > 0) blockSheet.getRange(i + 1, bGood + 1).setValue(Math.round(g * scale));
+  }
+  const log = found.log;
+  log.goodQty = Number(log.goodQty || 0) + delta;
+  log.updatedAt = new Date().toISOString();
+  writeSerializedLogRow(logSheet, found.row, log);
+  updateFormattedOeeRow(log);
+  refreshOeeSlotHistory_(log);
+  recordToolingShots_(r.id, { date: e.productionDate, shift: e.shift, machineId: e.machineId, machineName: e.machineName, partNo: e.partNo, step: e.step, goodQty: newGood, ngQty: e.ngQty, testQty: e.testQty, cavityQty: Math.round(Number(e.cavityQty || 0)) || 1, toolingNo: "" }, true);
+  return "";
+}
+
+function setRoundGood_(params) {
+  const id = String(params.ids || "").trim(), newGood = Number(params.setGood), current = Number(params.current);
+  if (!id || id.indexOf(",") >= 0 || !(newGood >= 0) || !(current >= 0)) throw new Error("one id, setGood and current are required");
+  const timeSheet = timeSheetSheet_(TIME_INTERVAL_SHEET);
+  const values = timeSheet.getDataRange().getValues(), h = values[0].map(String);
+  for (let i = 1; i < values.length; i++) {
+    const e = rowToObject(h, values[i]);
+    if (String(e.submissionId || "").trim() !== id) continue;
+    const good = Number(e.goodQty || 0);
+    if (good !== current) return { id: id, written: false, problem: "good is " + good + ", not " + current };
+    const problem = writeRoundGood_(timeSheet, h.indexOf("goodQty") + 1, { id: id, row: i + 1, entry: e, good: good }, newGood);
+    if (!problem) ensureSheet(CAVITY_REPAIR_SHEET, CAVITY_REPAIR_HEADERS).appendRow([id, formatRecordDate(e.productionDate), String(e.shift || ""), String(e.machineName || ""), String(e.partNo || ""), String(e.step || "-"), "correction", good, newGood, new Date().toISOString()]);
+    return { id: id, written: !problem, from: good, to: newGood, problem: problem };
+  }
+  return { id: id, written: false, problem: "round not found" };
 }
