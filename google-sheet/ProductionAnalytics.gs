@@ -7,9 +7,12 @@
 // (every 10 minutes, refreshKpiSheets) rebuilds it from the logs it already read.
 //
 // Response: { ok, generatedAt, machines: [name], parts: [[partNo, productName]],
-//   rows: [[date, shift ("d"|"n"), machineIndex, partIndex, good, ng, test, workMin, runMin, targetQty]] }
+//   rows: [[date, shift ("d"|"n"), machineIndex, partIndex, good, ng, test, workMin, runMin, targetQty]],
+//   people: [name], peopleRows: [[date, shift, machineIndex, partIndex, personIndex, output, runMin, targetQty]] }
+// peopleRows come from the time sheet (who sent each slot): output = good + NG of that person's rows, target =
+// their production (A) minutes × the target rate of the matching log row (its targetQty ÷ its run minutes).
 
-const PRODUCTION_DAILY_CACHE_KEY_ = "productionDaily:v5-plan630";
+const PRODUCTION_DAILY_CACHE_KEY_ = "productionDaily:v6-people";
 const PRODUCTION_DAILY_CACHE_SECONDS_ = 30 * 60;
 const PRODUCTION_DAILY_CHUNK_ = 90000;
 
@@ -54,7 +57,62 @@ function buildProductionDaily_(rawLogs) {
   });
   const rows = Object.keys(map).map(function (k) { return map[k]; });
   rows.sort(function (a, b) { return a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]) || a[2] - b[2] || a[3] - b[3]; });
-  return { generatedAt: new Date().toISOString(), machines: machines, parts: parts, rows: rows };
+  const summary = { generatedAt: new Date().toISOString(), machines: machines, parts: parts, rows: rows, people: [], peopleRows: [] };
+  try {
+    const sheet = timeSheetSheet_(SHIFT_BLOCK_SHEET);
+    if (sheet && sheet.getLastRow() > 1) {
+      const width = Math.min(sheet.getLastColumn(), SHIFT_BLOCK_HEADERS.length);
+      const values = sheet.getRange(1, 1, sheet.getLastRow(), width).getValues();
+      Object.assign(summary, productionPeople_(summary, values[0].map(String), values.slice(1), today));
+    }
+  } catch (error) {
+    console.error("productionDaily people failed: " + error);
+  }
+  return summary;
+}
+
+function productionLooseKey_(value) {
+  return String(value == null ? "" : value).toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
+}
+
+function productionPeople_(summary, headers, values, today) {
+  const col = {}; headers.forEach(function (h, i) { col[h] = i; });
+  const need = ["productionDate", "shift", "machineName", "partNo", "activityCode", "minutes", "goodQty", "ngQty", "entryUser"];
+  if (need.some(function (h) { return col[h] == null; })) return { people: [], peopleRows: [] };
+  // Target rate of each log row, found by date + shift + machine + part (loose spelling); else date + shift + part when only one machine made it.
+  const byFull = {}, byPart = {};
+  summary.rows.forEach(function (r) {
+    if (!(r[8] > 0) || !(r[9] > 0)) return;
+    const part = productionLooseKey_(summary.parts[r[3]][0]);
+    byFull[[r[0], r[1], productionLooseKey_(summary.machines[r[2]]), part].join("|")] = r;
+    const k = [r[0], r[1], part].join("|");
+    byPart[k] = byPart[k] === undefined ? r : null;
+  });
+  const people = [], personIndex = {}, map = {};
+  values.forEach(function (v) {
+    const date = formatRecordDate(v[col.productionDate]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) return;
+    const person = String(v[col.entryUser] || "").trim();
+    if (!person) return;
+    const shift = toOriginalShift(v[col.shift]) === "夜" ? "n" : "d";
+    const part = productionLooseKey_(v[col.partNo]);
+    const log = byFull[[date, shift, productionLooseKey_(v[col.machineName]), part].join("|")] || byPart[[date, shift, part].join("|")];
+    if (!log) return;
+    const code = String(v[col.activityCode] || "").trim().toUpperCase();
+    const out = (Number(v[col.goodQty]) || 0) + (Number(v[col.ngQty]) || 0);
+    const run = code === "A" ? Number(v[col.minutes]) || 0 : 0;
+    if (!out && !run) return;
+    if (personIndex[person] == null) { personIndex[person] = people.length; people.push(person); }
+    const machine = log[2];
+    const key = [date, shift, machine, log[3], personIndex[person]].join("|");
+    if (!map[key]) map[key] = [date, shift, machine, log[3], personIndex[person], 0, 0, 0];
+    map[key][5] += out;
+    map[key][6] += run;
+    map[key][7] += run * log[9] / log[8];
+  });
+  const peopleRows = Object.keys(map).map(function (k) { const r = map[k]; r[7] = Math.round(r[7]); return r; });
+  peopleRows.sort(function (a, b) { return a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]) || a[2] - b[2] || a[4] - b[4]; });
+  return { people: people, peopleRows: peopleRows };
 }
 
 function readProductionDailyCache_() {
