@@ -206,3 +206,11 @@ a.mon-sort-row { text-decoration: none; }
 .mon-job-totals { display: flex; flex-direction: column; gap: 1px; margin-top: 3px; font-size: 10.5px; font-style: normal; }
 .mon-job-totals span { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; line-height: 1.2; }
 .mon-job-totals .mon-good { color: #15803d; } .mon-job-totals .mon-warn { color: #b45309; } .mon-job-totals .mon-bad { color: #b91c1c; }
+/* Both shifts: the day and the night of the date, one section each. */
+.mon-both { display: flex; flex-direction: column; gap: 18px; }
+.mon-shift-part { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: #fbfdff; }
+.mon-shift-part[data-shift="night"] { background: #f6f7fc; }
+.mon-shift-h { margin: 0 0 10px; font-size: 18px; color: #0f2a44; }
+.mon-shift-part[data-shift="night"] .mon-shift-h::before { content: "🌙 "; }
+.mon-shift-part[data-shift="day"] .mon-shift-h::before { content: "☀️ "; }
+.mon-shift-part .mon-blocks:empty, .mon-shift-part .mon-kpis:empty { display: none; }
