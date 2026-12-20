@@ -136,61 +136,22 @@
   }
 
   // ---------- summary cards (all records, not only the 50 rows on the page) ----------
-  // Same six tabs and the same row rule as the page: a record is a row with its own text and a
-  // Part No. or Part Name. The page's own sheet requests are read as they arrive; if none is seen,
-  // the tabs are loaded here once.
-  const BOOK = "1GJT6p_Yfn7Lda-kYgH7-lFofOO0GOn1ZfwWjTlGXm2c";
+  // The counts come from the records the page itself loaded (window.__jrtlToolingData, set by the loader patch in
+  // index.html, also when it shows the saved copy), so the six sheets are not downloaded and parsed a second time.
   const SHEETS = [{ gid: "253202641", name: "JRTL TooLing List 2024", year: "2024" }, { gid: "1138052328", name: "JRTL TooLing List2025", year: "2025" }, { gid: "704073111", name: "JRTL Tooling List2026", year: "2026" },
     { gid: "1102046676", name: "CNC Fixture", year: "" }, { gid: "2031114030", name: "Welding / Riveting jig fixture", year: "" }, { gid: "1083557117", name: "2024 Assemble", year: "2024" }];
-  const parsed = new Map(); // gid -> records
-  let fetching = null, summarySig = "", waitTimer = 0;
-  const cellText = (n) => n.nodeType === 3 ? n.textContent || "" : n.nodeName.toLowerCase() === "br" ? "\n" : [...n.childNodes].map(cellText).join("");
-  function parseSheet(html, sheet) {
-    const doc = new DOMParser().parseFromString(html, "text/html"), rows = [], spans = new Map();
-    const isImg = (src) => /^https:\/\/docs\.google\.com\/sheets-images-rt\//.test(src || "");
-    for (const tr of doc.getElementsByTagName("tr")) {
-      const th = [...tr.getElementsByTagName("th")].find((x) => (x.id || "").startsWith(sheet.gid + "R")); if (!th) continue;
-      const row = Number(th.id.slice((sheet.gid + "R").length)) + 1, cells = [], imgs = {};
-      for (const [c, sp] of spans) { cells[c] = sp.value; if (--sp.left <= 0) spans.delete(c); }
-      let own = false, c = 0;
-      for (const td of [...tr.childNodes].filter((n) => n.nodeName.toLowerCase() === "td")) {
-        while (cells[c] !== undefined) c++;
-        const v = cellText(td).trim(); if (v) own = true;
-        const w = Number(td.getAttribute("colspan") || 1), h = Number(td.getAttribute("rowspan") || 1);
-        for (let i = 0; i < w; i++) { cells[c + i] = i ? "" : v; if (h > 1) spans.set(c + i, { value: i ? "" : v, left: h - 1 }); }
-        imgs[c] = [...td.getElementsByTagName("img")].some((im) => isImg(im.getAttribute("src"))); c += w;
-      }
-      rows.push({ row, own, cells, imgs });
+  let summarySig = "", summaryOf = null, summaryData = null;
+  const records = () => {
+    const d = window.__jrtlToolingData;
+    if (!d || !Array.isArray(d.records)) return null;
+    if (d !== summaryData) {
+      summaryData = d;
+      summaryOf = d.records.map((r) => ({ sheet: r.sheet, gid: r.gid, year: r.year || "", customer: String(r.values?.Customer || "").trim(), machine: String(r.values?.["Mech. No."] || "").trim(), photo: (r.images || []).length > 0 }));
+      summarySig = "";
     }
-    const head = rows.findIndex((r) => r.cells.includes("Part No.") && r.cells.includes("Part Name")); if (head < 0) return [];
-    const names = rows[head].cells.map((v) => { v = (v || "").replace(/\s+/g, " ").trim(); return v === "No." ? "SL.NO" : v || "Operation"; });
-    const col = (n) => names.indexOf(n), pic = col("Part Picture");
-    const embedded = new Set(); const re = /posObj\('([0-9]+)',\s*'(embed_[0-9]+)',\s*(\d+),\s*(\d+),/g; let m;
-    while ((m = re.exec(html))) if (m[1] === sheet.gid && Number(m[4]) === pic) embedded.add(Number(m[3]) + 1);
-    return rows.slice(head + 1).filter((r) => r.own && (r.cells[col("Part No.")] || r.cells[col("Part Name")])).map((r) => ({
-      sheet: sheet.name, gid: sheet.gid, year: sheet.year,
-      customer: (r.cells[col("Customer")] || "").trim(), machine: (r.cells[col("Mech. No.")] || "").trim(),
-      photo: !!r.imgs[pic] || embedded.has(r.row),
-    }));
-  }
-  const nativeFetch = window.fetch.bind(window);
-  window.fetch = function (input, init) {
-    const url = typeof input === "string" ? input : input?.url || "";
-    const res = nativeFetch(input, init);
-    if (url.includes(BOOK) && url.includes("/htmlview/sheet")) {
-      const gid = (/[?&]gid=(\d+)/.exec(url) || [])[1], sheet = SHEETS.find((x) => x.gid === gid);
-      if (sheet) res.then((r) => r.ok && r.clone().text()).then((html) => { if (html) { parsed.set(gid, parseSheet(html, sheet)); schedule(); } }).catch(() => {});
-    }
-    return res;
+    return summaryOf;
   };
-  function loadAll() {
-    if (fetching) return fetching;
-    fetching = Promise.all(SHEETS.filter((x) => !parsed.has(x.gid)).map((x) =>
-      nativeFetch(`https://docs.google.com/spreadsheets/d/${BOOK}/htmlview/sheet?headers=true&gid=${x.gid}`, { credentials: "omit", cache: "no-store" })
-        .then((r) => { if (!r.ok) throw Error("HTTP " + r.status); return r.text(); }).then((html) => parsed.set(x.gid, parseSheet(html, x)))))
-      .then(schedule).catch(() => { fetching = null; });
-    return fetching;
-  }
+  window.addEventListener("jrtl-tooling-data", () => schedule());
   const countBy = (list, key) => { const m = new Map(); list.forEach((r) => { const k = key(r); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "th", { numeric: true })); };
   const filterSelect = (list, word) => [...list.querySelectorAll(".tooling-filters label")].find((l) => l.textContent.includes(word))?.querySelector("select");
   function setFilter(sel, value) {
@@ -204,17 +165,16 @@
     let box = list.querySelector(":scope .tlp-summary");
     const filters = list.querySelector(".tooling-filters"); if (!filters) return;
     if (!box) { box = document.createElement("section"); box.className = "tlp-summary"; box.setAttribute("aria-label", "สรุปจำนวนแม่พิมพ์ / Tooling summary"); filters.before(box); box.addEventListener("click", (e) => onSummaryClick(list, e)); }
-    const done = SHEETS.every((x) => parsed.has(x.gid));
-    if (!done) { if (!box.dataset.sig) box.innerHTML = `<p class="tlp-sum-wait">กำลังนับจำนวนแม่พิมพ์… / Counting tooling…</p>`; if (!waitTimer) waitTimer = setTimeout(loadAll, 4000); return; }
-    const all = SHEETS.flatMap((x) => parsed.get(x.gid));
+    const all = records();
+    if (!all) { if (!box.dataset.sig) box.innerHTML = `<p class="tlp-sum-wait">กำลังนับจำนวนแม่พิมพ์… / Counting tooling…</p>`; return; }
     const sel = { year: filterSelect(list, "Year")?.value || "", sheet: filterSelect(list, "Sheet")?.value || "", customer: filterSelect(list, "Customer")?.value || "", machine: filterSelect(list, "Machine")?.value || "" };
-    const sig = JSON.stringify([all.length, ...SHEETS.map((x) => parsed.get(x.gid).length), sel]);
+    const sig = JSON.stringify([all.length, sel]);
     if (sig === summarySig && box.dataset.sig) return;
     summarySig = sig; box.dataset.sig = "1";
     const photos = all.filter((r) => r.photo).length;
     const customers = countBy(all, (r) => r.customer || NONE), machines = countBy(all, (r) => r.machine || NONE);
     const years = countBy(all, (r) => r.year || NONE).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-    const sheets = SHEETS.map((x) => [x, parsed.get(x.gid).length]);
+    const sheets = SHEETS.map((x) => [x, all.filter((r) => r.gid === x.gid).length]);
     const chip = (kind, value, label, n, on) => value === NONE
       ? `<span class="tlp-chip is-none">${esc(label)} <b>${n.toLocaleString()}</b></span>`
       : `<button type="button" class="tlp-chip${on ? " is-on" : ""}" data-kind="${kind}" data-value="${esc(value)}" aria-pressed="${on}">${esc(label)} <b>${n.toLocaleString()}</b></button>`;
