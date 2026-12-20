@@ -61,3 +61,19 @@ test("serves the cached summary and filters by date range", () => {
   b.context.getProductionDaily_({ refresh: "1" });
   assert.equal(b.reads(), 2, "refresh=1 rebuilds");
 });
+
+test("people rows: each sender's output, and a target from the log row's rate × their run minutes", () => {
+  const { context } = backend([]);
+  const summary = { machines: ["SW7 LC/NLC BOX"], parts: [["BRU30888", "Box"]], rows: [["2026-12-13", "d", 0, 0, 600, 0, 0, 600, 480, 960]] };
+  const H = ["productionDate", "shift", "machineName", "partNo", "activityCode", "minutes", "goodQty", "ngQty", "entryUser"];
+  const v = (o) => H.map((h) => o[h] ?? "");
+  const rows = [
+    v({ productionDate: "2026-12-13", shift: "白", machineName: "SW7 LC 600", partNo: "bru-30888", activityCode: "A", minutes: 120, goodQty: 300, ngQty: 2, entryUser: "Ann" }),
+    v({ productionDate: "2026-12-13", shift: "白", machineName: "SW7 LC 600", partNo: "BRU30888", activityCode: "B", minutes: 30, entryUser: "Ann" }),
+    v({ productionDate: "2026-12-13", shift: "白", machineName: "SW7 LC 600", partNo: "BRU30888", activityCode: "A", minutes: 60, goodQty: 100, entryUser: "Bo" }),
+    v({ productionDate: "2026-12-13", shift: "夜", machineName: "SW7 LC 600", partNo: "BRU30888", activityCode: "A", minutes: 60, goodQty: 100, entryUser: "Bo" }), // no night log row
+  ];
+  const out = JSON.parse(JSON.stringify(context.productionPeople_(summary, H, rows, "2026-12-14")));
+  assert.deepEqual(out.people, ["Ann", "Bo"]);
+  assert.deepEqual(out.peopleRows, [["2026-12-13", "d", 0, 0, 0, 302, 120, 240], ["2026-12-13", "d", 0, 0, 1, 100, 60, 120]]);
+});
