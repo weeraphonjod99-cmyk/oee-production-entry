@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>มอนิเตอร์ราย 2 ชั่วโมง / 2-hour monitor · JRTL-PS</title><link rel="stylesheet" href="./machine-2h-monitor.css?v=job-split-20261219"></head>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>มอนิเตอร์ราย 2 ชั่วโมง / 2-hour monitor · JRTL-PS</title><link rel="stylesheet" href="./machine-2h-monitor.css?v=both-shifts-20261220"></head>
 <body><main class="mon">
   <header class="mon-top">
     <div class="mon-id">
@@ -13,7 +13,7 @@
   <section class="mon-controls" aria-label="ตัวเลือก / Options">
     <label><span>เครื่อง / Machine</span><select id="m-machine"></select></label>
     <label><span>วันที่ผลิต / Production date</span><input id="m-date" type="date"></label>
-    <label><span>กะ / Shift</span><select id="m-shift"><option value="day">กลางวัน / Day 08:00–20:00</option><option value="night">กลางคืน / Night 20:00–08:00</option></select></label>
+    <label><span>กะ / Shift</span><select id="m-shift"><option value="day">กลางวัน / Day 08:00–20:00</option><option value="night">กลางคืน / Night 20:00–08:00</option><option value="both">ทั้ง 2 กะ / Both shifts</option></select></label>
     <button type="button" id="m-now" class="mon-btn">กะปัจจุบัน / Current shift</button>
     <button type="button" id="m-refresh" class="mon-btn">รีเฟรช / Refresh</button>
     <a id="m-entry" class="mon-btn mon-btn-primary" href="./machine-time-sheet.html">กรอกยอด / Enter output</a>
@@ -25,4 +25,4 @@
   <p class="mon-note" id="m-note"></p>
 </main>
 <script src="./shift-slots.js?v=slots5-20261216" defer></script>
-<script src="./machine-2h-monitor.js?v=machine-names-20261219" defer></script></body></html>
+<script src="./machine-2h-monitor.js?v=both-shifts-20261220" defer></script></body></html>

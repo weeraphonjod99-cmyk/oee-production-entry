@@ -63,6 +63,12 @@
   if (!machine.id && !machine.name || machine.id === ALL) machine = allMachines();
   const isAll = () => machine.id === ALL;
   const productsFor = (id, name) => allProducts.filter((p) => (id && p.machineId === id) || clean(p.machineName).toLowerCase() === clean(name).toLowerCase());
+  // "Both shifts": the day and the night of the chosen date, one under the other. viewShift is the shift being
+  // drawn at the moment; every reader of the shift goes through shiftNow().
+  const BOTH = "both";
+  let viewShift = null, bothData = null;
+  const isBoth = () => $("m-shift").value === BOTH && !rowView;
+  const shiftNow = () => viewShift || ($("m-shift").value === BOTH ? "day" : $("m-shift").value);
   let rows = [], activity = [], source = "", loadedAt = null, loading = false, request = 0, needsDeploy = false;
   let sorting = [];   // sorting department (แผนกคัดงาน) block reports of the shift; null = could not load
 
@@ -507,7 +513,7 @@
 
   // view=row: only this machine's board row (shown inside its time sheet).
   function renderRow() {
-    const date = $("m-date").value, shift = $("m-shift").value;
+    const date = $("m-date").value, shift = shiftNow();
     $("m-blocks").className = "mon-board";
     $("m-kpis").innerHTML = ""; $("m-cum").innerHTML = ""; $("m-note").textContent = "";
     if (needsDeploy) { $("m-blocks").innerHTML = `<p class="mon-empty">ต้องอัปเดต Apps Script ก่อน / Apps Script needs updating</p>`; tellParent(); return; }
@@ -542,7 +548,7 @@
 
   // One row per machine: shift output against the target so far, and the five slots as small cells.
   function renderAll() {
-    const date = $("m-date").value, shift = $("m-shift").value, cur = currentShift();
+    const date = $("m-date").value, shift = shiftNow(), cur = currentShift();
     const live = date === cur.date && shift === cur.shift;
     $("m-blocks").className = "mon-board";
     $("m-cum").innerHTML = "";
@@ -568,11 +574,28 @@
     $("m-note").textContent = "แผนกคัดงาน: แยกรายคนที่รายงาน ยอดคัด ดี NG ต่อช่วง กดที่ชื่อเพื่อเปิดรายงาน / Sorting: one row per reporter, sorted, good and NG per slot, tap a name to open the report · แสดงทุกเครื่องที่มีบันทึกเวลาในกะนี้ แยกตามประเภทเครื่อง · กดที่เครื่องเพื่อดูรายละเอียด · % = ยอดเทียบเป้า (KPI 85% จาก Production Capacity × นาทีที่ใช้ได้; งานที่ไม่มีใน Capacity ใช้ความเร็ว × คาวิตี้ × 85%) นับเฉพาะช่วงที่ส่งแล้วหรือเลยเวลาแล้ว / Every machine with a time record in this shift, grouped by machine type · tap a machine for its detail · % = output vs target (Production Capacity KPI 85% × available minutes; parts not in Capacity use speed × cavity × 85%) over blocks reported or already past · รีเฟรชทุก 1 นาที / refreshes every minute";
   }
 
+  const SHIFT_TITLE = { day: "กะกลางวัน / Day 08:00–20:00", night: "กะกลางคืน / Night 20:00–08:00" };
+  // Draw each shift with the normal view, then keep its parts in one section per shift.
+  function renderBoth() {
+    if (!bothData) return;
+    const parts = ["day", "night"].map((s) => {
+      const d = bothData[s]; viewShift = s;
+      ({ activity, sorting, rows, source, needsDeploy } = d);
+      try { if (d.failed) return `<section class="mon-shift-part" data-shift="${s}"><h2 class="mon-shift-h">${SHIFT_TITLE[s]}</h2><p class="mon-empty">โหลดไม่สำเร็จ จะลองใหม่ / Load failed, retrying</p></section>`;
+        isAll() ? renderAll() : render();
+        return `<section class="mon-shift-part" data-shift="${s}"><h2 class="mon-shift-h">${SHIFT_TITLE[s]}</h2><div class="mon-kpis">${$("m-kpis").innerHTML}</div><div class="${$("m-blocks").className}">${$("m-blocks").innerHTML}</div>${$("m-cum").innerHTML ? `<div class="mon-cum">${$("m-cum").innerHTML}</div>` : ""}</section>`;
+      } finally { viewShift = null; }
+    });
+    $("m-kpis").innerHTML = ""; $("m-cum").innerHTML = "";
+    $("m-blocks").className = "mon-both"; $("m-blocks").innerHTML = parts.join("");
+    tellParent();
+  }
   function render() {
     if (rowView) return renderRow();
+    if (isBoth() && !viewShift) return renderBoth();
     if (isAll()) return renderAll();
     $("m-blocks").className = "mon-blocks";
-    const date = $("m-date").value, shift = $("m-shift").value;
+    const date = $("m-date").value, shift = shiftNow();
     const blocks = summarize(rows, shift), now = bkk(), cur = currentShift();
     const live = date === cur.date && shift === cur.shift;
     const elapsed = live ? Math.min(720, (now.minute - base(shift) + 1440) % 1440) : 720;
@@ -640,10 +663,29 @@
     if (!machine.name && !machine.id) { $("m-kpis").innerHTML = `<p class="mon-empty">เลือกเครื่องด้านบน / Pick a machine above</p>`; $("m-blocks").innerHTML = ""; $("m-cum").innerHTML = ""; return; }
     const req = ++request; loading = true; $("m-updated").textContent = "กำลังโหลด… / Loading…";
     try {
+      if (isBoth()) {
+        if (isAll()) void loadStaff();
+        const date = $("m-date").value;
+        const one = async (s) => {
+          if (!isAll()) { const ans = await fetchRows(date, s); return { rows: ans.rows, source: ans.source, activity: [], sorting: [], needsDeploy: false }; }
+          const sortP = fetchSorting(date, s).catch(() => null);
+          let act = [], deploy = false;
+          try { act = await fetchActivity(date, s); } catch (error) { if (!error.deploy) throw error; deploy = true; }
+          return { activity: act, sorting: await sortP, rows: [], source: "", needsDeploy: deploy };
+        };
+        const got = await Promise.all(["day", "night"].map((s) => one(s).catch(() => ({ failed: true, activity: [], sorting: [], rows: [], source: "", needsDeploy: false }))));
+        if (req !== request) return;
+        if (got.every((g) => g.failed)) throw new Error("load");
+        bothData = { day: got[0], night: got[1] };
+        loadedAt = new Date(); render();
+        $("m-updated").textContent = `อัปเดต / Updated ${bkk(loadedAt).time}`;
+        return;
+      }
+      bothData = null;
       if (isAll() || rowView) {
         void loadStaff();
-        const sortP = rowView ? Promise.resolve([]) : fetchSorting($("m-date").value, $("m-shift").value).catch(() => null);
-        try { activity = await fetchActivity($("m-date").value, $("m-shift").value); needsDeploy = false; }
+        const sortP = rowView ? Promise.resolve([]) : fetchSorting($("m-date").value, shiftNow()).catch(() => null);
+        try { activity = await fetchActivity($("m-date").value, shiftNow()); needsDeploy = false; }
         catch (error) { if (!error.deploy) throw error; activity = []; needsDeploy = true; }
         sorting = await sortP;
         if (req !== request) return;
@@ -651,7 +693,7 @@
         $("m-updated").textContent = `อัปเดต / Updated ${bkk(loadedAt).time}`;
         return;
       }
-      const ans = await fetchRows($("m-date").value, $("m-shift").value);
+      const ans = await fetchRows($("m-date").value, shiftNow());
       if (req !== request) return;
       rows = ans.rows; source = ans.source; loadedAt = new Date();
       render();
@@ -667,7 +709,7 @@
     else { url.searchParams.set("name", machine.name); if (machine.id) url.searchParams.set("id", machine.id); else url.searchParams.delete("id"); }
     history.replaceState(null, "", url);
     $("m-name").textContent = machine.name || "เลือกเครื่อง / Pick a machine";
-    $("m-sub").textContent = `${$("m-date").value.split("-").reverse().join("/")} · ${$("m-shift").value === "night" ? "กะกลางคืน / Night 20:00–08:00" : "กะกลางวัน / Day 08:00–20:00"}`;
+    $("m-sub").textContent = `${$("m-date").value.split("-").reverse().join("/")} · ${isBoth() ? "ทั้ง 2 กะ / Both shifts 08:00–08:00" : $("m-shift").value === "night" ? "กะกลางคืน / Night 20:00–08:00" : "กะกลางวัน / Day 08:00–20:00"}`;
     document.title = `${machine.name || "มอนิเตอร์"} · มอนิเตอร์ 2 ชม. / 2-hour monitor · JRTL-PS`;
     const entry = new URL("./machine-time-sheet.html", location.href);
     if (machine.id) entry.searchParams.set("id", machine.id); if (machine.name) entry.searchParams.set("name", machine.name);
@@ -701,17 +743,17 @@
     if (embed) { $("m-entry").target = "_blank"; new ResizeObserver(tellParent).observe(document.body); }
     window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.type === "jrtl-2h-refresh") void load(); });
     if (params.get("date")) $("m-date").value = params.get("date"); else setCurrent();
-    if (params.get("shift") === "day" || params.get("shift") === "night") $("m-shift").value = params.get("shift");
+    if (["day", "night", BOTH].includes(params.get("shift"))) $("m-shift").value = params.get("shift");
     await loadLists(); syncUrl(); void load(); void loadCapacity();
     const pick = async (next) => { machine = next; await loadLists(); syncUrl(); rows = []; activity = []; void load(); };
     $("m-machine").addEventListener("change", (e) => { const m = machines.find((x) => x.id === e.target.value); void pick(m ? { id: m.id, name: m.name } : allMachines()); });
     $("m-blocks").addEventListener("click", (e) => {
       const row = e.target.closest(".mon-row"); if (!row) return;
-      if (rowView) { const u = new URL("./machine-2h-monitor.html", location.href); u.searchParams.set("id", row.dataset.id); u.searchParams.set("name", row.dataset.name); u.searchParams.set("date", $("m-date").value); u.searchParams.set("shift", $("m-shift").value); window.open(u.href, "_blank", "noopener"); return; }
+      if (rowView) { const u = new URL("./machine-2h-monitor.html", location.href); u.searchParams.set("id", row.dataset.id); u.searchParams.set("name", row.dataset.name); u.searchParams.set("date", $("m-date").value); u.searchParams.set("shift", row.closest("[data-shift]")?.dataset.shift || shiftNow()); window.open(u.href, "_blank", "noopener"); return; }
       const m = machines.find((x) => x.id === row.dataset.id) || machines.find((x) => clean(x.name).toLowerCase() === clean(row.dataset.name).toLowerCase());
       void pick(m ? { id: m.id, name: m.name } : { id: row.dataset.id, name: row.dataset.name });
     });
-    for (const id of ["m-date", "m-shift"]) $(id).addEventListener("change", () => { syncUrl(); rows = []; sorting = []; void load(); });
+    for (const id of ["m-date", "m-shift"]) $(id).addEventListener("change", () => { syncUrl(); rows = []; sorting = []; bothData = null; void load(); });
     $("m-now").addEventListener("click", () => { setCurrent(); syncUrl(); void load(); });
     $("m-refresh").addEventListener("click", () => void load());
     const tick = () => { $("m-clock").textContent = bkk().time; };
