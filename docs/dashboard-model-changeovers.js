@@ -90,6 +90,9 @@
 .mco-head p{margin:4px 0 0;color:#58738e;font-size:12px}
 .mco-tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
 .mco-head label{display:grid;gap:4px;flex:none;color:#315879;font-size:11.5px;font-weight:700}
+.mco-head select{min-height:36px;max-width:220px;padding:6px 10px;border:1px solid #b9d1e9;border-radius:8px;color:#17466f;background:#fff;font:inherit;font-size:13.5px}
+.mco-all{margin:2px 0 6px;padding:0;border:0;background:none;color:#1f6fbf;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.mco-top div[data-machine]{cursor:pointer;border-radius:5px}.mco-top div[data-machine]:hover{background:#eef6ff}
 .mco-head input{min-height:36px;padding:6px 10px;border:1px solid #b9d1e9;border-radius:8px;color:#17466f;background:#fff;font:inherit;font-size:13.5px}
 .mco-seg{display:inline-flex;padding:3px;border:1px solid #b9d1e9;border-radius:9px;background:#f3f8fd}
 .mco-seg button{min-height:30px;padding:4px 12px;border:0;border-radius:7px;background:transparent;color:#315879;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
@@ -159,6 +162,8 @@
 
   let timer = 0;
   let metric = sessionStorage.getItem("mco-metric") === "hours" ? "hours" : "count";
+  // One machine or all of them; remembered for the browser session like the count/hours choice.
+  let machinePick = sessionStorage.getItem("mco-machine") || "";
 
   // Round an axis maximum up to 1, 2, 2.5 or 5 × 10^n and return evenly spaced ticks.
   function ticks(max) {
@@ -216,10 +221,14 @@
       panel = document.createElement("section");
       panel.id = "mr-changeover-trends";
       panel.className = "mr-changeover-trends";
-      panel.innerHTML = '<div class="mco-head"><div><h3>สรุปการเปลี่ยนรุ่นแม่พิมพ์ / Mold Changeover Summary</h3><p>จำนวนครั้งและเวลาที่เปลี่ยนรุ่น รายเดือน รายสัปดาห์ และรายวัน / Changeover count and time by month, week and day</p></div><div class="mco-tools"><div class="mco-seg" role="group" aria-label="แสดงเป็น / Show as"><button type="button" data-metric="count">ครั้ง / Count</button><button type="button" data-metric="hours">ชั่วโมง / Hours</button></div><label>เลือกเดือน / Select month <input type="month"></label></div></div><div class="mco-chips"></div><div class="mco-grid"><article class="mco-card" data-period="month"></article><article class="mco-card" data-period="week"></article><article class="mco-card top" data-period="top"></article><article class="mco-card day" data-period="day"></article></div><p class="mco-note"></p>';
+      panel.innerHTML = '<div class="mco-head"><div><h3>สรุปการเปลี่ยนรุ่นแม่พิมพ์ / Mold Changeover Summary</h3><p>จำนวนครั้งและเวลาที่เปลี่ยนรุ่น รายเดือน รายสัปดาห์ และรายวัน / Changeover count and time by month, week and day</p></div><div class="mco-tools"><div class="mco-seg" role="group" aria-label="แสดงเป็น / Show as"><button type="button" data-metric="count">ครั้ง / Count</button><button type="button" data-metric="hours">ชั่วโมง / Hours</button></div><label>เครื่องจักร / Machine <select class="mco-machine"><option value="">ทุกเครื่อง / All machines</option></select></label><label>เลือกเดือน / Select month <input type="month"></label></div></div><div class="mco-chips"></div><div class="mco-grid"><article class="mco-card" data-period="month"></article><article class="mco-card" data-period="week"></article><article class="mco-card top" data-period="top"></article><article class="mco-card day" data-period="day"></article></div><p class="mco-note"></p>';
       const picker = panel.querySelector('input[type="month"]');
       picker.value = String(selectedDate || today()).slice(0, 7);
       picker.addEventListener("change", () => { panel.dataset.signature = ""; update(); });
+      const pickMachine = (name) => { machinePick = name; sessionStorage.setItem("mco-machine", name); panel.dataset.signature = ""; update(); };
+      panel.querySelector(".mco-machine").addEventListener("change", e => pickMachine(e.target.value));
+      // Click a machine in "Top machines" to show only that machine.
+      panel.addEventListener("click", e => { const row = e.target.closest(".mco-top [data-machine]"); if (row) pickMachine(row.dataset.machine); if (e.target.closest(".mco-all")) pickMachine(""); });
       panel.querySelector(".mco-seg").addEventListener("click", e => {
         const b = e.target.closest("[data-metric]"); if (!b) return;
         metric = b.dataset.metric; sessionStorage.setItem("mco-metric", metric); panel.dataset.signature = ""; update();
@@ -245,8 +254,17 @@
     const todayIso = today();
     const monthKey = year + "-" + mm + "-";
 
+    // Machine choice: every machine that has records, in machine order.
+    const allDays = machineDays(logs, shift);
+    const names = [...new Set(allDays.map(md => md.machine))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const select = panel.querySelector(".mco-machine");
+    if (machinePick && !names.includes(machinePick)) names.push(machinePick);
+    const optSig = names.join("\u0000");
+    if (select.dataset.sig !== optSig) { select.dataset.sig = optSig; select.innerHTML = '<option value="">ทุกเครื่อง / All machines</option>' + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join(""); }
+    select.value = machinePick;
     const counts = new Map(), minutesByDay = new Map(), byMachine = new Map(), runsByDay = new Map();
-    for (const md of machineDays(logs, shift)) {
+    for (const md of allDays) {
+      if (machinePick && md.machine !== machinePick) continue;
       const date = md.date;
       if (Number(date.slice(0, 4)) !== year || (!md.changes && !md.minutes)) continue;
       counts.set(date, (counts.get(date) || 0) + md.changes);
@@ -254,7 +272,7 @@
       if (md.changes) { if (!runsByDay.has(date)) runsByDay.set(date, []); runsByDay.get(date).push(md); }
       if (date.startsWith(monthKey) && md.changes) { const it = byMachine.get(md.machine) || { count: 0, minutes: 0 }; it.count += md.changes; it.minutes += md.minutes; byMachine.set(md.machine, it); }
     }
-    const signature = JSON.stringify([picker.value, shift, todayIso, metric, [...counts]]);
+    const signature = JSON.stringify([picker.value, shift, todayIso, metric, machinePick, optSig.length, [...counts]]);
     if (panel.dataset.signature === signature) return;
     panel.dataset.signature = signature;
 
@@ -321,8 +339,8 @@
     panel.querySelector('[data-period="day"]').innerHTML = head("รายวัน / Daily", days) + `<p>${monthName(year, monthIndex)} · ${unit} · ชี้แท่งเพื่อดูรายละเอียด / point at a bar for details</p>` + chart(days, { ref: avgDay }) +
       '<div class="mco-legend"><span><i style="background:#8db6df"></i>วันที่มีข้อมูล / Recorded day</span><span><i style="background:#f3f6fa;border:1px solid #dfe7ef"></i>วันอาทิตย์ / Sunday</span><span><i style="background:#fff3d6"></i>วันนี้ / Today</span><span><i style="background:repeating-linear-gradient(135deg,#dfe8f1 0 3px,#f4f8fb 3px 6px)"></i>ยังไม่ถึง / Future</span><span><i style="background:none;border-top:2px dashed #e3892b;height:0;vertical-align:3px"></i>เฉลี่ยต่อวัน / Daily average <b>' + (metric === "hours" ? num(avgDay, 1) + " ชม. / h" : num(avgDay, 1) + " ครั้ง / times") + '</b></span></div>';
     const topMax = Math.max(1, ...top.map(([, v]) => valueOf(v.count, v.minutes)));
-    panel.querySelector('[data-period="top"]').innerHTML = `<header><h4>เครื่องที่เปลี่ยนรุ่นมากสุด / Top machines</h4><span>${monthName(year, monthIndex)}</span></header><p>8 อันดับแรก · ${unit} / Top 8</p>` +
-      (top.length ? `<div class="mco-top">${top.map(([name, v]) => { const val = valueOf(v.count, v.minutes); return `<div title="${esc(name + ": " + num(v.count) + " ครั้ง / times · " + minutesText(v.minutes))}"><strong>${esc(name)}</strong><em><i style="width:${val / topMax * 100}%"></i></em><b>${tv(val)}</b></div>`; }).join("")}</div>` : '<p class="mco-empty">ไม่มีการเปลี่ยนรุ่นในเดือนนี้ / No changeovers this month</p>');
+    panel.querySelector('[data-period="top"]').innerHTML = `<header><h4>เครื่องที่เปลี่ยนรุ่นมากสุด / Top machines</h4><span>${monthName(year, monthIndex)}</span></header>${machinePick ? `<button type="button" class="mco-all">← ดูทุกเครื่อง / All machines</button>` : ""}<p>8 อันดับแรก · ${unit} / Top 8</p>` +
+      (top.length ? `<div class="mco-top">${top.map(([name, v]) => { const val = valueOf(v.count, v.minutes); return `<div data-machine="${esc(name)}" title="${esc(name + ": " + num(v.count) + " ครั้ง / times · " + minutesText(v.minutes) + " · คลิกเพื่อดูเฉพาะเครื่องนี้ / click to show this machine only")}"><strong>${esc(name)}</strong><em><i style="width:${val / topMax * 100}%"></i></em><b>${tv(val)}</b></div>`; }).join("")}</div>` : '<p class="mco-empty">ไม่มีการเปลี่ยนรุ่นในเดือนนี้ / No changeovers this month</p>');
     panel.querySelector(".mco-note").textContent = "นับ 1 ครั้งทุกครั้งที่เครื่องเปลี่ยน Part No. รวมถึงเปลี่ยนจาก Part สุดท้ายของวันผลิตก่อนหน้า (เรียงวัน → กะเช้า → กะดึก ตามเวลาที่บันทึก) · เวลา = นาทีเปลี่ยนรุ่นที่บันทึก · " + shiftLabel(shift) + " · เส้นประ = ค่าเฉลี่ยต่อวันถึงวันนี้ / Counts 1 each time a machine switches Part No., also from the last part of its previous production day (date → day shift → night shift, in entry order); time = recorded changeover minutes · dashed line = daily average to date";
   }
 
