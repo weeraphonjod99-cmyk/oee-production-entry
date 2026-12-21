@@ -3619,7 +3619,21 @@ function hasFormattedOeeRow(sheet, log) {
   return false;
 }
 
+// Machines whose OEE records belong in a tab with another name. SW6 NLC is the "SW6 Door NLC" tab: a second tab
+// "SW6 NLC" was made for it by mistake, so records go to "SW6 Door NLC" even though a tab of the exact name exists.
+const OEE_PREFERRED_TABS_ = { "sw6-nlc": "SW6 Door NLC", "sw6nlc": "SW6 Door NLC" };
+
+function preferredOeeTabName_(machineName, machineId) {
+  const id = String(machineId || "").trim().toLowerCase();
+  return OEE_PREFERRED_TABS_[id] || OEE_PREFERRED_TABS_[normalizeLooseSheetName(machineName)] || "";
+}
+
 function findOeeMachineSheet(book, machineName, machineId) {
+  const preferred = preferredOeeTabName_(machineName, machineId);
+  if (preferred) {
+    const tab = book.getSheetByName(preferred);
+    if (tab) return tab;
+  }
   const candidates = buildMachineSheetCandidates(machineName, machineId);
   for (let index = 0; index < candidates.length; index++) {
     const exact = book.getSheetByName(candidates[index]);
@@ -4256,6 +4270,10 @@ function repairOeeFormulas() {
   book.getSheets().forEach(function(sheet) {
     const machine = machineByName[normalizeSheetName(sheet.getName())];
     if (!machine || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return;
+    // A tab replaced by the machine's preferred tab ("SW6 NLC" → "SW6 Door NLC") is not read: its rows are also
+    // in the log sheet, and reading it showed them twice.
+    const preferred = preferredOeeTabName_(machine.name, machine.id);
+    if (preferred && preferred !== sheet.getName() && book.getSheetByName(preferred)) return;
     ensureOeeEntryTimestampColumns(sheet);
     ensureOeeTestColumn(sheet);
 
@@ -4360,6 +4378,10 @@ function repairSheetTypes() {
   book.getSheets().forEach(function(sheet) {
     const machine = machineByName[normalizeSheetName(sheet.getName())];
     if (!machine || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return;
+    // A tab replaced by the machine's preferred tab ("SW6 NLC" → "SW6 Door NLC") is not read: its rows are also
+    // in the log sheet, and reading it showed them twice.
+    const preferred = preferredOeeTabName_(machine.name, machine.id);
+    if (preferred && preferred !== sheet.getName() && book.getSheetByName(preferred)) return;
     ensureOeeEntryTimestampColumns(sheet);
     ensureOeeTestColumn(sheet);
     const layout = getOeeLayout(sheet);
@@ -5852,6 +5874,10 @@ function getLegacyOeeLogs() {
   book.getSheets().forEach(function(sheet) {
     const machine = machineByName[normalizeSheetName(sheet.getName())];
     if (!machine || sheet.getLastRow() < OEE_FIRST_DATA_ROW) return;
+    // A tab replaced by the machine's preferred tab ("SW6 NLC" → "SW6 Door NLC") is not read: its rows are also
+    // in the log sheet, and reading it showed them twice.
+    const preferred = preferredOeeTabName_(machine.name, machine.id);
+    if (preferred && preferred !== sheet.getName() && book.getSheetByName(preferred)) return;
 
     const layout = getOeeLayout(sheet);
     const lastColumn = Math.max(
