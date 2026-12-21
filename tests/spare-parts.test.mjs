@@ -204,3 +204,29 @@ test("without Google Drive permission photos are kept in the sheet, read back an
   assert.equal(data.rows.length, 3);
   assert.throws(() => app.saveSparePartPhotos_({ partId: part.id, add: [{ data: "data:image/jpeg;base64," + "A".repeat(250000) }], by: "A" }), /too large/);
 });
+
+test("purchase orders: one per supplier, numbered by month, listed with the parts, closed or cancelled", () => {
+  const app = backend();
+  const a = app.saveSparePart_({ part: { ...punch, supplier: "ABC" }, by: "A" });
+  const b = app.saveSparePart_({ part: { ...punch, code: "SP-2", name: "Spring", unitCost: 85 }, by: "A" });
+  const pos = app.createSparePOs_({ by: "Buyer", date: "2026-12-21", needBy: "2027-01-05", orders: [
+    { supplier: "ABC", lines: [{ partId: a.id, qty: 12 }, { partId: b.id, qty: 3, unitCost: 90 }] },
+    { supplier: "", lines: [{ partId: b.id, qty: 5 }] },
+  ] });
+  assert.deepEqual(pos.map((p) => p.poNo), ["PO-2612-001", "PO-2612-002"]);
+  assert.equal(pos[0].total, 12 * 350 + 3 * 90);
+  assert.equal(pos[0].lines[0].code, "PN-6X40");
+  assert.equal(pos[1].lines[0].unitCost, 85);
+  const more = app.createSparePOs_({ by: "Buyer", date: "2026-12-22", orders: [{ supplier: "X", lines: [{ partId: a.id, qty: 1 }] }] });
+  assert.equal(more[0].poNo, "PO-2612-003");
+  assert.throws(() => app.createSparePOs_({ by: "B", orders: [{ lines: [{ partId: a.id, qty: 0 }] }] }), /more than 0/);
+  assert.throws(() => app.createSparePOs_({ by: "B", orders: [{ lines: [{ partId: "nope", qty: 1 }] }] }), /Part not found/);
+  assert.throws(() => app.createSparePOs_({ by: "", orders: [] }), /name is required/);
+  const closed = app.setSparePOStatus_({ id: pos[1].id, status: "cancelled", by: "Buyer" });
+  assert.equal(closed.status, "cancelled");
+  assert.throws(() => app.setSparePOStatus_({ id: pos[1].id, status: "lost", by: "Buyer" }), /Invalid status/);
+  const data = app.getSpareParts_({ days: 3660 });
+  assert.equal(data.pos.length, 3);
+  assert.equal(data.pos.find((p) => p.id === pos[1].id).status, "cancelled");
+  assert.equal(data.parts.find((p) => p.id === a.id).stock, 8);
+});

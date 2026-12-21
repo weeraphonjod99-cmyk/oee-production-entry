@@ -851,6 +851,8 @@ function doPost(e) {
     if (body.action === "saveSortingBlock") return jsonResponse({ ok: true, saved: saveSortingBlock_(body.payload || {}) });
     if (body.action === "saveSparePart") return jsonResponse({ ok: true, part: saveSparePart_(body.payload || {}) });
     if (body.action === "moveSparePart") return jsonResponse(Object.assign({ ok: true }, moveSparePart_(body.payload || {})));
+    if (body.action === "createSparePOs") return jsonResponse({ ok: true, pos: createSparePOs_(body.payload || {}) });
+    if (body.action === "setSparePOStatus") return jsonResponse({ ok: true, po: setSparePOStatus_(body.payload || {}) });
     if (body.action === "saveSparePartPhotos") return jsonResponse({ ok: true, part: saveSparePartPhotos_(body.payload || {}) });
     if (body.action === "importSpareMoves") return jsonResponse(Object.assign({ ok: true }, importSpareMoves_(body.payload || {})));
     if (body.action === "importSpareParts") return jsonResponse(Object.assign({ ok: true }, importSpareParts_(body.payload || {})));

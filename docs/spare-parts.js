@@ -56,7 +56,8 @@
   const reorderQty = (p) => Math.max(0, (p.maxStock || p.minStock * 2) - p.stock);
 
   const S = { parts: [], moves: [], loaded: false, loading: false, error: "", notReady: false, savedAt: "", tab: "overview",
-    q: "", cat: "", st: "", showInactive: false, limit: 300, trackDays: 90, trackView: (() => { try { return localStorage.getItem("jrtl-sp-track-view") || "least"; } catch { return "least"; } })(), hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [] };
+    q: "", cat: "", st: "", showInactive: false, limit: 300, trackDays: 90, trackView: (() => { try { return localStorage.getItem("jrtl-sp-track-view") || "least"; } catch { return "least"; } })(), hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [],
+    pos: [], po: { sel: new Map(), view: "urgent", q: "", status: "open", check: new Set() } };
   let root = null;
 
   // ---------- data ----------
@@ -73,16 +74,17 @@
       throw new Error(e.name === "AbortError" ? "เชื่อมต่อนานเกินไป / Request timed out" : e.message || String(e));
     } finally { clearTimeout(t); }
   }
-  function readCache() { try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); if (c && Array.isArray(c.parts)) { S.parts = c.parts; S.moves = c.moves || []; S.savedAt = c.savedAt || ""; S.loaded = true; } } catch {} }
-  function writeCache() { S.savedAt = new Date().toISOString(); try { localStorage.setItem(CACHE, JSON.stringify({ parts: S.parts, moves: S.moves, savedAt: S.savedAt })); } catch {} }
+  function readCache() { try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); if (c && Array.isArray(c.parts)) { S.parts = c.parts; S.moves = c.moves || []; S.pos = c.pos || []; S.savedAt = c.savedAt || ""; S.loaded = true; } } catch {} }
+  function writeCache() { S.savedAt = new Date().toISOString(); try { localStorage.setItem(CACHE, JSON.stringify({ parts: S.parts, moves: S.moves, pos: S.pos, savedAt: S.savedAt })); } catch {} }
   async function load() {
     S.loading = true; S.error = ""; render();
     try {
       const ans = await call("GET", null, { action: "spareParts", days: 400 });
       if (!Array.isArray(ans.parts)) { S.notReady = true; throw new Error("ระบบหลังบ้านยังไม่เปิดใช้ (รอ deploy Apps Script) / The backend is not deployed yet"); }
-      S.notReady = false; S.parts = ans.parts; S.moves = ans.moves || []; S.loaded = true; writeCache();
+      S.notReady = false; S.parts = ans.parts; S.moves = ans.moves || []; S.pos = ans.pos || []; S.loaded = true; writeCache();
     } catch (e) { S.error = e.message; }
     S.loading = false; render();
+    if (!S.error) maybeAlarm();
     if (!S.dies.length) loadLists();
   }
   async function loadLists() {
@@ -121,6 +123,7 @@
         <div class="sp-head-side">
           <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
           <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
+          <button type="button" class="sp-alarm" data-act="alarm" hidden></button>
           <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}</div>
         </div>
       </div>
@@ -128,10 +131,12 @@
       <nav class="sp-tabs" role="tablist">
         <button type="button" data-tab="overview">ภาพรวม / Overview</button>
         <button type="button" data-tab="stock">คลังอะไหล่ / Stock</button>
+        <button type="button" data-tab="po">สั่งซื้อ / Purchase orders</button>
         <button type="button" data-tab="history">ประวัติเข้า-ออก / History</button>
         <button type="button" data-tab="import">นำเข้า-ส่งออก / Import · Export</button>
       </nav>
       <div class="sp-body"></div>
+      <dialog class="sp-dialog sp-alert-dlg" id="sp-alert"></dialog>
       <dialog class="sp-dialog" id="sp-dialog"><form method="dialog" class="sp-dform"></form></dialog>
       <datalist id="sp-dl-die"></datalist><datalist id="sp-dl-machine"></datalist><datalist id="sp-dl-usedfor"></datalist>
       <datalist id="sp-dl-supplier"></datalist><datalist id="sp-dl-location"></datalist><datalist id="sp-dl-unit"></datalist><datalist id="sp-dl-part"></datalist>`;
@@ -150,7 +155,7 @@
     root.addEventListener("change", onInput);
     const qs = new URLSearchParams(location.search);
     const tab = qs.get("tab");
-    if (tab && /^(overview|stock|history|import)$/.test(tab)) S.tab = tab;
+    if (tab && /^(overview|stock|po|history|import)$/.test(tab)) S.tab = tab;
     if (/^(low|out)$/.test(qs.get("st") || "")) S.st = qs.get("st");
     readCache(); render(); load();
     const todo = qs.get("do");
@@ -174,9 +179,10 @@
     const body = root.querySelector(".sp-body");
     const keep = document.activeElement && body.contains(document.activeElement) ? { id: document.activeElement.id, pos: document.activeElement.selectionStart } : null;
     if (!S.loaded && !S.error) body.innerHTML = `<p class="sp-empty">กำลังโหลด… / Loading…</p>`;
-    else body.innerHTML = { overview: viewOverview, stock: viewStock, history: viewHistory, import: viewImport }[S.tab]();
+    else body.innerHTML = { overview: viewOverview, stock: viewStock, po: viewPO, history: viewHistory, import: viewImport }[S.tab]();
     if (keep?.id) { const el = body.querySelector(`#${keep.id}`); if (el) { el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch {} } }
     fillLists();
+    updateAlarm();
   }
 
   // ---------- overview ----------
@@ -200,9 +206,9 @@
     return `
       <div class="sp-tiles">${tiles.map(([l, v, k, filter]) => `<${filter ? `button type="button" data-act="filter" data-st="${filter}"` : "div"} class="sp-tile ${k}"><span>${l}</span><b>${v}</b></${filter ? "button" : "div"}>`).join("")}</div>
       ${viewTracking(parts)}
-      <section class="sp-card"><div class="sp-card-head"><h3>ต้องสั่งซื้อ / To reorder <small>${low.length} รายการ / items</small></h3>${low.length ? `<button type="button" class="sp-btn" data-act="export-reorder">⬇ CSV ใบขอซื้อ / Purchase list CSV</button>` : ""}</div>
+      <section class="sp-card"><div class="sp-card-head"><h3>ต้องสั่งซื้อ / To reorder <small>${low.length} รายการ / items</small></h3>${low.length ? `<span class="sp-row"><button type="button" class="sp-btn sp-primary" data-tab="po">🧾 ออกใบสั่งซื้อ / Create purchase orders</button><button type="button" class="sp-btn" data-act="export-reorder">⬇ CSV ใบขอซื้อ / Purchase list CSV</button></span>` : ""}</div>
         ${low.length ? `<div class="sp-scroll"><table class="sp-table"><thead><tr><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">คงเหลือ / Stock</th><th class="n">จุดสั่งซื้อ / Min</th><th class="n">ควรสั่ง / Order qty</th><th>ผู้ขาย / Supplier</th><th class="n">รอของ / Lead</th><th></th></tr></thead><tbody>
-        ${low.slice(0, 50).map((p) => `<tr class="st-${status(p)} sp-click" data-row-id="${esc(p.id)}" title="กดเพื่อแก้ไข / Click to edit"><td data-l="รหัส / Code"><b>${esc(p.code)}</b></td><td data-l="ชื่อ / Name">${esc(p.name)}<small>${esc(p.usedFor)}</small></td><td class="n" data-l="คงเหลือ / Stock">${chip(p)} ${fmt(p.stock, 3)}</td><td class="n" data-l="จุดสั่งซื้อ / Min">${fmt(p.minStock, 3)}</td><td class="n" data-l="ควรสั่ง / Order qty"><b>${fmt(reorderQty(p), 3)}</b> ${esc(p.unit)}</td><td data-l="ผู้ขาย / Supplier">${esc(p.supplier) || "–"}</td><td class="n" data-l="รอของ / Lead">${p.leadDays ? `${fmt(p.leadDays)} วัน / d` : "–"}</td><td class="act"><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button></td></tr>`).join("")}
+        ${low.slice(0, 50).map((p) => `<tr class="st-${status(p)} sp-click" data-row-id="${esc(p.id)}" title="กดเพื่อแก้ไข / Click to edit"><td data-l="รหัส / Code"><b>${esc(p.code)}</b></td><td data-l="ชื่อ / Name">${esc(p.name)}<small>${esc(p.usedFor)}</small></td><td class="n" data-l="คงเหลือ / Stock">${chipLamp(p)} ${fmt(p.stock, 3)}</td><td class="n" data-l="จุดสั่งซื้อ / Min">${fmt(p.minStock, 3)}</td><td class="n" data-l="ควรสั่ง / Order qty"><b>${fmt(reorderQty(p), 3)}</b> ${esc(p.unit)}</td><td data-l="ผู้ขาย / Supplier">${esc(p.supplier) || "–"}</td><td class="n" data-l="รอของ / Lead">${p.leadDays ? `${fmt(p.leadDays)} วัน / d` : "–"}</td><td class="act"><button type="button" class="sp-btn sm sp-good" data-act="move" data-type="in" data-id="${esc(p.id)}">+ รับ / In</button></td></tr>`).join("")}
         </tbody></table></div>${low.length > 50 ? `<p class="sp-more">แสดง 50 จาก / Showing 50 of ${fmt(low.length)} <button type="button" class="sp-btn" data-act="filter" data-st="low">ดูทั้งหมดในคลังอะไหล่ / See all in Stock</button></p>` : ""}` : `<p class="sp-ok">✓ ทุกรายการมีสต็อกเพียงพอ / Every part is above its minimum</p>`}
       </section>
       <section class="sp-card"><h3>รายการล่าสุด / Latest moves</h3>${movesTable(S.moves.slice(-10).reverse())}</section>`;
@@ -274,6 +280,7 @@
       <div class="sp-row"><button type="button" class="sp-btn sp-primary" data-act="edit">+ เพิ่มอะไหล่ / Add part</button><button type="button" class="sp-btn" data-tab="import">⬆ นำเข้า CSV / Import CSV</button></div></section>`;
   }
   const chip = (p) => { const s = status(p); return `<span class="sp-chip ${s}">${STATUS[s][0]} / ${STATUS[s][1]}</span>`; };
+  const chipLamp = (p) => chip(p) + (status(p) === "ok" ? "" : ` ${lamp(p)}`);
   function group(list, key) { const m = new Map(); list.forEach((x) => { const k = key(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
 
   // ---------- stock ----------
@@ -301,7 +308,7 @@
         <td data-l="ชื่อ / Name">${photosOf(p).length ? `<img class="sp-thumb" ${imgAttr(photosOf(p)[0], 120)} alt="" loading="lazy">` : ""}${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
         <td data-l="หมวด / Category"><span class="sp-cat c-${esc(p.category)}">${esc(cat(p.category)[0])}<small>${esc(cat(p.category)[1])}</small></span></td>
         <td data-l="ที่เก็บ / Location">${esc(p.location) || "–"}</td>
-        <td class="n" data-l="คงเหลือ / Stock"><b class="sp-qty">${fmt(p.stock, 3)}</b> <small>${esc(p.unit)}</small>${gauge(p)}${chip(p)}</td>
+        <td class="n" data-l="คงเหลือ / Stock"><b class="sp-qty">${fmt(p.stock, 3)}</b> <small>${esc(p.unit)}</small>${gauge(p)}${chipLamp(p)}</td>
         <td class="n" data-l="ต่ำสุด–สูงสุด / Min–Max">${fmt(p.minStock, 3)}${p.maxStock ? `–${fmt(p.maxStock, 3)}` : ""}</td>
         <td class="n" data-l="ราคา / Unit cost">${p.unitCost ? baht(p.unitCost) : "–"}</td>
         <td data-l="ใช้กับ / Used for"><small>${esc(p.usedFor) || "–"}</small></td>
@@ -654,6 +661,19 @@
       case "export-moves": exportMoves(histRows()); break;
       case "export-moves-all": exportMoves(S.moves); break;
       case "do-import": doImport(b); break;
+      case "alarm": alarmDialog(); break;
+      case "po-view": S.po.view = b.dataset.view; render(); break;
+      case "po-status-view": S.po.status = b.dataset.st; render(); break;
+      case "po-add": { const inp = root.querySelector("#sp-po-add"), p = findPart(inp?.value); if (!p) { toast("ไม่พบรหัสอะไหล่นี้ / Unknown part code"); break; } pickPart(p.id, true); S.po.view = "chosen"; render(); break; }
+      case "po-all": root.querySelectorAll("[data-po-pick]").forEach((x) => pickPart(x.dataset.poPick, true)); render(); break;
+      case "po-none": S.po.sel.clear(); render(); break;
+      case "po-create": createPODialog(); break;
+      case "po-print": { const po = S.pos.find((x) => x.id === id); if (po) printPOs([po]); break; }
+      case "po-print-sel": printPOs(poShown().filter((po) => S.po.check.has(po.id)), true); break;
+      case "po-report": printHtml(poReportDoc(poChosenOrShown())); break;
+      case "po-csv": poReportCsv(poChosenOrShown()); break;
+      case "po-receive": { const po = S.pos.find((x) => x.id === id); if (po) receivePODialog(po); break; }
+      case "po-set": { const po = S.pos.find((x) => x.id === id); if (po) setPOStatus(po, b.dataset.st); break; }
     }
   }
   function exportMoves(rows) {
@@ -666,6 +686,19 @@
     const map = { "sp-q": "q", "sp-cat": "cat", "sp-hq": "hq", "sp-htype": "htype", "sp-hfrom": "hfrom", "sp-hto": "hto" };
     if (map[id]) { if (S[map[id]] === t.value) return; S[map[id]] = t.value; S.limit = 300; render(); return; }
     if (id === "sp-inactive") { S.showInactive = t.checked; render(); return; }
+    if (id === "sp-po-q") { if (S.po.q === t.value) return; S.po.q = t.value; render(); return; }
+    if (t.dataset.poPick && e.type === "change") { pickPart(t.dataset.poPick, t.checked); render(); return; }
+    if (t.dataset.poCheck && e.type === "change") { if (t.checked) S.po.check.add(t.dataset.poCheck); else S.po.check.delete(t.dataset.poCheck); render(); return; }
+    if (t.hasAttribute?.("data-po-checkall") && e.type === "change") { S.po.check = t.checked ? new Set(poShown().map((po) => po.id)) : new Set(); render(); return; }
+    const poKey = t.dataset.poQty ? ["poQty", "qty"] : t.dataset.poCost ? ["poCost", "unitCost"] : t.dataset.poSup ? ["poSup", "supplier"] : null;
+    if (poKey) {
+      const pid = t.dataset[poKey[0]];
+      if (!S.po.sel.has(pid)) { pickPart(pid, true); const box = t.closest("tr")?.querySelector("[data-po-pick]"); if (box) box.checked = true; t.closest("tr")?.classList.add("sp-picked"); }
+      S.po.sel.get(pid)[poKey[1]] = poKey[1] === "supplier" ? t.value : num(t.value);
+      const sum = root.querySelector("#sp-po-sum"); if (sum) sum.innerHTML = poSummary();
+      const btn = root.querySelector('[data-act="po-create"]'); if (btn) btn.disabled = !S.po.sel.size;
+      return;
+    }
     if (id === "sp-file" && e.type === "change" && t.files[0]) {
       const reader = new FileReader();
       reader.onload = () => {
@@ -693,8 +726,253 @@
     } catch (ex) { btn.disabled = false; btn.textContent = "⬆ ลองใหม่ / Try again"; box.insertAdjacentHTML("beforeend", `<p class="sp-bad">${esc(ex.message)}</p>`); }
   }
 
+  // ---------- urgent reorder alert ----------
+  // Urgent = below the reorder point AND used often: issued URGENT_TIMES+ times in USE_DAYS days, or
+  // the stock left lasts less than the lead time + 7 days at the recent rate of use. A part that is
+  // already on an open purchase order is listed as "ordered" and does not flash.
+  const USE_DAYS = 90, URGENT_TIMES = 3;
+  let useMemo = { key: "", map: new Map() };
+  function usage() {
+    const key = `${S.moves.length}|${S.moves[S.moves.length - 1]?.id || ""}|${today()}`;
+    if (useMemo.key === key) return useMemo.map;
+    const from = addDays(today(), -USE_DAYS), map = new Map();
+    S.moves.forEach((m) => { if (m.type !== "out" || m.date < from) return; const u = map.get(m.partId) || { qty: 0, times: 0 }; u.qty += m.qty; u.times++; map.set(m.partId, u); });
+    useMemo = { key, map };
+    return map;
+  }
+  function receivedOf(po) {
+    const map = new Map();
+    S.moves.forEach((m) => { if (m.type === "in" && m.refNo && m.refNo === po.poNo) map.set(m.partId, (map.get(m.partId) || 0) + m.qty); });
+    return map;
+  }
+  function onOrder() {
+    const map = new Map();
+    S.pos.filter((po) => po.status === "open").forEach((po) => {
+      const got = receivedOf(po), used = new Map();
+      po.lines.forEach((l) => {
+        const g = Math.max(0, (got.get(l.partId) || 0) - (used.get(l.partId) || 0)), take = Math.min(g, l.qty);
+        used.set(l.partId, (used.get(l.partId) || 0) + take);
+        if (l.qty - take > 0) map.set(l.partId, (map.get(l.partId) || 0) + l.qty - take);
+      });
+    });
+    return map;
+  }
+  function urgency(p, use = usage(), ordered = onOrder()) {
+    if (!p.active || status(p) === "ok") return null;
+    const u = use.get(p.id) || { qty: 0, times: 0 }, rate = u.qty / USE_DAYS;
+    const daysLeft = rate > 0 ? p.stock / rate : Infinity;
+    if (!(u.times >= URGENT_TIMES || daysLeft < (p.leadDays || 0) + 7)) return null;
+    return { u, daysLeft, ordered: ordered.get(p.id) || 0 };
+  }
+  function urgentList() {
+    const use = usage(), ord = onOrder();
+    return active().map((p) => ({ p, x: urgency(p, use, ord) })).filter((r) => r.x)
+      .sort((a, b) => (a.x.ordered ? 1 : 0) - (b.x.ordered ? 1 : 0) || a.x.daysLeft - b.x.daysLeft || b.x.u.times - a.x.u.times);
+  }
+  const lamp = (p) => { const x = urgency(p); return x ? (x.ordered ? `<span class="sp-ordered" title="สั่งซื้อแล้ว รอของ / Ordered, waiting for delivery">🛒 สั่งแล้ว / Ordered ${fmt(x.ordered, 3)}</span>` : `<span class="sp-lamp" title="ของน้อยและใช้บ่อย ต้องเร่งสั่งซื้อ / Low and used often: order now">ด่วน / Urgent</span>`) : ""; };
+  function updateAlarm() {
+    const b = root?.querySelector('[data-act="alarm"]');
+    if (!b) return;
+    const n = urgentList().filter((r) => !r.x.ordered).length;
+    b.hidden = !n;
+    b.innerHTML = `<i></i> ต้องเร่งสั่งซื้อ / Order now <b>${fmt(n)}</b>`;
+  }
+  function alarmDialog() {
+    const list = urgentList(), now = list.filter((r) => !r.x.ordered), wait = list.filter((r) => r.x.ordered);
+    const d = root.querySelector("#sp-alert");
+    const row = ({ p, x }) => `<tr data-alert-id="${esc(p.id)}" class="sp-click"><td><b>${esc(p.code)}</b><small>${esc(p.name)}</small></td><td class="n">${fmt(p.stock, 3)} / ${fmt(p.minStock, 3)} ${esc(p.unit)}</td><td class="n">${fmt(x.u.times)}× · ${fmt(x.u.qty, 3)}</td><td class="n">${Number.isFinite(x.daysLeft) ? `${fmt(x.daysLeft)} วัน / d` : "–"}</td><td class="n"><b>${fmt(suggestQty(p), 3)}</b></td></tr>`;
+    const table = (rows) => `<div class="sp-scroll sp-mini"><table class="sp-table"><thead><tr><th>อะไหล่ / Part</th><th class="n">คงเหลือ / จุดสั่ง · Stock / min</th><th class="n">เบิก ${USE_DAYS} วัน / Issued ${USE_DAYS} d</th><th class="n">พอใช้อีก / Lasts</th><th class="n">ควรสั่ง / Order qty</th></tr></thead><tbody>${rows.slice(0, 60).map(row).join("")}</tbody></table></div>${rows.length > 60 ? `<p class="sp-note">+${fmt(rows.length - 60)} รายการ / more</p>` : ""}`;
+    d.innerHTML = `<form method="dialog" class="sp-dform">
+      <h3 class="sp-alarm-title"><span class="sp-siren" aria-hidden="true"></span> ต้องเร่งสั่งซื้อ / Order these now <small>${fmt(now.length)} รายการ / items</small></h3>
+      <p class="sp-note">ของต่ำกว่าจุดสั่งซื้อ และเบิกใช้บ่อย (${URGENT_TIMES} ครั้งขึ้นไปใน ${USE_DAYS} วัน หรือเหลือใช้ได้ไม่ถึงระยะรอของ + 7 วัน) / Below the reorder point and used often (${URGENT_TIMES}+ issues in ${USE_DAYS} days, or stock lasts less than the lead time + 7 days)</p>
+      ${now.length ? table(now) : `<p class="sp-ok">✓ ไม่มีรายการด่วนที่ยังไม่ได้สั่ง / Nothing urgent left to order</p>`}
+      ${wait.length ? `<details><summary>🛒 สั่งแล้ว รอของ / Ordered, waiting: ${fmt(wait.length)}</summary>${table(wait)}</details>` : ""}
+      <div class="sp-dbtns"><button type="submit" value="cancel" class="sp-btn">ภายหลัง / Later</button>${now.length ? `<button type="button" class="sp-btn sp-primary" data-act="alarm-order">🧾 ออกใบสั่งซื้อทันที / Create purchase orders now</button>` : ""}</div></form>`;
+    d.querySelector('[data-act="alarm-order"]')?.addEventListener("click", () => {
+      now.forEach(({ p }) => pickPart(p.id, true));
+      S.tab = "po"; S.po.view = "chosen"; d.close(); render();
+    });
+    d.querySelector("tbody")?.addEventListener("click", (e) => { const tr = e.target.closest("tr[data-alert-id]"); if (tr) { d.close(); cardDialog(tr.dataset.alertId); } });
+    if (typeof d.showModal === "function") d.showModal(); else d.setAttribute("open", "");
+  }
+  // Pops up after loading when there are urgent parts not yet ordered; again only when the list changes.
+  function maybeAlarm() {
+    const ids = urgentList().filter((r) => !r.x.ordered).map((r) => r.p.id).sort().join(",");
+    if (!ids || dlg().open || root.querySelector("#sp-alert").open) return;
+    let seen = ""; try { seen = sessionStorage.getItem("jrtl-sp-alarm-seen") || ""; } catch {}
+    if (seen === ids) return;
+    try { sessionStorage.setItem("jrtl-sp-alarm-seen", ids); } catch {}
+    alarmDialog();
+  }
+
+  // ---------- purchase orders ----------
+  const PO_ST = { open: ["รอของ", "Open"], closed: ["ปิดแล้ว", "Closed"], cancelled: ["ยกเลิก", "Cancelled"] };
+  function suggestQty(p) {
+    const left = reorderQty(p) - (onOrder().get(p.id) || 0);
+    return Math.max(1, left);
+  }
+  function pickPart(id, on) {
+    const p = partById(id);
+    if (!p) return;
+    if (!on) { S.po.sel.delete(id); return; }
+    if (!S.po.sel.has(id)) S.po.sel.set(id, { qty: suggestQty(p), unitCost: p.unitCost || 0, supplier: p.supplier || "" });
+  }
+  const poLine = (id) => { const p = partById(id); return S.po.sel.get(id) || { qty: p ? suggestQty(p) : 1, unitCost: p?.unitCost || 0, supplier: p?.supplier || "" }; };
+  function poGroups() {
+    const g = new Map();
+    S.po.sel.forEach((v, id) => { const p = partById(id); if (!p) return; const k = clean(v.supplier); if (!g.has(k)) g.set(k, []); g.get(k).push({ p, ...v }); });
+    return [...g.entries()].map(([supplier, lines]) => ({ supplier, lines, total: lines.reduce((s, l) => s + num(l.qty) * num(l.unitCost), 0) }));
+  }
+  function poSummary() {
+    const groups = poGroups(), total = groups.reduce((s, x) => s + x.total, 0);
+    return S.po.sel.size ? `เลือก / Chosen <b>${fmt(S.po.sel.size)}</b> รายการ / items · <b>${fmt(groups.length)}</b> ใบ ตามผู้ขาย / POs by supplier · รวม / total <b>${baht(total)}</b>` : "ติ๊กเลือกรายการที่จะสั่ง / Tick the parts to order";
+  }
+  function viewPO() {
+    if (!active().length) return emptyStart();
+    const use = usage(), ord = onOrder(), q = clean(S.po.q).toUpperCase();
+    const urgent = urgentList();
+    const urgentIds = new Set(urgent.map((r) => r.p.id));
+    const need = active().filter((p) => status(p) !== "ok");
+    const base = S.po.view === "urgent" ? urgent.map((r) => r.p) : S.po.view === "chosen" ? [...S.po.sel.keys()].map(partById).filter(Boolean)
+      : [...urgent.map((r) => r.p), ...need.filter((p) => !urgentIds.has(p.id)).sort((a, b) => a.stock / (a.minStock || 1) - b.stock / (b.minStock || 1))];
+    const rows = base.filter((p) => !q || `${p.code} ${p.name} ${p.spec} ${p.supplier} ${p.usedFor}`.toUpperCase().includes(q));
+    const shown = rows.slice(0, 200);
+    const draft = `<section class="sp-card"><div class="sp-card-head"><h3>🧾 ออกใบสั่งซื้อ / New purchase orders</h3>
+        <div class="sp-seg" role="group" aria-label="แสดง / Show">${[["urgent", "ด่วน / Urgent", urgent.filter((r) => !r.x.ordered).length], ["need", "ต้องสั่งทั้งหมด / All to reorder", need.length], ["chosen", "ที่เลือก / Chosen", S.po.sel.size]].map(([k, l, n]) => `<button type="button" data-act="po-view" data-view="${k}" aria-pressed="${S.po.view === k}">${l} <small>${fmt(n)}</small></button>`).join("")}</div></div>
+      <div class="sp-row sp-po-tools"><input id="sp-po-q" class="sp-input" type="search" placeholder="ค้นหารหัส ชื่อ ผู้ขาย / Search code, name, supplier" value="${esc(S.po.q)}">
+        <span class="sp-po-add"><input id="sp-po-add" class="sp-input" list="sp-dl-part" placeholder="+ เพิ่มอะไหล่อื่น (รหัส) / Add another part (code)"><button type="button" class="sp-btn" data-act="po-add">+ เพิ่ม / Add</button></span>
+        ${shown.length ? `<button type="button" class="sp-btn" data-act="po-all">☑ เลือกทั้งหมดที่แสดง / Choose all shown</button>` : ""}${S.po.sel.size ? `<button type="button" class="sp-btn" data-act="po-none">☐ ล้างที่เลือก / Clear</button>` : ""}</div>
+      ${shown.length ? `<div class="sp-scroll"><table class="sp-table sp-po-table"><thead><tr><th></th><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">คงเหลือ / จุดสั่ง · Stock / min</th><th class="n">เบิก ${USE_DAYS} วัน / Issued</th><th class="n">สั่งแล้ว / On order</th><th class="n">จำนวนสั่ง / Order qty</th><th class="n">ราคา/หน่วย / Unit ฿</th><th>ผู้ขาย / Supplier</th></tr></thead><tbody>
+        ${shown.map((p) => { const l = poLine(p.id), on = S.po.sel.has(p.id), u = use.get(p.id); return `<tr class="${on ? "sp-picked" : ""}">
+          <td><input type="checkbox" data-po-pick="${esc(p.id)}" ${on ? "checked" : ""} aria-label="เลือก / Choose ${esc(p.code)}"></td>
+          <td data-l="รหัส / Code"><b>${esc(p.code)}</b> ${lamp(p)}</td><td data-l="ชื่อ / Name">${esc(p.name)}<small>${esc(p.spec)}</small></td>
+          <td class="n" data-l="คงเหลือ / Stock">${chip(p)} ${fmt(p.stock, 3)} / ${fmt(p.minStock, 3)}</td>
+          <td class="n" data-l="เบิก / Issued">${u ? `${fmt(u.times)}× · ${fmt(u.qty, 3)}` : "–"}</td>
+          <td class="n" data-l="สั่งแล้ว / On order">${ord.get(p.id) ? fmt(ord.get(p.id), 3) : "–"}</td>
+          <td class="n" data-l="จำนวนสั่ง / Qty"><input class="sp-input sm" type="number" min="0.001" step="any" data-po-qty="${esc(p.id)}" value="${esc(l.qty)}"> ${esc(p.unit)}</td>
+          <td class="n" data-l="ราคา / Unit ฿"><input class="sp-input sm" type="number" min="0" step="any" data-po-cost="${esc(p.id)}" value="${esc(l.unitCost)}"></td>
+          <td data-l="ผู้ขาย / Supplier"><input class="sp-input" list="sp-dl-supplier" maxlength="120" data-po-sup="${esc(p.id)}" value="${esc(l.supplier)}" placeholder="ไม่ระบุ / Not set"></td></tr>`; }).join("")}
+        </tbody></table></div>${rows.length > shown.length ? `<p class="sp-more">แสดง / Showing 200 จาก / of ${fmt(rows.length)} · ค้นหาเพื่อกรอง / Search to narrow down</p>` : ""}`
+        : `<p class="sp-empty">${S.po.view === "chosen" ? "ยังไม่ได้เลือกรายการ / Nothing chosen yet" : S.po.view === "urgent" ? "✓ ไม่มีรายการด่วน / Nothing urgent" : "ไม่พบรายการ / No matching parts"}</p>`}
+      <div class="sp-po-bar"><span id="sp-po-sum">${poSummary()}</span><button type="button" class="sp-btn sp-primary" data-act="po-create" ${S.po.sel.size ? "" : "disabled"}>🧾 ออกใบสั่งซื้อ / Create purchase orders</button></div></section>`;
+    const list = S.pos.filter((po) => S.po.status === "all" || po.status === S.po.status).slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const checked = list.filter((po) => S.po.check.has(po.id));
+    const listHtml = `<section class="sp-card"><div class="sp-card-head"><h3>📋 ใบสั่งซื้อ / Purchase orders <small>${fmt(list.length)} ใบ / POs</small></h3>
+        <div class="sp-seg" role="group" aria-label="สถานะ / Status">${[["open", "รอของ / Open"], ["all", "ทั้งหมด / All"]].map(([k, l]) => `<button type="button" data-act="po-status-view" data-st="${k}" aria-pressed="${S.po.status === k}">${l}</button>`).join("")}</div></div>
+      ${list.length ? `<div class="sp-row"><button type="button" class="sp-btn sp-primary" data-act="po-print-sel" ${checked.length ? "" : "disabled"}>🖨 พิมพ์ใบสั่งซื้อที่เลือก + รายงานสรุป / Print chosen POs + summary (${checked.length})</button>
+        <button type="button" class="sp-btn" data-act="po-report">📊 รายงานสรุป / Summary report${checked.length ? ` (${checked.length})` : ""}</button>
+        <button type="button" class="sp-btn" data-act="po-csv">⬇ CSV รายงาน / Report CSV</button>
+        <label class="sp-check"><input type="checkbox" data-po-checkall ${checked.length && checked.length === list.length ? "checked" : ""}> เลือกทุกใบ / Choose all</label></div>
+      <div class="sp-scroll"><table class="sp-table"><thead><tr><th></th><th>เลขที่ / PO no.</th><th>วันที่ / Date</th><th>ผู้ขาย / Supplier</th><th class="n">รายการ / Lines</th><th class="n">รวม / Total</th><th class="n">รับแล้ว / Received</th><th>สถานะ / Status</th><th class="act"></th></tr></thead><tbody>
+        ${list.map((po) => { const r = poProgress(po); return `<tr><td><input type="checkbox" data-po-check="${esc(po.id)}" ${S.po.check.has(po.id) ? "checked" : ""} aria-label="เลือก / Choose ${esc(po.poNo)}"></td>
+          <td data-l="เลขที่ / PO no."><b>${esc(po.poNo)}</b><small>${esc(po.createdBy)}</small></td><td data-l="วันที่ / Date">${dmy(po.date)}${po.needBy ? `<small>ต้องการ / need ${dmy(po.needBy)}</small>` : ""}</td>
+          <td data-l="ผู้ขาย / Supplier">${esc(po.supplier) || "–"}</td><td class="n" data-l="รายการ / Lines">${fmt(po.lines.length)}</td><td class="n" data-l="รวม / Total">${baht(po.total)}</td>
+          <td class="n" data-l="รับแล้ว / Received">${r.done}/${po.lines.length}</td><td data-l="สถานะ / Status"><span class="sp-chip po-${esc(po.status)}">${PO_ST[po.status]?.[0] || po.status} / ${PO_ST[po.status]?.[1] || ""}</span></td>
+          <td class="act"><button type="button" class="sp-btn sm" data-act="po-print" data-id="${esc(po.id)}">🖨 พิมพ์ / Print</button>${po.status === "open" ? `<button type="button" class="sp-btn sm sp-good" data-act="po-receive" data-id="${esc(po.id)}">📦 รับของ / Receive</button><button type="button" class="sp-btn sm" data-act="po-set" data-st="closed" data-id="${esc(po.id)}">✓ ปิด / Close</button><button type="button" class="sp-btn sm" data-act="po-set" data-st="cancelled" data-id="${esc(po.id)}">✕ ยกเลิก / Cancel</button>` : ""}</td></tr>`; }).join("")}
+        </tbody></table></div>` : `<p class="sp-empty">ยังไม่มีใบสั่งซื้อ / No purchase orders yet</p>`}</section>`;
+    return draft + listHtml;
+  }
+  function poProgress(po) {
+    const got = receivedOf(po), used = new Map();
+    let done = 0;
+    const lines = po.lines.map((l) => {
+      const g = Math.max(0, (got.get(l.partId) || 0) - (used.get(l.partId) || 0)), take = Math.min(g, l.qty);
+      used.set(l.partId, (used.get(l.partId) || 0) + take);
+      if (take >= l.qty) done++;
+      return { ...l, received: take, left: Math.max(0, l.qty - take) };
+    });
+    return { done, lines };
+  }
+  function createPODialog() {
+    const groups = poGroups();
+    if (!groups.length) return;
+    const lead = Math.max(0, ...groups.flatMap((g) => g.lines.map((l) => l.p.leadDays || 0)));
+    openDialog(`<h3>🧾 ออกใบสั่งซื้อ / Create purchase orders</h3>
+      <p class="sp-note">แยกใบตามผู้ขาย ${groups.length} ใบ / One PO per supplier: ${groups.length}</p>
+      <div class="sp-scroll sp-mini"><table class="sp-table"><thead><tr><th>ผู้ขาย / Supplier</th><th class="n">รายการ / Lines</th><th class="n">รวม / Total</th></tr></thead><tbody>${groups.map((g) => `<tr><td>${esc(g.supplier) || "ไม่ระบุ / Not set"}</td><td class="n">${g.lines.length}</td><td class="n">${baht(g.total)}</td></tr>`).join("")}</tbody></table></div>
+      <div class="sp-fgrid">${field("วันที่ / Date", `<input name="date" type="date" value="${today()}">`)}${field("ต้องการภายใน / Needed by", `<input name="needBy" type="date" value="${addDays(today(), lead || 7)}">`)}
+      ${field("หมายเหตุ / Note", `<input name="note" maxlength="1000" placeholder="เงื่อนไข ส่งที่ ฯลฯ / Terms, delivery place…">`, true)}
+      <label class="sp-check wide"><input type="checkbox" name="print" checked> พิมพ์ทันทีหลังบันทึก / Print right after saving</label></div>
+      ${btns(`บันทึก ${groups.length} ใบ / Save ${groups.length} POs`)}`, async (form) => {
+      const orders = groups.map((g) => ({ supplier: g.supplier, lines: g.lines.map((l) => ({ partId: l.p.id, qty: l.qty, unitCost: l.unitCost })) }));
+      const ans = await call("POST", { action: "createSparePOs", payload: { orders, date: f(form, "date"), needBy: f(form, "needBy"), note: f(form, "note"), by: by() } });
+      S.pos.push(...ans.pos); S.po.sel.clear(); S.po.check = new Set(ans.pos.map((po) => po.id)); S.po.status = "open"; writeCache();
+      toast(`ออกใบสั่งซื้อแล้ว / Created: ${ans.pos.map((po) => po.poNo).join(", ")}`);
+      if (form.elements.print.checked) setTimeout(() => printPOs(ans.pos, true), 150);
+    });
+  }
+  function receivePODialog(po) {
+    const pr = poProgress(po), left = pr.lines.filter((l) => l.left > 0);
+    openDialog(`<h3 class="t-in">📦 รับของตามใบสั่งซื้อ / Receive against ${esc(po.poNo)}</h3><p class="sp-pinfo">${esc(po.supplier) || "–"} · ${dmy(po.date)}</p>
+      ${left.length ? `<div class="sp-scroll sp-mini"><table class="sp-table"><thead><tr><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">สั่ง / Ordered</th><th class="n">รับแล้ว / Received</th><th class="n">รับครั้งนี้ / Receive now</th></tr></thead><tbody>
+        ${left.map((l, i) => `<tr><td><b>${esc(l.code)}</b></td><td>${esc(l.name)}</td><td class="n">${fmt(l.qty, 3)}</td><td class="n">${fmt(l.received, 3)}</td><td class="n"><input class="sp-input sm" type="number" min="0" step="any" name="q${i}" value="${l.left}"> ${esc(l.unit)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="sp-ok">✓ รับครบแล้ว / Everything received</p>`}
+      <div class="sp-fgrid">${field("วันที่รับ / Date received", `<input name="date" type="date" value="${today()}" max="${today()}">`)}${field("เลขใบส่งของ / Delivery note no.", `<input name="note" maxlength="200">`)}</div>
+      ${btns("บันทึกรับเข้า / Save receipt")}`, async (form) => {
+      let n = 0;
+      for (let i = 0; i < left.length; i++) {
+        const qty = num(f(form, `q${i}`));
+        if (!(qty > 0)) continue;
+        const l = left[i];
+        const ans = await call("POST", { action: "moveSparePart", payload: { move: { type: "in", partId: l.partId, qty, date: f(form, "date"), refType: "", refNo: po.poNo, reason: "ซื้อเข้า / Purchase", note: f(form, "note") ? `ใบส่งของ / DN ${f(form, "note")}` : "", unitCost: l.unitCost, by: by() } } });
+        const k = S.parts.findIndex((x) => x.id === ans.part.id); if (k >= 0) S.parts[k] = ans.part;
+        S.moves.push(ans.move); n++;
+        form.elements[`q${i}`].value = 0;
+      }
+      if (poProgress(po).done === po.lines.length) {
+        const a = await call("POST", { action: "setSparePOStatus", payload: { id: po.id, status: "closed", by: by() } });
+        Object.assign(po, a.po);
+      }
+      writeCache(); toast(`รับเข้า / Received ${n} รายการ / lines · ${po.poNo}`);
+    });
+  }
+  async function setPOStatus(po, st) {
+    const name = by();
+    if (!name) { toast("กรุณาใส่ชื่อผู้บันทึกด้านบน / Enter your name in “Recorded by” at the top"); return; }
+    if (st === "cancelled" && !confirm(`ยกเลิกใบสั่งซื้อ ${po.poNo}? / Cancel ${po.poNo}?`)) return;
+    try { const a = await call("POST", { action: "setSparePOStatus", payload: { id: po.id, status: st, by: name } }); Object.assign(po, a.po); writeCache(); render(); }
+    catch (e) { toast(e.message); }
+  }
+  // Printing: a sheet per PO, and with `summary` a first page listing every chosen PO.
+  function poDoc(po) {
+    const pr = poProgress(po);
+    return `<section class="sp-pdoc"><header><div><b>JRTL Production</b><br><small>ฝ่ายจัดซื้ออะไหล่ / Spare parts purchasing</small></div><div class="r"><h1>ใบสั่งซื้อ / Purchase Order</h1>
+      <table class="kv"><tr><th>เลขที่ / No.</th><td><b>${esc(po.poNo)}</b></td></tr><tr><th>วันที่ / Date</th><td>${dmy(po.date)}</td></tr>${po.needBy ? `<tr><th>ต้องการภายใน / Needed by</th><td>${dmy(po.needBy)}</td></tr>` : ""}<tr><th>สถานะ / Status</th><td>${PO_ST[po.status]?.[0] || ""} / ${PO_ST[po.status]?.[1] || ""}</td></tr></table></div></header>
+      <p class="sup"><b>ผู้ขาย / Supplier:</b> ${esc(po.supplier) || "……………………………………………"}</p>
+      <table class="lines"><thead><tr><th>ลำดับ / No.</th><th>รหัส / Code</th><th>รายการ / Description</th><th class="n">จำนวน / Qty</th><th>หน่วย / Unit</th><th class="n">ราคาต่อหน่วย / Unit price</th><th class="n">จำนวนเงิน / Amount</th><th class="n">รับแล้ว / Rec'd</th></tr></thead><tbody>
+      ${pr.lines.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.name)}${l.spec ? `<br><small>${esc(l.spec)}</small>` : ""}</td><td class="n">${fmt(l.qty, 3)}</td><td>${esc(l.unit)}</td><td class="n">${fmt(l.unitCost, 2)}</td><td class="n">${fmt(l.amount, 2)}</td><td class="n">${l.received ? fmt(l.received, 3) : ""}</td></tr>`).join("")}
+      </tbody><tfoot><tr><th colspan="6" class="n">รวม (ยังไม่รวม VAT) / Total (excl. VAT)</th><th class="n">${fmt(po.total, 2)}</th><th></th></tr></tfoot></table>
+      ${po.note ? `<p><b>หมายเหตุ / Note:</b> ${esc(po.note)}</p>` : ""}
+      <div class="signs"><div>…………………………<br>ผู้ขอซื้อ / Requested by<br><small>${esc(po.createdBy)}</small></div><div>…………………………<br>ผู้ตรวจสอบ / Checked by</div><div>…………………………<br>ผู้อนุมัติ / Approved by</div></div></section>`;
+  }
+  function poReportDoc(list) {
+    const total = list.reduce((s, po) => s + po.total, 0);
+    return `<section class="sp-pdoc"><header><div><b>JRTL Production</b><br><small>ฝ่ายจัดซื้ออะไหล่ / Spare parts purchasing</small></div><div class="r"><h1>รายงานสรุปใบสั่งซื้อ / Purchase order summary</h1><small>พิมพ์ / Printed ${dmy(today())} · ${esc(by())}</small></div></header>
+      <table class="lines"><thead><tr><th>เลขที่ / PO no.</th><th>วันที่ / Date</th><th>ต้องการ / Needed by</th><th>ผู้ขาย / Supplier</th><th class="n">รายการ / Lines</th><th class="n">รับครบ / Received</th><th>สถานะ / Status</th><th class="n">รวม / Total ฿</th></tr></thead><tbody>
+      ${list.map((po) => `<tr><td>${esc(po.poNo)}</td><td>${dmy(po.date)}</td><td>${dmy(po.needBy)}</td><td>${esc(po.supplier) || "–"}</td><td class="n">${po.lines.length}</td><td class="n">${poProgress(po).done}/${po.lines.length}</td><td>${PO_ST[po.status]?.[0] || ""} / ${PO_ST[po.status]?.[1] || ""}</td><td class="n">${fmt(po.total, 2)}</td></tr>`).join("")}
+      </tbody><tfoot><tr><th colspan="7" class="n">รวมทั้งหมด ${list.length} ใบ / Total of ${list.length} POs</th><th class="n">${fmt(total, 2)}</th></tr></tfoot></table>
+      <h2>รายการทั้งหมด / All lines</h2><table class="lines"><thead><tr><th>เลขที่ / PO no.</th><th>รหัส / Code</th><th>รายการ / Description</th><th class="n">จำนวน / Qty</th><th>หน่วย / Unit</th><th class="n">จำนวนเงิน / Amount</th></tr></thead><tbody>
+      ${list.flatMap((po) => po.lines.map((l) => `<tr><td>${esc(po.poNo)}</td><td>${esc(l.code)}</td><td>${esc(l.name)}</td><td class="n">${fmt(l.qty, 3)}</td><td>${esc(l.unit)}</td><td class="n">${fmt(l.amount, 2)}</td></tr>`)).join("")}</tbody></table></section>`;
+  }
+  function printHtml(html) {
+    let box = document.getElementById("sp-print");
+    if (!box) { box = document.createElement("div"); box.id = "sp-print"; document.body.append(box); }
+    box.innerHTML = html;
+    document.body.classList.add("sp-printing");
+    const done = () => { document.body.classList.remove("sp-printing"); removeEventListener("afterprint", done); };
+    addEventListener("afterprint", done);
+    window.print();
+    setTimeout(done, 1000);
+  }
+  function printPOs(list, summary) { if (list.length) printHtml((summary && list.length > 1 ? poReportDoc(list) : "") + list.map(poDoc).join("")); }
+  function poReportCsv(list) {
+    download(`spare-part-po-${today()}.csv`, [["เลขที่ / PO no.", "วันที่ / date", "ต้องการ / needed by", "ผู้ขาย / supplier", "สถานะ / status", "รหัส / code", "ชื่อ / name", "จำนวน / qty", "หน่วย / unit", "ราคาต่อหน่วย / unit cost", "จำนวนเงิน / amount", "รับแล้ว / received", "โดย / by"],
+      ...list.flatMap((po) => poProgress(po).lines.map((l) => [po.poNo, po.date, po.needBy, po.supplier, PO_ST[po.status]?.[1] || po.status, l.code, l.name, l.qty, l.unit, l.unitCost, l.amount, l.received, po.createdBy]))]);
+  }
+  const poShown = () => S.pos.filter((po) => S.po.status === "all" || po.status === S.po.status);
+  const poChosenOrShown = () => { const c = poShown().filter((po) => S.po.check.has(po.id)); return c.length ? c : poShown(); };
+
   // ---------- start ----------
-  window.__JRTL_SPARE_PARTS__ = { csvToParts, status, reorderQty };
+  window.__JRTL_SPARE_PARTS__ = { csvToParts, status, reorderQty, urgentList };
   const standaloneHost = document.getElementById("sp-app");
   if (standaloneHost) { mount(standaloneHost, true); return; }
   // In the app: fill the placeholder page, and give its sidebar button a bilingual name.
