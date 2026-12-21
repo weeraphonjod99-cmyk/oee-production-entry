@@ -138,7 +138,10 @@
   // between (not at the same time) starts a new job, which counts from zero again.
   const QTY_KEYS = ["good", "ng", "test"];
   const qtyModeKey = () => `jrtl-shift-qty-mode:${machineName.toLowerCase()}`;
-  const qtyMode = () => { try { return localStorage.getItem(qtyModeKey()) === "block" ? "block" : "total"; } catch { return "total"; } };
+  // One rule for every device (the old per-device "This block only" choice let running totals be added up):
+  // the quantity is always the job's running total; another job in between starts the count again.
+  const qtyMode = () => "total";
+  try { localStorage.removeItem(qtyModeKey()); } catch {}
   const jobKey = (p) => String(p || header().partNo || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
   // Good is typed as the machine's counter (strokes) and saved as pieces = strokes × cavity. NG and trial are
   // counted piece by piece and stay as typed. Everything below works in pieces.
@@ -165,7 +168,7 @@
           const v = pcsOf(r, k, num(r[k]));
           // A running total of 0 is "nothing made in this block", not a counter that went backwards.
           if (cum && v === 0) { res[k] = 0; return; }
-          if (cum) { res[k] = v - st[k]; if (res[k] < 0 && !res.err) res.err = `${k === "good" ? "งานดี" : k.toUpperCase()} สะสม ${fmt(v)} น้อยกว่ายอดก่อนหน้า ${fmt(st[k])} / total is lower than the previous total — ถ้าเริ่มนับใหม่ ให้เลือก “ยอดของช่วงนี้” / if the count restarted, switch to “This block only”`; st[k] = v; }
+          if (cum) { res[k] = v - st[k]; if (res[k] < 0 && !res.err) res.err = `${k === "good" ? "งานดี" : k.toUpperCase()} สะสม ${fmt(strokesOf(r, k, v))} น้อยกว่ายอดสะสมก่อนหน้าของงานนี้ ${fmt(strokesOf(r, k, st[k]))} — กรอกตัวเลขสะสมล่าสุดจากเครื่องนับ ถ้าเครื่องนับถูกรีเซ็ต ให้กรอก ยอดก่อนหน้า + ตัวเลขใหม่ / The running total is lower than the job's previous total — enter the latest counter total; if the counter was reset, enter previous total + new reading`; st[k] = v; }
           else { res[k] = v; st[k] += v; }
         });
         // Good is typed in strokes: more than the machine can stroke in these minutes means pieces were typed,
@@ -381,39 +384,6 @@
     if (!h.date) return "กรุณาระบุวันที่ผลิต / Enter the production date";
     return "";
   }
-  // A quantity typed as "this block only" that is at least the job's previous record and comes 1.5× faster per
-  // minute, e.g. 76 → 264 → 484 → 612: the counter's running total rather than this block's output.
-  function runningTotalSuspect(blk) {
-    for (const r of blk.rows) {
-      if (r.code !== "A" || r.good === "" || r.good == null || !(num(r.good) > 0)) continue;
-      const from = toShift(r.start), to = toShiftEnd(r.end); if (from === null || to === null || to <= from) continue;
-      const job = `${jobKey(r.partNo)}|${stepOf(r)}`;
-      const prev = sent.filter((x) => x.activityCode === "A" && num(x.goodQty) > 0 && `${jobKey(x.partNo)}|${clean(x.step) || "-"}` === job && toShiftEnd(x.endTime) !== null && toShiftEnd(x.endTime) <= from)
-        .sort((a, b) => toShiftEnd(b.endTime) - toShiftEnd(a.endTime))[0];
-      if (!prev) continue;
-      const now = pcsOf(r, "good", num(r.good)), before = num(prev.goodQty);
-      const prevMin = Math.max(1, toShiftEnd(prev.endTime) - toShift(prev.startTime)), min = to - from;
-      if (now >= before && now / min >= 1.5 * (before / prevMin)) return { now, prev: before, prevSlot: `${prev.startTime}–${prev.endTime}`, slot: `${r.start}–${r.end}` };
-    }
-    return null;
-  }
-  function askRunningTotal(hit) {
-    return new Promise((resolve) => {
-      const dlg = document.createElement("dialog"); dlg.className = "result-popup warn rt-ask";
-      dlg.innerHTML = `<div class="rp-icon">?</div><h3>ยอดนี้เป็นยอดสะสมหรือไม่? / Is this a running total?</h3>
-        <p>ช่วง ${esc(hit.slot)} กรอก ${fmt(hit.now)} ชิ้น มากกว่ารอบก่อน (${esc(hit.prevSlot)}: ${fmt(hit.prev)} ชิ้น) และเร็วกว่ามาก อาจเป็นตัวเลขสะสมจากเครื่องนับ
-        ถ้าเป็นยอดสะสม ยอดของช่วงนี้คือ ${fmt(hit.now)} − ${fmt(hit.prev)} = <b>${fmt(Math.max(0, hit.now - hit.prev))}</b> ชิ้น
-        / ${fmt(hit.now)} pcs is more than the previous round (${fmt(hit.prev)} pcs) and much faster — it may be the counter's running total; then this block is ${fmt(Math.max(0, hit.now - hit.prev))} pcs</p>
-        <div class="rt-actions"><button type="button" class="button primary" data-c="total">ยอดสะสม หักให้ / Running total — subtract</button>
-        <button type="button" class="button" data-c="block">ยอดของช่วงนี้จริง ส่งเลย / Really this block — send</button>
-        <button type="button" class="button ghost" data-c="cancel">ยกเลิก / Cancel</button></div>`;
-      document.body.append(dlg);
-      const done = (c) => { dlg.close(); dlg.remove(); resolve(c); };
-      dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) done(b.dataset.c); });
-      dlg.addEventListener("cancel", (e) => { e.preventDefault(); done("cancel"); });
-      try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); }
-    });
-  }
   async function sendBlock(i, { quiet = false, fromSendAll = false } = {}) {
     if (sendingBlock || (busy && !fromSendAll)) return false;
     const blk = blocks[i];
@@ -440,22 +410,6 @@
     if (qtyMode() === "total" && sentSource !== "blocks" && sentSource !== "legacy" && blk.rows.some((r) => r.code === "A" && r.good !== "" && num(r.good) > 0)) {
       const msg = "ยังโหลดยอดที่ส่งแล้วของกะนี้ไม่ได้ จึงหักยอดสะสมไม่ได้ รอสักครู่หรือรีเฟรชแล้วส่งใหม่ / The sent totals of this shift are not loaded yet, so the running total cannot be subtracted — wait or refresh, then send again";
       setStatus(msg, "error"); popup("error", msg, () => $(`block-${i}`)); void loadSent(); return false;
-    }
-    // "This block only" with a quantity that jumps above the job's previous record looks like a counter reading
-    // (running total) typed by mistake: ask before saving it.
-    if (qtyMode() === "block" && !blk.editing) {
-      const hit = runningTotalSuspect(blk);
-      if (hit) {
-        const choice = await askRunningTotal(hit);
-        if (choice === "cancel") return false;
-        if (choice === "total") {
-          try { localStorage.setItem(qtyModeKey(), "total"); } catch {}
-          renderQtyMode(); renderAll();
-          const msg = `เปลี่ยนเป็น “ยอดสะสมล่าสุดของงาน” แล้ว ระบบจะบันทึก ${fmt(hit.now)} − ${fmt(hit.prev)} = ${fmt(Math.max(0, hit.now - hit.prev))} ชิ้น ตรวจยอดแล้วกดส่งอีกครั้ง / Switched to “Latest job total”: ${fmt(hit.now)} − ${fmt(hit.prev)} = ${fmt(Math.max(0, hit.now - hit.prev))} pcs will be saved — check and press Send again`;
-          setStatus(msg); blk.open = true; renderBlocks(); popup("success", msg, () => $(`block-${i}`));
-          return false;
-        }
-      }
     }
     const groups = groupsFor(blk);
     // Editing a sent round: rows of its Part No. update that round (spelling and speed differences included);
@@ -1104,19 +1058,9 @@
   }
   function renderQtyMode() {
     let box = $("qty-mode");
-    if (!box) {
-      box = document.createElement("div"); box.id = "qty-mode"; box.className = "qty-mode";
-      $("blocks").before(box);
-      box.addEventListener("click", (e) => {
-        const b = e.target.closest("[data-mode]"); if (!b || b.dataset.mode === qtyMode()) return;
-        if (blocks.some((x) => x.rows.some((r) => r.good !== "" || r.ng !== "")) && !confirm("มีร่างที่กรอกยอดไว้ ตัวเลขเดิมจะถูกอ่านตามวิธีใหม่ ตรวจยอดอีกครั้งก่อนส่ง / Drafts with quantities will be read the new way — check them before sending")) return;
-        try { localStorage.setItem(qtyModeKey(), b.dataset.mode); } catch {}
-        renderQtyMode(); renderAll();
-      });
-    }
-    const m = qtyMode();
-    box.innerHTML = `<span class="qty-mode-label">วิธีกรอกยอด / How to enter quantities</span><div class="qty-seg"><button type="button" data-mode="total" class="${m === "total" ? "on" : ""}">ยอดสะสมล่าสุดของงาน / Latest job total</button><button type="button" data-mode="block" class="${m === "block" ? "on" : ""}">ยอดของช่วงนี้เท่านั้น / This block only</button></div>
-      <p class="hint">${m === "total" ? "กรอกยอดรวมล่าสุดของงานนี้ (ตัวเลขจากเครื่องนับ) ระบบหักยอดที่ส่งไปแล้วของงานเดียวกันให้เอง · เปลี่ยนงานแล้วกลับมาทำงานเดิม = เริ่มนับใหม่ / Enter the job's latest running total (counter reading); the system subtracts what was already sent for the same job · after another job, the count starts again" : "กรอกเฉพาะยอดที่ผลิตในช่วง 2 ชั่วโมงนี้ / Enter only what was made in this 2-hour block"}</p>`;
+    if (!box) { box = document.createElement("div"); box.id = "qty-mode"; box.className = "qty-mode"; $("blocks").before(box); }
+    box.innerHTML = `<span class="qty-mode-label">วิธีกรอกยอด / How to enter quantities</span><b class="qty-rule">ยอดสะสมล่าสุดของงาน / Latest job total</b>
+      <p class="hint">กรอกตัวเลขสะสมล่าสุดจากเครื่องนับ ระบบหักยอดที่ส่งไปแล้วของงานเดียวกัน (Part No. เดียวกัน) ให้เอง · ถ้าเปลี่ยนเป็นงานอื่น งานใหม่เริ่มนับจาก 0 · กลับมาทำงานเดิมหลังทำงานอื่น = เริ่มนับใหม่ / Enter the latest counter total: the system subtracts what was already sent for the same job (same Part No.) · a different job starts from 0 · coming back to a job after another one starts the count again</p>`;
   }
   function onShiftChange() { saveDraft(); loadDraft(); renderAll(); void loadSent(); renderShiftBar(); }
 

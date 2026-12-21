@@ -145,6 +145,7 @@ select.auto-filled{animation:auto-filled-flash 1.6s ease-out}
 /* quantity entry mode */
 .qty-mode{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px;padding:10px 12px;border:1px solid #9fd3c1;border-radius:10px;background:#f1fbf6}
 .qty-mode-label{font-weight:700;font-size:13px}
+.qty-rule{padding:5px 12px;border-radius:8px;background:#0e7a5a;color:#fff;font-size:13px}
 .qty-mode .hint{flex-basis:100%;margin:0}
 .qty-seg{display:inline-flex;border:1px solid #9fd3c1;border-radius:8px;overflow:hidden}
 .qty-seg button{border:0;background:#fff;padding:7px 12px;font-weight:600;cursor:pointer;font-size:13px}
@@ -186,9 +187,3 @@ select.auto-filled{animation:auto-filled-flash 1.6s ease-out}
 .row .f-part .part-name b{font-weight:700}.row .f-part .pn-muted{color:#6b8299}.row .f-part .pn-warn{color:#b54708;font-weight:600}
 .qty-unit { font-style: normal; font-weight: 600; font-size: .85em; color: #b45309; white-space: nowrap; }
 .qty-err { color: #b91c1c; font-weight: 700; }
-/* "Is this a running total?" question before sending a block in "This block only" mode. */
-.result-popup.warn .rp-icon{background:#d97706}
-.rt-ask{width:min(480px,calc(100vw - 32px))}
-.rt-actions{display:flex;flex-direction:column;gap:8px}
-.rt-actions .button{width:100%}
-.rt-actions [data-c="cancel"]{background:none;border:0;color:#486581;text-decoration:underline;box-shadow:none}
