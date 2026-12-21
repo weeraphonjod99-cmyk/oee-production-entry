@@ -58,7 +58,7 @@
       const toolingNoteAnchor='\\u0E17\\u0E38\\u0E01 1 \\u0E19\\u0E32\\u0E17\\u0E35\\u0E02\\u0E13\\u0E30\\u0E40\\u0E1B\\u0E34\\u0E14\\u0E2B\\u0E19\\u0E49\\u0E32 / Auto-refresh every minute while visible';
       const toolingNotePatch='\\u0E17\\u0E38\\u0E01 10 \\u0E19\\u0E32\\u0E17\\u0E35\\u0E02\\u0E13\\u0E30\\u0E40\\u0E1B\\u0E34\\u0E14\\u0E2B\\u0E19\\u0E49\\u0E32 \\u0E41\\u0E2A\\u0E14\\u0E07\\u0E02\\u0E49\\u0E2D\\u0E21\\u0E39\\u0E25\\u0E25\\u0E48\\u0E32\\u0E2A\\u0E38\\u0E14\\u0E17\\u0E35\\u0E48\\u0E08\\u0E33\\u0E44\\u0E27\\u0E49\\u0E01\\u0E48\\u0E2D\\u0E19\\u0E23\\u0E30\\u0E2B\\u0E27\\u0E48\\u0E32\\u0E07\\u0E42\\u0E2B\\u0E25\\u0E14 / Auto-refresh every 10 minutes while visible; the last saved copy shows while loading';
       const logsPollAnchor='let c=!1,l=!1,Q=async()=>{if(!(l||document.hidden)){l=!0;try{let B=(await fr()).filter(ya)';
-      const logsPollPatch='let c=!1,l=!1,Q=async()=>{if(!(l||document.hidden||document.querySelector(".tooling-list"))){l=!0;try{let B=(await fr()).filter(ya)';
+      const logsPollPatch='let c=!1,l=!1,Q=async()=>{if(!(l||document.hidden||document.querySelector(".tooling-list,#jrtl-part-overlay:not([hidden])"))){l=!0;try{let B=(await fr()).filter(ya)';
       if(code.includes(logsPollAnchor))code=code.replace(logsPollAnchor,logsPollPatch);else console.warn("Logs poll anchor missing");
       // The Die Maintenance page is a hidden frame of the Tooling List: load it the first time its tab is opened,
       // not with the list (its scripts fetch die data in the background and slowed the list on phones).
@@ -555,10 +555,10 @@ __monthlySchedule();
     <script type="module" src="./report-responsive.js?v=20261016"></script>
   <link rel="stylesheet" href="./soft-blue-theme.css?v=brand-polish-machines-20261201a" /><link rel="stylesheet" href="./sidebar-scroll.css?v=independent-menu-scroll-20261205c" /><link rel="stylesheet" href="./maintenance-menus.css?v=factory1-20261017" /><script type="module" src="./maintenance-menus.js?v=machine-zip-20261017"></script>    <script src="./report-export-buttons.js?v=jrtl-ps-20261212"></script><script src="./product-report-clean.js?v=jrtl-ps-20261212"></script>
     
-      <script defer src="./part-list-runtime.js?v=part-update-watch-20261028"></script>
+      <script defer src="./part-list-runtime.js?v=part-fast-20261221"></script>
       <script defer src="./oee-help-tip.js?v=20261028-rev01-pdf"></script><script defer src="./oee-summary-refresh.js?v=plan630-20261216"></script><script defer src="./dashboard-trend-loss.js?v=trend-loss-20261212"></script>
       <script defer src="./assets/machine-registry-google-sync.js?v=audit-20261215"></script>
-        <script defer src="./defect-part-categories.js?v=audit-20261215"></script>
+        <script defer src="./defect-part-categories.js?v=part-fast-20261221"></script>
         <script defer src="./monthly-ng-category-bars.js?v=ng-categories-20261110"></script>
         <script defer src="./trend-part-search.js?v=search-part-chart-20261102"></script>
   <link rel="stylesheet" href="./production-output-search.css?v=production-output-search-20261109c" /><link rel="stylesheet" href="./mobile-compat.css?v=mobile-ios-android-20261210" /><script defer src="./production-output-search.js?v=sw4-machine-aware-empty-output-20261207"></script>

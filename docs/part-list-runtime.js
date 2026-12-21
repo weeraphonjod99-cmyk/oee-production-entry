@@ -12,6 +12,13 @@
   ];
   const state = { items: [], category: 'All', query: '', page: 0, loading: false, error: '', updated: '', open: false, changes: null, hasBaseline: false };
   let imageMap = Object.create(null);
+  // Saved copy of the last list, so the page opens at once; it is refreshed in the background when older than 10 minutes.
+  const CACHE = 'jrtl-part-list-v2', FRESH = 10 * 60 * 1000;
+  let savedAt = 0;
+  try {
+    const saved = JSON.parse(localStorage.getItem(CACHE) || 'null');
+    if (saved && Array.isArray(saved.items)) { state.items = saved.items; state.updated = saved.updated || ''; state.hasBaseline = true; savedAt = saved.at || 0; }
+  } catch {}
   const el = (tag, cls, text) => {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -68,7 +75,7 @@
   const sourceLink = el('a', '', 'เปิด Google Sheet ↗');
   sourceLink.href = `https://docs.google.com/spreadsheets/d/${book}/edit?gid=${sheets[0].gid}#gid=${sheets[0].gid}`;
   sourceLink.target = '_blank'; sourceLink.rel = 'noreferrer';
-  const reload = el('button', '', 'อัปเดตข้อมูล');
+  const reload = el('button', '', 'อัปเดตข้อมูล / Refresh data');
   const close = el('button', '', 'ปิด');
   actions.append(sourceLink, reload, close); head.append(titleWrap, actions);
   const cats = el('div', 'jrtl-pl-cats');
@@ -122,13 +129,13 @@
       if (!partNo && !partName) return [];
       const details = headers.map((_, i) => i).filter(i => ![ni, pni, pmi, mi].includes(i)).map(i => clean(cells[i])).filter(Boolean).join(' · ');
       const mode = clean(cells[mi]);
-      return [{ key: `${sheet.gid}:${normalize(partNo)}:${normalize(mode)}`, row, no: clean(cells[ni]) || String(row), mode, partNo, partName, details, images: images.flat() }];
+      return [{ key: `${sheet.gid}:${normalize(partNo)}:${normalize(mode)}`, row, no: clean(cells[ni]) || String(row), mode, partNo, partName, details, images: images.flat().slice(0, 2) }];
     });
   }
 
   async function load(force = false) {
     if (state.loading) return;
-    state.loading = true; reload.disabled = true; reload.textContent = 'กำลังโหลด…';
+    state.loading = true; reload.disabled = true; reload.textContent = 'กำลังโหลด… / Loading…';
     alert.hidden = true;
     if (!state.items.length) { content.replaceChildren(el('div', 'jrtl-pl-empty', 'กำลังโหลดรายการจาก Google Sheet…')); }
     try {
@@ -168,11 +175,13 @@
         state.hasBaseline = true;
       }
       state.items = nextItems; state.updated = new Date().toLocaleString('th-TH'); state.error = '';
+      savedAt = Date.now(); rowCache = new WeakMap(); hayCache = new WeakMap();
+      try { localStorage.setItem(CACHE, JSON.stringify({ at: savedAt, updated: state.updated, items: nextItems })); } catch {}
     } catch (error) {
       state.error = 'อ่านข้อมูล Google Sheet ไม่สำเร็จ อาจต้องเปิดสิทธิ์การดูชีตให้ผู้มีลิงก์ · ' + (error?.message || 'Network error');
     } finally {
-      state.loading = false; reload.disabled = false; reload.textContent = 'อัปเดตข้อมูล';
-      updated.textContent = `อัปเดตล่าสุด ${state.updated || '—'}`;
+      state.loading = false; reload.disabled = false; reload.textContent = 'อัปเดตข้อมูล / Refresh data';
+      updated.textContent = `อัปเดตล่าสุด / Updated ${state.updated || '—'}`;
       renderChanges();
       render();
     }
@@ -201,6 +210,8 @@
     changePanel.hidden = false;
     changePanel.open = changes.length > 0;
   }
+  let rowCache = new WeakMap(), hayCache = new WeakMap();
+  const hay = item => { let h = hayCache.get(item); if (h === undefined) { h = `${item.no} ${item.mode} ${item.partNo} ${item.partName} ${item.details}`.toLocaleLowerCase(); hayCache.set(item, h); } return h; };
   function render() {
     cats.replaceChildren();
     const options = [{ name: 'All', label: 'ทั้งหมด / All parts', count: state.items.length }, ...sheets.map(sheet => ({ ...sheet, count: state.items.filter(item => item.category === sheet.name).length }))];
@@ -212,7 +223,7 @@
     }
     alert.hidden = !state.error; alert.textContent = state.error;
     const query = state.query.toLocaleLowerCase();
-    const list = state.items.filter(item => (state.category === 'All' || item.category === state.category) && (!query || `${item.no} ${item.mode} ${item.partNo} ${item.partName} ${item.details}`.toLocaleLowerCase().includes(query)));
+    const list = state.items.filter(item => (state.category === 'All' || item.category === state.category) && (!query || hay(item).includes(query)));
     found.textContent = `พบ ${list.length.toLocaleString()} รายการ`;
     if (!list.length) { content.replaceChildren(el('div', 'jrtl-pl-empty', state.loading ? 'กำลังโหลดรายการจาก Google Sheet…' : 'ไม่พบชิ้นงานที่ตรงกับตัวกรอง')); return; }
     const pages = Math.max(1, Math.ceil(list.length / 50)); state.page = Math.min(state.page, pages - 1);
@@ -220,7 +231,9 @@
     for (const title of ['หมวด', 'ลำดับ', 'Mode', 'Part No.', 'ชื่อชิ้นงาน / รายละเอียด', 'ภาพ']) trh.append(el('th', '', title));
     thead.append(trh); table.append(thead); const tbody = el('tbody');
     for (const item of list.slice(state.page * 50, (state.page + 1) * 50)) {
-      const tr = el('tr');
+      // A row is built once and reused, so typing in the search box does not reload its pictures.
+      const kept = rowCache.get(item); if (kept) { tbody.append(kept); continue; }
+      const tr = el('tr'); rowCache.set(item, tr);
       tr.append(el('td', '', sheets.find(sheet => sheet.name === item.category)?.label || item.category), el('td', '', item.no), el('td', '', item.mode || '—'), el('td', 'jrtl-pl-no', item.partNo || '—'));
       const name = el('td'); name.append(el('strong', '', item.partName || '—')); if (item.details) name.append(el('small', '', item.details)); tr.append(name);
       const pics = el('td');
@@ -237,9 +250,14 @@
     const sheet = sheets.find(item => item.name === state.category) || sheets[0];
     sourceLink.href = `https://docs.google.com/spreadsheets/d/${book}/edit?gid=${sheet.gid}#gid=${sheet.gid}`;
   }
-  function open() { state.open = true; overlay.hidden = false; document.body.style.overflow = 'hidden'; if (!state.items.length) void load(); }
+  function open() {
+    state.open = true; overlay.hidden = false; document.body.style.overflow = 'hidden';
+    if (state.items.length) { updated.textContent = `อัปเดตล่าสุด / Updated ${state.updated || '—'}`; renderChanges(); render(); }
+    if (!state.items.length || Date.now() - savedAt > FRESH) void load();
+  }
   function shut() { state.open = false; overlay.hidden = true; document.body.style.overflow = ''; }
-  search.addEventListener('input', () => { state.query = search.value; state.page = 0; render(); });
+  let typing = 0;
+  search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { state.query = search.value.trim(); state.page = 0; render(); }, 120); });
   reload.addEventListener('click', () => void load(true)); close.addEventListener('click', shut);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && state.open) shut(); });
   let menuButton;
@@ -259,7 +277,8 @@
     }
   }
   ensureMenu();
-  new MutationObserver(ensureMenu).observe(document.body, { childList: true, subtree: true });
-  window.setInterval(() => { if (state.open && !document.hidden && !state.loading) void load(); }, 60 * 1000);
+  let menuQueued = false;
+  new MutationObserver(() => { if (menuQueued) return; menuQueued = true; requestAnimationFrame(() => { menuQueued = false; ensureMenu(); }); }).observe(document.body, { childList: true, subtree: true });
+  window.setInterval(() => { if (state.open && !document.hidden && !state.loading && Date.now() - savedAt > FRESH) void load(); }, 60 * 1000);
 })();
 

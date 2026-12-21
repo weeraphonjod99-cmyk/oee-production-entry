@@ -59,9 +59,10 @@
     }));
   };
 
+  let lastTry = 0;
   async function loadCategories() {
     if (loading || document.hidden) return;
-    loading = true;
+    loading = true; lastTry = Date.now();
     window.__JRTL_PART_CATEGORY_STATUS__ = {state: categoryByPart.size ? 'ready' : 'loading', updated: window.__JRTL_PART_CATEGORY_STATUS__?.updated};
     try {
       const results = await Promise.all(sheets.map(async sheet => {
@@ -173,9 +174,13 @@
 
   const observer = new MutationObserver(scheduleRender);
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { void loadCategories(); scheduleRender(); } });
-  window.setInterval(() => { if (!document.hidden && (!categoryByPart.size || Date.now()-Date.parse(window.__JRTL_PART_CATEGORY_STATUS__?.updated || 0)>600000) && (document.querySelector('.defect-statistics') || document.querySelector('.monthly-report'))) void loadCategories(); }, 10_000);
-  void loadCategories();
+  // The three Part List sheets are only downloaded on the pages that use them (defect statistics, monthly report),
+  // at most every 10 minutes, so other pages, the Part List among them, do not wait on them.
+  const wanted = () => !!(document.querySelector('.defect-statistics') || document.querySelector('.monthly-report'));
+  const stale = () => Date.now() - lastTry > 60000 && (!categoryByPart.size || Date.now() - Date.parse(window.__JRTL_PART_CATEGORY_STATUS__?.updated || 0) > 600000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (wanted() && stale()) void loadCategories(); scheduleRender(); } });
+  window.setInterval(() => { if (!document.hidden && stale() && wanted()) void loadCategories(); }, 3000);
+  if (wanted()) void loadCategories();
   scheduleRender();
 })();
 
