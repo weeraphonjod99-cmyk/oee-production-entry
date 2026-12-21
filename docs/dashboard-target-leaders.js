@@ -1,5 +1,6 @@
 // Dashboard section "who hit the target": the parts (jobs), machines and people with the highest output against
-// target, for a day, month, quarter or year. Data: Apps Script action=productionDaily (logs per date × shift ×
+// target, for a day, week, month, quarter or year. The challenge board ranks people (or machines) with their
+// photo, rank change against the previous period and the days they reached the target. Data: Apps Script action=productionDaily (logs per date × shift ×
 // machine × Part No. with their target, plus peopleRows from the time sheet: each sender's output, and a target
 // of their run minutes × the log row's target rate). Attainment = (good + NG) ÷ target.
 (() => {
@@ -10,16 +11,21 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt = (v) => Math.round(v || 0).toLocaleString("en-US");
   const pctTxt = (p) => p == null ? "—" : `${Math.round(p * 100)}%`;
-  const state = Object.assign({ period: "month", key: "", shift: "", cmpKind: "people", cmpMetric: "pct" }, (() => { try { return JSON.parse(localStorage.getItem(PREF) || "{}"); } catch { return {}; } })());
+  const state = Object.assign({ period: "month", key: "", shift: "", cmpKind: "people", cmpMetric: "pct", chKind: "people" }, (() => { try { return JSON.parse(localStorage.getItem(PREF) || "{}"); } catch { return {}; } })());
   const save = () => { try { localStorage.setItem(PREF, JSON.stringify(state)); } catch {} };
   let data = null, loading = false, loadedAt = 0, root = null;
 
   // ---------- periods ----------
   const TH_MONTH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
   const EN_MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const keyOf = (date, p) => p === "day" ? date : p === "month" ? date.slice(0, 7) : p === "quarter" ? `${date.slice(0, 4)}-Q${Math.floor((+date.slice(5, 7) - 1) / 3) + 1}` : date.slice(0, 4);
+  // A week runs Monday to Sunday; its key is the Monday's date.
+  const mondayOf = (date) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+  const plusDays = (date, n) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const isoWeekNo = (monday) => { const d = new Date(`${plusDays(monday, 3)}T00:00:00Z`), jan1 = Date.UTC(d.getUTCFullYear(), 0, 1); return Math.floor((d - jan1) / 864e5 / 7) + 1; };
+  const keyOf = (date, p) => p === "day" ? date : p === "week" ? mondayOf(date) : p === "month" ? date.slice(0, 7) : p === "quarter" ? `${date.slice(0, 4)}-Q${Math.floor((+date.slice(5, 7) - 1) / 3) + 1}` : date.slice(0, 4);
   const labelOf = (k, p) => {
     if (p === "day") { const [y, m, d] = k.split("-"); return `${d}/${m}/${y}`; }
+    if (p === "week") { const end = plusDays(k, 6), dm = (x) => `${x.slice(8, 10)}/${x.slice(5, 7)}`; return `สัปดาห์ / Week ${isoWeekNo(k)} · ${dm(k)}–${dm(end)}/${end.slice(0, 4)}`; }
     if (p === "month") { const [y, m] = k.split("-"); return `${TH_MONTH[+m - 1]} / ${EN_MONTH[+m - 1]} ${y}`; }
     if (p === "quarter") return `ไตรมาส / Q${k.slice(-1)} ${k.slice(0, 4)}`;
     return `ปี / Year ${k}`;
@@ -37,27 +43,74 @@
     render();
   }).catch(() => {});
 
+  // ---------- people photos ----------
+  // The time sheet keeps the sender's name as typed ("นายวีระกร อุดทังไข (68034)", "สุชาติ"). It is matched to
+  // the people system roster (action=staffRoster) by ID, then by full name, then by a first name or nickname
+  // that only one employee has. A match gives the photo and joins spellings of the same person.
+  const ROSTER = "jrtl-staff-roster-v1";
+  let roster = [], personMemo = new Map();
+  const squash = (v) => String(v || "").replace(/[\s\u200b]+/g, "");
+  const noTitle = (v) => String(v || "").replace(/^\s*(นางสาว|นาย|นาง|น\.ส\.|Mr\.?|Mrs\.?|Ms\.?)\s*/i, "").trim();
+  function setRoster(list) {
+    roster = Array.isArray(list) ? list : [];
+    personMemo = new Map();
+  }
+  try { const c = JSON.parse(localStorage.getItem(ROSTER) || "null"); if (c?.people) setRoster(c.people); } catch {}
+  async function loadRoster() {
+    try {
+      const url = new URL(API); url.searchParams.set("action", "staffRoster");
+      const ans = await (await fetch(url, { cache: "no-store" })).json();
+      if (Array.isArray(ans?.people) && ans.people.length) { setRoster(ans.people); try { localStorage.setItem(ROSTER, JSON.stringify({ at: Date.now(), people: ans.people })); } catch {} render(); }
+    } catch {}
+  }
+  function person(raw) {
+    raw = String(raw || "—");
+    if (personMemo.has(raw)) return personMemo.get(raw);
+    const idm = /\(([^()]+)\)\s*$/.exec(raw), base = raw.replace(/\s*\([^()]*\)\s*$/, "");
+    const first = noTitle(base).split(/\s+/)[0] || "";
+    let e = idm ? roster.find((x) => String(x.id) === idm[1].trim()) : null;
+    if (!e) e = roster.find((x) => squash(x.name) === squash(base)) || roster.find((x) => squash(noTitle(x.name)) === squash(noTitle(base)));
+    if (!e && first) { const m = roster.filter((x) => noTitle(x.name).split(/\s+/)[0] === first || (x.nickname && x.nickname === first)); if (m.length === 1) e = m[0]; }
+    const out = e ? { name: `${noTitle(e.name)}${e.nickname ? ` (${e.nickname})` : ""}`, photo: String(e.photoUrl || "").replace(/([?&]sz=)w\d+/, "$1w160"), section: e.section || "" } : { name: raw, photo: "", section: "" };
+    personMemo.set(raw, out);
+    photoByName.set(out.name, out.photo);
+    return out;
+  }
+  const photoByName = new Map();
+  const initials = (n) => esc(noTitle(n).replace(/\(.*\)/, "").trim().slice(0, 2) || "?");
+  function avatar(kind, name, cls = "") {
+    const src = kind === "people" ? photoByName.get(name) : kind === "machines" ? (window.JRTL_MACHINE_PHOTO?.(name) || "") : "";
+    if (kind === "parts") return "";
+    const fb = kind === "machines" ? "⚙" : initials(name);
+    return `<span class="tl-av ${cls}"><b>${fb}</b>${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</span>`;
+  }
+
   // ---------- ranking ----------
   function rank(rows, nameOf, extra) {
     const map = new Map();
     for (const r of rows) {
       const id = extra.id(r); if (id == null || id < 0) continue;
       const name = nameOf(id);
-      let x = map.get(name); if (!x) map.set(name, x = { id, name, out: 0, target: 0, run: 0, machines: new Set() });
-      x.out += extra.out(r); x.target += extra.target(r); x.run += extra.run(r); x.machines.add(r[2]);
+      let x = map.get(name); if (!x) map.set(name, x = { id, name, out: 0, target: 0, run: 0, machines: new Set(), days: new Map() });
+      const o = extra.out(r), t = extra.target(r);
+      x.out += o; x.target += t; x.run += extra.run(r); x.machines.add(r[2]);
+      const d = x.days.get(r[0]) || { o: 0, t: 0 }; d.o += o; d.t += t; x.days.set(r[0], d);
     }
-    return [...map.values()].filter((x) => x.target > 0).map((x) => ({ ...x, pct: x.out / x.target }))
+    return [...map.values()].filter((x) => x.target > 0).map((x) => {
+      const days = [...x.days.values()].filter((d) => d.t > 0);
+      return { ...x, pct: x.out / x.target, daysOn: days.filter((d) => d.o >= d.t).length, daysAll: days.length };
+    })
       .sort((a, b) => b.pct - a.pct || b.out - a.out);
   }
-  function compute() {
-    const inKey = (r) => keyOf(r[0], state.period) === state.key && (!state.shift || r[1] === state.shift);
+  function compute(key = state.key) {
+    const inKey = (r) => keyOf(r[0], state.period) === key && (!state.shift || r[1] === state.shift);
     const rows = data.rows.filter(inKey), prow = (data.peopleRows || []).filter(inKey);
     const logOf = { out: (r) => r[4] + r[5], target: (r) => r[9], run: (r) => r[8] };
     const partName = (i) => { const [no, name] = data.parts[i] || []; return name && name !== no ? `${no} · ${name}` : String(no || "—"); };
     return {
       parts: rank(rows, partName, { id: (r) => r[3], ...logOf }),
       machines: rank(rows, (i) => machineName(data.machines[i]), { id: (r) => r[2], ...logOf }),
-      people: rank(prow, (i) => (data.people || [])[i] || "—", { id: (r) => r[4], out: (r) => r[5], target: (r) => r[7], run: (r) => r[6] }),
+      people: rank(prow, (i) => person((data.people || [])[i]).name, { id: (r) => r[4], out: (r) => r[5], target: (r) => r[7], run: (r) => r[6] }),
     };
   }
 
@@ -72,7 +125,7 @@
     return `<ol class="tl-list">${shown.map((x, i) => {
       const [st, sign] = status(x.pct), w = Math.min(100, (x.pct / scale) * 100);
       const tip = `${x.name}\nยอด / Output ${fmt(x.out)} · เป้า / Target ${fmt(x.target)} · ${pctTxt(x.pct)}\nเวลาผลิต / Run ${(x.run / 60).toFixed(1)} ชม. / h${kind !== "machines" ? ` · ${x.machines.size} เครื่อง / machines` : ""}`;
-      return `<li class="tl-row" title="${esc(tip)}"><span class="tl-rank">${i + 1}</span><span class="tl-name">${esc(x.name)}</span>
+      return `<li class="tl-row" title="${esc(tip)}"><span class="tl-rank">${i + 1}</span><span class="tl-name">${kind === "people" ? avatar(kind, x.name, "sm") : ""}${esc(x.name)}</span>
         <span class="tl-track"><i class="tl-bar tl-${st}" style="width:${w.toFixed(1)}%"></i><i class="tl-ref" style="left:${ref.toFixed(1)}%"></i></span>
         <span class="tl-val"><b>${sign} ${pctTxt(x.pct)}</b><small>${fmt(x.out)} / ${fmt(x.target)}</small></span></li>`;
     }).join("")}</ol>${list.length > TOP ? `<button type="button" class="tl-more" data-more="${kind}">${open ? "แสดง 10 อันดับ / Show top 10" : `แสดงทั้งหมด ${list.length} รายการ / Show all ${list.length}`}</button>` : ""}`;
@@ -126,6 +179,39 @@
       <div class="tl-cmp-cols">${col(`▲ สูงสุด ${N} อันดับ / Top ${N}`, top, "tl-c-top")}${col(`▼ ต่ำสุด ${N} อันดับ / Bottom ${N}`, bottom, "tl-c-bot")}</div>
       <p class="tl-sub tl-cmp-foot">จุด = 1 ${KINDS[kind]} · ขอบเขียว = สูงสุด ${N} · ขอบแดง = ต่ำสุด ${N} · แท่งทั้งสองฝั่งใช้สเกลเดียวกัน / Dot = one item · green ring = top ${N} · red ring = bottom ${N} · both sides share one scale</p></article>`;
   }
+  // ---------- challenge board ----------
+  // Who reached the target best in the period, with photos: a podium for the top 3, then every entry with its
+  // rank change against the previous period that has data, and the days it reached the target.
+  const MEDAL = ["🥇", "🥈", "🥉"];
+  function challengeHtml(c, prev) {
+    const kind = state.chKind === "machines" ? "machines" : "people";
+    const list = c[kind], prevRank = new Map((prev?.[kind] || []).map((x, i) => [x.name, i + 1]));
+    const seg = `<div class="tl-seg tl-seg-s" role="group">${[["people", "คน / People"], ["machines", "เครื่อง / Machines"]].map(([k, t]) => `<button type="button" data-chk="${k}" class="${k === kind ? "on" : ""}">${t}</button>`).join("")}</div>`;
+    const head = `<header><h3>🏆 แข่งขันทำยอดได้ตามเป้า / Target challenge</h3>${seg}</header>
+      <p class="tl-sub">อันดับตาม % ยอดเทียบเป้าใน${state.period === "week" ? "สัปดาห์" : state.period === "day" ? "วัน" : state.period === "month" ? "เดือน" : state.period === "quarter" ? "ไตรมาส" : "ปี"}นี้ · ▲▼ = อันดับขึ้น-ลงจากช่วงก่อน · วันได้เป้า = จำนวนวันที่ยอดถึงเป้า / Ranked by output vs target this ${state.period} · ▲▼ = rank change from the previous period · days on target = days the output reached the target</p>`;
+    if (!list.length) return `<article class="tl-card tl-ch">${head}<p class="tl-empty">ยังไม่มีข้อมูลที่มีเป้าในช่วงนี้ / No data with a target in this period</p></article>`;
+    const move = (x, i) => {
+      if (!prev) return "";
+      const was = prevRank.get(x.name);
+      if (!was) return `<span class="tl-mv new" title="ไม่มีในช่วงก่อน / Not in the previous period">ใหม่ / New</span>`;
+      const d = was - (i + 1);
+      return d > 0 ? `<span class="tl-mv up" title="จากอันดับ / From rank ${was}">▲ ${d}</span>` : d < 0 ? `<span class="tl-mv down" title="จากอันดับ / From rank ${was}">▼ ${-d}</span>` : `<span class="tl-mv same" title="อันดับเดิม / Same rank">–</span>`;
+    };
+    const days = (x) => `${x.daysOn}/${x.daysAll} วัน / d`;
+    const podium = list.slice(0, 3).map((x, i) => { const [st, sign] = status(x.pct); return `<div class="tl-pod tl-pod-${i + 1}" title="${esc(`${x.name}\nยอด / Output ${fmt(x.out)} · เป้า / Target ${fmt(x.target)}\nได้เป้า / On target ${days(x)}`)}">
+        <span class="tl-medal" aria-label="อันดับ / Rank ${i + 1}">${MEDAL[i]}</span>${avatar(kind, x.name, "lg")}
+        <b class="tl-pod-name">${esc(x.name)}</b><span class="tl-pod-pct tl-t-${st}">${sign} ${pctTxt(x.pct)}</span>
+        <small>${fmt(x.out)} / ${fmt(x.target)} · ได้เป้า / on target ${days(x)}</small>${move(x, i)}</div>`; }).join("");
+    const open = opened.has("ch"), shown = open ? list : list.slice(0, TOP);
+    const scale = Math.min(3, Math.max(1.2, ...shown.map((x) => x.pct))), ref = (1 / scale) * 100;
+    const rows = shown.map((x, i) => { const [st, sign] = status(x.pct), w = Math.min(100, (x.pct / scale) * 100);
+      return `<li class="tl-ch-row" title="${esc(`${x.name}\nยอด / Output ${fmt(x.out)} · เป้า / Target ${fmt(x.target)} · ${pctTxt(x.pct)}\nเวลาผลิต / Run ${(x.run / 60).toFixed(1)} ชม. / h · ได้เป้า / On target ${days(x)}`)}">
+        <span class="tl-rank">${i < 3 ? MEDAL[i] : i + 1}</span><span class="tl-ch-name">${esc(x.name)}${move(x, i)}</span>
+        <span class="tl-ch-track"><i class="tl-bar tl-${st}" style="width:calc((100% - 30px) * ${(w / 100).toFixed(4)} + 4px)">${avatar(kind, x.name, "bar")}</i><i class="tl-ref" style="left:calc((100% - 30px) * ${(ref / 100).toFixed(4)} + 4px)"></i></span>
+        <span class="tl-val"><b>${sign} ${pctTxt(x.pct)}</b><small>${days(x)}</small></span></li>`; }).join("");
+    return `<article class="tl-card tl-ch">${head}<div class="tl-podium">${podium}</div><ol class="tl-ch-list">${rows}</ol>
+      ${list.length > TOP ? `<button type="button" class="tl-more" data-more="ch">${open ? "แสดง 10 อันดับ / Show top 10" : `แสดงทั้งหมด ${list.length} รายการ / Show all ${list.length}`}</button>` : ""}</article>`;
+  }
   const opened = new Set();
   function render() {
     if (!root) return;
@@ -139,7 +225,7 @@
     root.querySelector('[data-nav="1"]').disabled = at < 0 || at >= keys.length - 1;
     root.querySelectorAll("[data-period]").forEach((b) => b.classList.toggle("on", b.dataset.period === state.period));
     root.querySelector(".tl-shift").value = state.shift;
-    const c = compute();
+    const c = compute(), prevKey = at > 0 ? keys[at - 1] : "", prev = prevKey ? compute(prevKey) : null;
     const on = (l) => l.filter((x) => x.pct >= 1).length;
     const card = (kind, title, sub, list) => `<article class="tl-card"><header><h3>${title}</h3><span class="tl-count"><b>${on(list)}</b> / ${list.length} ได้เป้า / on target</span></header><p class="tl-sub">${sub}</p>${listHtml(list, kind, opened.has(kind))}</article>`;
     body.innerHTML = `<div class="tl-legend"><span><i class="tl-good"></i>✓ ได้เป้า ≥ 100% / On target</span><span><i class="tl-warn"></i>● 85–99%</span><span><i class="tl-bad"></i>▼ ต่ำกว่า 85% / Below 85%</span><span><i class="tl-refkey"></i>เส้นเป้า 100% / Target line</span></div>
@@ -148,6 +234,7 @@
         ${card("machines", "เครื่องที่ได้เป้า / Machines", "เครื่องเรียงตาม % ยอดเทียบเป้า / Machines ranked by output vs target", c.machines)}
         ${card("people", "คนที่ได้เป้า / People", "ผู้ส่งยอดในใบลงเวลา: ยอดของช่วงที่ส่ง เทียบเป้าตามนาทีเดินเครื่อง / Time-sheet senders: output of the slots they sent vs target for their run minutes", c.people)}
       </div>
+      ${challengeHtml(c, prev)}
       ${cmpHtml(c)}
       <p class="tl-note">เป้า = เป้าเดียวกับรายงาน OEE (ความเร็วตาม Capacity × เวลาผลิต) · ยอด = ดี + NG · ชี้ที่แถวเพื่อดูรายละเอียด / Target = the OEE report target (Capacity speed × production time) · Output = good + NG · hover a row for detail${loadedAt ? ` · ข้อมูล / Data ${new Date(loadedAt).toLocaleString("th-TH", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}</p>`;
   }
@@ -172,10 +259,10 @@
     const el = document.createElement("section");
     el.id = ID; el.className = "pd-2h-monitor pd-target-leaders";
     el.innerHTML = `<header class="pd2h-head"><div><h2>สรุปผู้ทำได้ตามเป้า / Target leaders</h2>
-        <p>งาน เครื่อง และคน ที่ทำยอดได้เทียบเป้าสูงสุด ราย วัน · เดือน · ไตรมาส · ปี / Parts, machines and people with the highest output vs target by day, month, quarter or year</p></div>
+        <p>งาน เครื่อง และคน ที่ทำยอดได้เทียบเป้าสูงสุด ราย วัน · สัปดาห์ · เดือน · ไตรมาส · ปี / Parts, machines and people with the highest output vs target by day, week, month, quarter or year</p></div>
         <button type="button" class="pd2h-full tl-refresh">รีเฟรช / Refresh</button></header>
       <div class="tl-controls">
-        <div class="tl-seg" role="group" aria-label="ช่วงเวลา / Period"><button type="button" data-period="day">วัน / Day</button><button type="button" data-period="month">เดือน / Month</button><button type="button" data-period="quarter">ไตรมาส / Quarter</button><button type="button" data-period="year">ปี / Year</button></div>
+        <div class="tl-seg" role="group" aria-label="ช่วงเวลา / Period"><button type="button" data-period="day">วัน / Day</button><button type="button" data-period="week">สัปดาห์ / Week</button><button type="button" data-period="month">เดือน / Month</button><button type="button" data-period="quarter">ไตรมาส / Quarter</button><button type="button" data-period="year">ปี / Year</button></div>
         <div class="tl-nav"><button type="button" data-nav="-1" aria-label="ก่อนหน้า / Previous">‹</button><strong class="tl-label">—</strong><button type="button" data-nav="1" aria-label="ถัดไป / Next">›</button></div>
         <label class="tl-shift-l"><span>กะ / Shift</span><select class="tl-shift"><option value="">ทุกกะ / All</option><option value="d">กลางวัน / Day</option><option value="n">กลางคืน / Night</option></select></label>
       </div>
@@ -184,6 +271,7 @@
       const p = e.target.closest("[data-period]"); if (p) { state.period = p.dataset.period; state.key = ""; save(); render(); return; }
       const n = e.target.closest("[data-nav]"); if (n) { const keys = keysWithData(), i = keys.indexOf(state.key) + Number(n.dataset.nav); if (keys[i]) { state.key = keys[i]; save(); render(); } return; }
       const ck = e.target.closest("[data-cmpk]"); if (ck) { state.cmpKind = ck.dataset.cmpk; save(); render(); return; }
+      const ch = e.target.closest("[data-chk]"); if (ch) { state.chKind = ch.dataset.chk; save(); render(); return; }
       const cm = e.target.closest("[data-cmpm]"); if (cm) { state.cmpMetric = cm.dataset.cmpm; save(); render(); return; }
       const m = e.target.closest("[data-more]"); if (m) { const k = m.dataset.more; opened.has(k) ? opened.delete(k) : opened.add(k); render(); return; }
       if (e.target.closest(".tl-refresh")) void load(true);
@@ -205,7 +293,7 @@
       root = build(); layout.append(root); render();
       if (!started) {
         // Load when the section comes near the screen, so the dashboard does not wait on it.
-        const go = () => { if (started) return; started = true; void load(false); };
+        const go = () => { if (started) return; started = true; void load(false); void loadRoster(); };
         if ("IntersectionObserver" in window) { const io = new IntersectionObserver((l) => { if (l.some((x) => x.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: "300px" }); io.observe(root); } else go();
       }
     }
