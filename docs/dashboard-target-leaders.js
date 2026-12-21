@@ -185,10 +185,12 @@
   const MEDAL = ["🥇", "🥈", "🥉"];
   function challengeHtml(c, prev) {
     const kind = state.chKind === "machines" ? "machines" : "people";
-    const list = c[kind], prevRank = new Map((prev?.[kind] || []).map((x, i) => [x.name, i + 1]));
+    // Points: 1 for each day the output reached that day's target, added up over the period. Ties: % of target, then output.
+    const byPoints = (l) => [...(l || [])].sort((a, b) => b.daysOn - a.daysOn || b.pct - a.pct || b.out - a.out);
+    const list = byPoints(c[kind]), prevRank = new Map(byPoints(prev?.[kind]).map((x, i) => [x.name, i + 1]));
     const seg = `<div class="tl-seg tl-seg-s" role="group">${[["people", "คน / People"], ["machines", "เครื่อง / Machines"]].map(([k, t]) => `<button type="button" data-chk="${k}" class="${k === kind ? "on" : ""}">${t}</button>`).join("")}</div>`;
     const head = `<header><h3>🏆 แข่งขันทำยอดได้ตามเป้า / Target challenge</h3>${seg}</header>
-      <p class="tl-sub">อันดับตาม % ยอดเทียบเป้าใน${state.period === "week" ? "สัปดาห์" : state.period === "day" ? "วัน" : state.period === "month" ? "เดือน" : state.period === "quarter" ? "ไตรมาส" : "ปี"}นี้ · ▲▼ = อันดับขึ้น-ลงจากช่วงก่อน · วันได้เป้า = จำนวนวันที่ยอดถึงเป้า / Ranked by output vs target this ${state.period} · ▲▼ = rank change from the previous period · days on target = days the output reached the target</p>`;
+      <p class="tl-sub">คะแนน = วันที่ทำได้เป้า วันละ 1 คะแนน นับสะสมใน${state.period === "week" ? "สัปดาห์" : state.period === "day" ? "วัน" : state.period === "month" ? "เดือน" : state.period === "quarter" ? "ไตรมาส" : "ปี"}นี้ · คะแนนเท่ากันเรียงตาม % ยอดเทียบเป้า · ▲▼ = อันดับขึ้น-ลงจากช่วงก่อน / Points = 1 for each day on target, added up this ${state.period} · ties by output vs target · ▲▼ = rank change from the previous period</p>`;
     if (!list.length) return `<article class="tl-card tl-ch">${head}<p class="tl-empty">ยังไม่มีข้อมูลที่มีเป้าในช่วงนี้ / No data with a target in this period</p></article>`;
     const move = (x, i) => {
       if (!prev) return "";
@@ -198,17 +200,21 @@
       return d > 0 ? `<span class="tl-mv up" title="จากอันดับ / From rank ${was}">▲ ${d}</span>` : d < 0 ? `<span class="tl-mv down" title="จากอันดับ / From rank ${was}">▼ ${-d}</span>` : `<span class="tl-mv same" title="อันดับเดิม / Same rank">–</span>`;
     };
     const days = (x) => `${x.daysOn}/${x.daysAll} วัน / d`;
-    const podium = list.slice(0, 3).map((x, i) => { const [st, sign] = status(x.pct); return `<div class="tl-pod tl-pod-${i + 1}" title="${esc(`${x.name}\nยอด / Output ${fmt(x.out)} · เป้า / Target ${fmt(x.target)}\nได้เป้า / On target ${days(x)}`)}">
+    const pts = (x) => `${fmt(x.daysOn)} คะแนน / pts`;
+    // Bar colour: share of the worked days that reached the target (all, at least half, fewer), with a sign.
+    const hit = (x) => { const r = x.daysAll ? x.daysOn / x.daysAll : 0; return r >= 1 ? ["good", "✓"] : r >= 0.5 ? ["warn", "●"] : ["bad", "▼"]; };
+    const podium = list.slice(0, 3).map((x, i) => { const [st, sign] = hit(x); return `<div class="tl-pod tl-pod-${i + 1}" title="${esc(`${x.name}\nคะแนน / Points ${x.daysOn} · ได้เป้า / On target ${days(x)}\nยอด / Output ${fmt(x.out)} · เป้า / Target ${fmt(x.target)} · ${pctTxt(x.pct)}`)}">
         <span class="tl-medal" aria-label="อันดับ / Rank ${i + 1}">${MEDAL[i]}</span>${avatar(kind, x.name, "lg")}
-        <b class="tl-pod-name">${esc(x.name)}</b><span class="tl-pod-pct tl-t-${st}">${sign} ${pctTxt(x.pct)}</span>
-        <small>${fmt(x.out)} / ${fmt(x.target)} · ได้เป้า / on target ${days(x)}</small>${move(x, i)}</div>`; }).join("");
+        <b class="tl-pod-name">${esc(x.name)}</b><span class="tl-pod-pct tl-t-${st}">${sign} ${pts(x)}</span>
+        <small>ได้เป้า / on target ${days(x)} · ${pctTxt(x.pct)} · ${fmt(x.out)} / ${fmt(x.target)}</small>${move(x, i)}</div>`; }).join("");
     const open = opened.has("ch"), shown = open ? list : list.slice(0, TOP);
-    const scale = Math.min(3, Math.max(1.2, ...shown.map((x) => x.pct))), ref = (1 / scale) * 100;
-    const rows = shown.map((x, i) => { const [st, sign] = status(x.pct), w = Math.min(100, (x.pct / scale) * 100);
-      return `<li class="tl-ch-row" title="${esc(`${x.name}\nยอด / Output ${fmt(x.out)} · เป้า / Target ${fmt(x.target)} · ${pctTxt(x.pct)}\nเวลาผลิต / Run ${(x.run / 60).toFixed(1)} ชม. / h · ได้เป้า / On target ${days(x)}`)}">
+    // Bars: points against the most days anyone worked in the period (the most points possible).
+    const most = Math.max(1, ...list.map((x) => x.daysAll));
+    const rows = shown.map((x, i) => { const [st, sign] = hit(x), w = Math.min(100, (x.daysOn / most) * 100);
+      return `<li class="tl-ch-row" title="${esc(`${x.name}\nยอด / Output ${fmt(x.out)} · เป้า / Target ${fmt(x.target)} · ${pctTxt(x.pct)}\nเวลาผลิต / Run ${(x.run / 60).toFixed(1)} ชม. / h · คะแนน / Points ${x.daysOn} · ได้เป้า / On target ${days(x)}`)}">
         <span class="tl-rank">${i < 3 ? MEDAL[i] : i + 1}</span><span class="tl-ch-name">${esc(x.name)}${move(x, i)}</span>
-        <span class="tl-ch-track"><i class="tl-bar tl-${st}" style="width:calc((100% - 30px) * ${(w / 100).toFixed(4)} + 4px)">${avatar(kind, x.name, "bar")}</i><i class="tl-ref" style="left:calc((100% - 30px) * ${(ref / 100).toFixed(4)} + 4px)"></i></span>
-        <span class="tl-val"><b>${sign} ${pctTxt(x.pct)}</b><small>${days(x)}</small></span></li>`; }).join("");
+        <span class="tl-ch-track"><i class="tl-bar tl-${st}" style="width:calc((100% - 30px) * ${(w / 100).toFixed(4)} + 4px)">${avatar(kind, x.name, "bar")}</i></span>
+        <span class="tl-val"><b class="tl-pts">${sign} ${fmt(x.daysOn)} <em>คะแนน/pts</em></b><small>${days(x)} · ${pctTxt(x.pct)}</small></span></li>`; }).join("");
     return `<article class="tl-card tl-ch">${head}<div class="tl-podium">${podium}</div><ol class="tl-ch-list">${rows}</ol>
       ${list.length > TOP ? `<button type="button" class="tl-more" data-more="ch">${open ? "แสดง 10 อันดับ / Show top 10" : `แสดงทั้งหมด ${list.length} รายการ / Show all ${list.length}`}</button>` : ""}</article>`;
   }
