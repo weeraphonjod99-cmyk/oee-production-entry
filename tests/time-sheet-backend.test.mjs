@@ -215,7 +215,8 @@ test("a short machine name finds its longer tab instead of making a new one", ()
   app.findMachineById = () => null;
   assert.equal(app.findOeeMachineSheet(book, "SW5 CU", "").getName(), "SW5 CU COVER");
   assert.equal(app.findOeeMachineSheet(book, "SW4 NMS", "").getName(), "SW4 NMS/CU BOX");
-  assert.equal(app.findOeeMachineSheet(book, "SW6 NLC", "").getName(), "SW6 NLC");
+  assert.equal(app.findOeeMachineSheet(book, "SW6 NLC", "").getName(), "SW6 Door NLC"); // its own tab, not the mistaken "SW6 NLC" tab
+  assert.equal(app.findOeeMachineSheet(book, "", "sw6-nlc").getName(), "SW6 Door NLC");
   assert.equal(app.findOeeMachineSheet(book, "SW1# spot", "").getName(), "SW1 spot");
   assert.equal(app.findOeeMachineSheet(book, "SW6", ""), null); // two tabs start with SW6: not guessed
 });

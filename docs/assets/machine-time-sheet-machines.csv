@@ -16,7 +16,7 @@ bending-1,Bending #1,67,335,true,168,
 bending-2,Bending #2,77,385,true,65,
 sw4-nms,SW4 NMS/CU BOX,42,210,false,53,SW4 NMS
 sw5-cu,SW5 CU COVER,73,365,false,5,SW5 CU
-sw6-nlc,SW6 NLC,42,210,false,27,
+sw6-nlc,SW6 NLC,42,210,false,27,SW6 Door NLC
 sw7-lc-600,SW7 LC/NLC BOX,56,280,false,69,SW7 LC 600
 sw8-door-lc,SW8 Door LC,34,170,false,33,
 riveting,Riveting,23,115,false,21,
