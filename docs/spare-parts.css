@@ -218,3 +218,55 @@ body.sp-is-app .sp-back { display: none; }
 @media (max-width: 720px) { .sp-table td .sp-thumb { float: none; display: inline-block; vertical-align: middle; } }
 .sp-lightbox { position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: rgba(15,23,42,.82); color: #fff; }
 .sp-lightbox img { max-width: 100%; max-height: calc(100vh - 90px); border-radius: 10px; background: #fff; }
+
+/* Urgent reorder: flashing red lamp (solid red when the device asks for less motion). */
+@keyframes sp-blink { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(239,68,68,.7); } 50% { opacity: .35; box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
+.sp-alarm { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 12px; border: 2px solid #fecaca; border-radius: 10px; background: #b42318; color: #fff; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.sp-alarm[hidden] { display: none; }
+.sp-alarm i, .sp-siren { flex: none; width: 14px; height: 14px; border-radius: 50%; background: #ff3b30; border: 2px solid #fff; animation: sp-blink 1s infinite; }
+.sp-alarm b { padding: 0 7px; border-radius: 999px; background: #fff; color: #b42318; }
+.sp-lamp { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 999px; background: #b42318; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; vertical-align: middle; }
+.sp-lamp::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ff6b6b; border: 1.5px solid #fff; animation: sp-blink 1s infinite; }
+.sp-ordered { display: inline-block; padding: 1px 7px; border-radius: 999px; background: #eef4ff; color: #1d4ed8; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.sp-alert-dlg { border-top: 6px solid #b42318; }
+.sp-alarm-title { display: flex; align-items: center; gap: 10px; color: #b42318; }
+.sp-alarm-title .sp-siren { width: 22px; height: 22px; border-width: 3px; border-color: #fecaca; }
+@media (prefers-reduced-motion: reduce) { .sp-alarm i, .sp-siren, .sp-lamp::before { animation: none; } }
+
+/* Purchase orders */
+.sp-input { padding: 7px 9px; border: 1px solid #b9d1e9; border-radius: 8px; font: inherit; font-size: 14px; color: var(--sp-ink); background: #fff; min-width: 0; }
+.sp-input.sm { width: 90px; text-align: right; }
+.sp-po-tools { margin-bottom: 8px; }
+.sp-po-tools > .sp-input { flex: 1 1 240px; }
+.sp-po-add { display: inline-flex; gap: 6px; flex: 1 1 300px; }
+.sp-po-add .sp-input { flex: 1; }
+.sp-po-table tr.sp-picked td { background: #f7fee7; }
+.sp-po-table td input[type="checkbox"], .sp td input[data-po-check] { width: 18px; height: 18px; }
+.sp-po-bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-top: 10px; padding: 10px 12px; border: 1px solid #d9f99d; border-radius: 10px; background: #f7fee7; }
+.sp-chip.po-open { background: #fff7e6; color: var(--sp-warn); }
+.sp-chip.po-closed { background: #ecfdf3; color: #067647; }
+.sp-chip.po-cancelled { background: #f2f4f7; color: #475467; }
+
+/* Printed purchase orders and the summary report */
+#sp-print { display: none; }
+@media print {
+  body.sp-printing > *:not(#sp-print) { display: none !important; }
+  body.sp-printing #sp-print { display: block; }
+  body.sp-printing { background: #fff !important; }
+  @page { size: A4; margin: 12mm; }
+}
+.sp-pdoc { font-family: "Sarabun", "Noto Sans Thai", system-ui, sans-serif; font-size: 12px; color: #000; break-after: page; }
+.sp-pdoc:last-child { break-after: auto; }
+.sp-pdoc header { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 8px; border-bottom: 2px solid #000; margin-bottom: 10px; }
+.sp-pdoc header .r { text-align: right; }
+.sp-pdoc h1 { margin: 0 0 4px; font-size: 18px; }
+.sp-pdoc h2 { margin: 14px 0 6px; font-size: 14px; }
+.sp-pdoc table { border-collapse: collapse; }
+.sp-pdoc .kv th { text-align: right; padding: 1px 8px 1px 0; font-weight: 400; }
+.sp-pdoc .kv td { text-align: left; }
+.sp-pdoc .lines { width: 100%; }
+.sp-pdoc .lines th, .sp-pdoc .lines td { border: 1px solid #555; padding: 4px 6px; text-align: left; vertical-align: top; }
+.sp-pdoc .lines thead th { background: #eee; }
+.sp-pdoc .n { text-align: right !important; }
+.sp-pdoc .sup { margin: 6px 0 10px; }
+.sp-pdoc .signs { display: flex; justify-content: space-around; margin-top: 48px; text-align: center; }

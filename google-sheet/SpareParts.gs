@@ -14,6 +14,7 @@
 // POST {action:"saveSparePartPhotos", payload:{partId, add:[{name,data}], remove:[fileId], by}}
 //      photos are JPEG files in the Drive folder "JRTL-PS · รูปอะไหล่ / Spare part photos" (view with link)
 // POST {action:"importSpareMoves", payload:{moves, by}} past receives / issues, skipping ids already in
+// POST {action:"createSparePOs" | "setSparePOStatus"}    purchase orders (see the end of this file)
 
 const SPARE_PART_SHEET_ = "อะไหล่ / Spare parts";
 const SPARE_MOVE_SHEET_ = "อะไหล่เข้า-ออก / Spare part moves";
@@ -98,7 +99,7 @@ function getSpareParts_(params) {
   const moves = spareRows_(spareMoveSheet_(), SPARE_MOVE_HEADERS_)
     .filter(function(m) { return String(m.date) >= from; })
     .map(spareMoveOut_);
-  return { parts: parts, moves: moves, categories: SPARE_CATEGORIES_, from: from };
+  return { parts: parts, moves: moves, pos: getSparePOs_(from), categories: SPARE_CATEGORIES_, from: from };
 }
 
 // Cleans a part sent by the page. `old` is the stored part when updating.
@@ -494,5 +495,99 @@ function saveSparePartPhotos_(payload) {
     part.updatedBy = by;
     spareWritePart_(sheet, part._row, part);
     return sparePartOut_(part);
+  });
+}
+
+// ---------- purchase orders ----------
+// "ใบสั่งซื้ออะไหล่ / Spare part POs": one row per purchase order, its lines kept as JSON in one cell.
+// Goods are received with an "in" move whose refNo is the PO number, so the page works out what
+// has arrived from the moves. Status: open → closed (all received, or closed by hand) or cancelled.
+// POST {action:"createSparePOs", payload:{orders:[{supplier, lines:[{partId, qty, unitCost}], note}], date, needBy, note, by}}
+// POST {action:"setSparePOStatus", payload:{id, status, by}}
+const SPARE_PO_SHEET_ = "ใบสั่งซื้ออะไหล่ / Spare part POs";
+const SPARE_PO_HEADERS_ = ["id", "poNo", "date", "supplier", "status", "lines", "total", "note", "needBy", "createdAt", "createdBy", "updatedAt", "updatedBy"];
+const SPARE_PO_STATUSES_ = ["open", "closed", "cancelled"];
+
+function sparePOSheet_() { return spareSheet_(SPARE_PO_SHEET_, SPARE_PO_HEADERS_); }
+
+function sparePOOut_(r) {
+  let lines = [];
+  try { lines = JSON.parse(r.lines || "[]"); } catch (ignore) {}
+  return {
+    id: r.id, poNo: r.poNo, date: r.date, supplier: r.supplier, status: r.status || "open", lines: lines,
+    total: Number(r.total || 0), note: r.note, needBy: r.needBy,
+    createdAt: r.createdAt, createdBy: r.createdBy, updatedAt: r.updatedAt, updatedBy: r.updatedBy,
+  };
+}
+
+// Open POs always, plus every PO dated from `from`.
+function getSparePOs_(from) {
+  return spareRows_(sparePOSheet_(), SPARE_PO_HEADERS_)
+    .filter(function(r) { return r.status === "open" || String(r.date) >= from; })
+    .map(sparePOOut_);
+}
+
+function spareDate_(value, fallback) {
+  const s = String(value || "");
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fallback;
+}
+
+function createSparePOs_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const orders = Array.isArray(payload.orders) ? payload.orders : [];
+  if (!orders.length) throw new Error("ยังไม่ได้เลือกรายการ / No parts chosen");
+  if (orders.length > 50) throw new Error("ออกได้ครั้งละไม่เกิน 50 ใบ / At most 50 purchase orders at once");
+  const now = spareNow_();
+  const date = spareDate_(payload.date, now.slice(0, 10));
+  const needBy = spareDate_(payload.needBy, "");
+  return spareWithLock_(function() {
+    const parts = {};
+    spareRows_(sparePartSheet_(), SPARE_PART_HEADERS_).forEach(function(p) { parts[p.id] = p; });
+    const sheet = sparePOSheet_();
+    const existing = spareRows_(sheet, SPARE_PO_HEADERS_);
+    const prefix = "PO-" + date.slice(2, 4) + date.slice(5, 7) + "-";
+    let seq = 0;
+    existing.forEach(function(r) {
+      if (String(r.poNo).indexOf(prefix) === 0) seq = Math.max(seq, Number(String(r.poNo).slice(prefix.length)) || 0);
+    });
+    const made = orders.map(function(o, k) {
+      const lines = (Array.isArray(o && o.lines) ? o.lines : []).map(function(l) {
+        const p = parts[String(l && l.partId)];
+        if (!p) throw new Error("ไม่พบอะไหล่นี้ / Part not found");
+        const qty = spareNum_(l.qty, "จำนวน / Quantity");
+        if (!(qty > 0)) throw new Error("จำนวนต้องมากกว่า 0 / Quantity must be more than 0: " + p.code);
+        const unitCost = l.unitCost === "" || l.unitCost == null ? Number(p.unitCost || 0) : spareNum_(l.unitCost, "ราคาต่อหน่วย / Unit cost");
+        return { partId: p.id, code: p.code, name: p.name, spec: p.spec, unit: p.unit, qty: qty, unitCost: unitCost, amount: Math.round(qty * unitCost * 100) / 100 };
+      });
+      if (!lines.length) throw new Error("ใบสั่งซื้อต้องมีอย่างน้อย 1 รายการ / A purchase order needs at least one line");
+      if (lines.length > 200) throw new Error("ไม่เกิน 200 รายการต่อใบ / At most 200 lines per purchase order");
+      const total = Math.round(lines.reduce(function(s, l) { return s + l.amount; }, 0) * 100) / 100;
+      return {
+        id: spareId_(), poNo: prefix + String(seq + k + 1).padStart(3, "0"), date: date,
+        supplier: spareText_(o.supplier, 120), status: "open", lines: JSON.stringify(lines), total: total,
+        note: spareText_(o.note || payload.note, 1000), needBy: needBy,
+        createdAt: now, createdBy: by, updatedAt: now, updatedBy: by,
+      };
+    });
+    spareAppendRows_(sheet, SPARE_PO_HEADERS_, made);
+    return made.map(sparePOOut_);
+  });
+}
+
+function setSparePOStatus_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const status = String(payload.status || "");
+  if (SPARE_PO_STATUSES_.indexOf(status) < 0) throw new Error("สถานะไม่ถูกต้อง / Invalid status");
+  return spareWithLock_(function() {
+    const sheet = sparePOSheet_();
+    const r = spareRows_(sheet, SPARE_PO_HEADERS_).filter(function(x) { return x.id === String(payload.id || ""); })[0];
+    if (!r) throw new Error("ไม่พบใบสั่งซื้อนี้ / Purchase order not found");
+    r.status = status; r.updatedAt = spareNow_(); r.updatedBy = by;
+    sheet.getRange(r._row, 1, 1, SPARE_PO_HEADERS_.length).setValues(spareRowsOf_([r], SPARE_PO_HEADERS_));
+    return sparePOOut_(r);
   });
 }
