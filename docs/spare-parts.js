@@ -44,6 +44,14 @@
   const STATUS = { out: ["หมด", "Out"], low: ["ต่ำกว่าจุดสั่งซื้อ", "Low"], ok: ["ปกติ", "OK"] };
   const thumb = (id, size = 200) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${size}`;
   const viewUrl = (id) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view`;
+  // Photos are kept in Google Drive, or in the sheet ("sheet-…" ids) while Drive is not allowed yet.
+  // Sheet photos are fetched once and filled into every <img data-sp-photo> on the page.
+  const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+  const isSheetPhoto = (id) => String(id).startsWith("sheet-");
+  const photoCache = new Map();
+  const imgAttr = (id, size = 200) => isSheetPhoto(id)
+    ? `src="${esc(photoCache.get(id) || BLANK)}" data-sp-photo="${esc(id)}"`
+    : `src="${thumb(id, size)}"`;
   const photosOf = (p) => (Array.isArray(p?.photoIds) ? p.photoIds : []);
   const reorderQty = (p) => Math.max(0, (p.maxStock || p.minStock * 2) - p.stock);
 
@@ -290,7 +298,7 @@
       ${rows.length ? `<div class="sp-scroll"><table class="sp-table sp-stock"><thead><tr><th>รหัส / Code</th><th>ชื่อ · สเปค / Name · Spec</th><th>หมวด / Category</th><th>ที่เก็บ / Location</th><th class="n">คงเหลือ / Stock</th><th class="n">ต่ำสุด–สูงสุด / Min–Max</th><th class="n">ราคา / Unit cost</th><th>ใช้กับ / Used for</th><th></th></tr></thead><tbody>
       ${rows.slice(0, S.limit).map((p) => `<tr class="st-${status(p)}${p.active ? "" : " inactive"} sp-click" data-row-id="${esc(p.id)}" title="กดเพื่อแก้ไข / Click to edit">
         <td data-l="รหัส / Code"><b>${esc(p.code)}</b></td>
-        <td data-l="ชื่อ / Name">${photosOf(p).length ? `<img class="sp-thumb" src="${thumb(photosOf(p)[0], 120)}" alt="" loading="lazy">` : ""}${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
+        <td data-l="ชื่อ / Name">${photosOf(p).length ? `<img class="sp-thumb" ${imgAttr(photosOf(p)[0], 120)} alt="" loading="lazy">` : ""}${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
         <td data-l="หมวด / Category"><span class="sp-cat c-${esc(p.category)}">${esc(cat(p.category)[0])}<small>${esc(cat(p.category)[1])}</small></span></td>
         <td data-l="ที่เก็บ / Location">${esc(p.location) || "–"}</td>
         <td class="n" data-l="คงเหลือ / Stock"><b class="sp-qty">${fmt(p.stock, 3)}</b> <small>${esc(p.unit)}</small>${gauge(p)}${chip(p)}</td>
@@ -468,7 +476,7 @@
     const form = dlg().querySelector("form");
     const info = () => {
       const part = findPart(f(form, "part")), el = form.querySelector(".sp-pinfo");
-      el.innerHTML = part ? `${photosOf(part).length ? `<img class="sp-thumb lg" src="${thumb(photosOf(part)[0], 200)}" alt="">` : ""}<b>${esc(part.name)}</b> · ${esc(part.spec)} · คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}` : "";
+      el.innerHTML = part ? `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.name)}</b> · ${esc(part.spec)} · คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}` : "";
       const ref = form.elements.refNo;
       if (part && ref && type === "out" && !ref.value && part.usedFor) ref.placeholder = part.usedFor.split(/[,;]/)[0].trim();
     };
@@ -490,22 +498,64 @@
   }
   function photoStrip(p) {
     const ids = photosOf(p);
-    return ids.length ? `<div class="sp-photos">${ids.map((id) => `<a href="${viewUrl(id)}" target="_blank" rel="noopener"><img src="${thumb(id, 300)}" alt="รูปอะไหล่ / Part photo" loading="lazy"></a>`).join("")}</div>` : "";
+    return ids.length ? `<div class="sp-photos">${ids.map((id) => `<a href="${isSheetPhoto(id) ? "#" : viewUrl(id)}" ${isSheetPhoto(id) ? `data-sp-full="${esc(id)}"` : `target="_blank" rel="noopener"`}><img ${imgAttr(id, 300)} alt="รูปอะไหล่ / Part photo" loading="lazy"></a>`).join("")}</div>` : "";
+  }
+  let photoWant = new Set(), photoTimer = 0;
+  function fillPhotos(scope) {
+    scope.querySelectorAll?.("img[data-sp-photo]").forEach((img) => {
+      const id = img.dataset.spPhoto, hit = photoCache.get(id);
+      if (hit) { if (img.getAttribute("src") !== hit) img.src = hit; } else photoWant.add(id);
+    });
+    if (photoWant.size && !photoTimer) photoTimer = setTimeout(fetchPhotos, 60);
+  }
+  async function fetchPhotos() {
+    photoTimer = 0;
+    const ids = [...photoWant]; photoWant = new Set();
+    for (let i = 0; i < ids.length; i += 30) {
+      const chunk = ids.slice(i, i + 30);
+      chunk.forEach((id) => photoCache.set(id, BLANK));
+      try {
+        const ans = await call("GET", null, { action: "sparePartPhotos", ids: chunk.join(",") });
+        chunk.forEach((id) => { if (ans.photos?.[id]) photoCache.set(id, ans.photos[id]); else photoCache.delete(id); });
+      } catch { chunk.forEach((id) => photoCache.delete(id)); }
+      chunk.forEach((id) => document.querySelectorAll(`img[data-sp-photo="${CSS.escape(id)}"]`).forEach((img) => { const v = photoCache.get(id); if (v && v !== BLANK) img.src = v; }));
+    }
+  }
+  new MutationObserver((list) => { for (const m of list) m.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (n.matches("img[data-sp-photo]")) fillPhotos(n.parentNode || n); else fillPhotos(n); } }); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  async function showFullPhoto(id) {
+    const box = document.createElement("div");
+    box.className = "sp-lightbox";
+    box.innerHTML = `<p>กำลังโหลดรูป… / Loading photo…</p><button type="button" class="sp-btn">ปิด / Close</button>`;
+    box.onclick = (e) => { if (e.target === box || e.target.closest("button")) box.remove(); };
+    (dlg().open ? dlg() : document.body).append(box);
+    try {
+      const ans = await call("GET", null, { action: "sparePartPhotos", ids: id, kind: "full" });
+      if (!ans.photos?.[id]) throw new Error("ไม่พบรูป / Photo not found");
+      box.querySelector("p").outerHTML = `<img src="${esc(ans.photos[id])}" alt="รูปอะไหล่ / Part photo">`;
+    } catch (e) { box.querySelector("p").textContent = e.message; }
+  }
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.("[data-sp-full]");
+    if (a) { e.preventDefault(); showFullPhoto(a.dataset.spFull); }
+  });
+  function jpeg(bitmap, maxSide, limit) {
+    let scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    for (let i = 0; i < 8; i++) {
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(bitmap.width * scale)); c.height = Math.max(1, Math.round(bitmap.height * scale));
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bitmap, 0, 0, c.width, c.height);
+      const data = c.toDataURL("image/jpeg", i < 2 ? 0.8 : 0.7);
+      if (data.length <= limit) return data;
+      scale *= 0.8;
+    }
+    throw new Error("รูปใหญ่เกินไป / Photo too large");
   }
   async function compress(file) {
     if (!/^image\//.test(file.type)) throw new Error("ไฟล์นี้ไม่ใช่รูป / Not an image");
     const bitmap = await createImageBitmap(file);
     try {
-      let scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-      for (let i = 0; i < 6; i++) {
-        const c = document.createElement("canvas");
-        c.width = Math.max(1, Math.round(bitmap.width * scale)); c.height = Math.max(1, Math.round(bitmap.height * scale));
-        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bitmap, 0, 0, c.width, c.height);
-        const data = c.toDataURL("image/jpeg", 0.8);
-        if (data.length <= 380000) return { name: file.name || "photo.jpg", data };
-        scale *= 0.75;
-      }
-      throw new Error("รูปใหญ่เกินไป / Photo too large");
+      return { name: file.name || "photo.jpg", data: jpeg(bitmap, 1400, 190000), thumb: jpeg(bitmap, 240, 40000) };
     } finally { bitmap.close?.(); }
   }
   function photoDialog(id) {
@@ -516,7 +566,7 @@
       <div class="sp-photo-edit"></div>
       <div class="sp-row"><label class="sp-btn sp-good sp-file">📷 ถ่ายรูป / Take photo<input type="file" accept="image/*" capture="environment" data-photo-in></label>
       <label class="sp-btn sp-file">🖼 เลือกรูป / Choose photos<input type="file" accept="image/*" multiple data-photo-in></label></div>
-      <p class="sp-note">สูงสุด 6 รูปต่อรายการ เก็บใน Google Drive / Up to 6 photos per part, kept in Google Drive</p>
+      <p class="sp-note">สูงสุด 6 รูปต่อรายการ เก็บใน Google Drive หรือ Google Sheet / Up to 6 photos per part, kept in Google Drive or the Google Sheet</p>
       ${btns("บันทึกรูป / Save photos")}`, async () => {
       const remove = photosOf(p).filter((x) => !keep.has(x));
       if (!added.length && !remove.length) return;
@@ -527,7 +577,7 @@
     const form = dlg().querySelector("form"), box = form.querySelector(".sp-photo-edit"), err = form.querySelector(".sp-derr");
     const draw = () => {
       const old = photosOf(p).filter((x) => keep.has(x));
-      box.innerHTML = old.length + added.length ? `<div class="sp-photos">${old.map((x) => `<span><img src="${thumb(x, 300)}" alt=""><button type="button" data-drop-old="${esc(x)}" title="ลบ / Remove">✕</button></span>`).join("")}${added.map((x, k) => `<span class="new"><img src="${x.data}" alt=""><button type="button" data-drop-new="${k}" title="ลบ / Remove">✕</button></span>`).join("")}</div>` : `<p class="sp-empty">ยังไม่มีรูป / No photos yet</p>`;
+      box.innerHTML = old.length + added.length ? `<div class="sp-photos">${old.map((x) => `<span><img ${imgAttr(x, 300)} alt=""><button type="button" data-drop-old="${esc(x)}" title="ลบ / Remove">✕</button></span>`).join("")}${added.map((x, k) => `<span class="new"><img src="${x.data}" alt=""><button type="button" data-drop-new="${k}" title="ลบ / Remove">✕</button></span>`).join("")}</div>` : `<p class="sp-empty">ยังไม่มีรูป / No photos yet</p>`;
     };
     draw();
     form.onclick = (e) => {

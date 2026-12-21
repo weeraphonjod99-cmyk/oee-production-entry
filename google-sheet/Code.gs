@@ -681,6 +681,9 @@ function doGet(e) {
     if (action === "shiftActivity") {
       return jsonResponse(Object.assign({ ok: true }, getShiftActivity_(e.parameter || {})));
     }
+    if (action === "sparePartPhotos") {
+      return jsonResponse(Object.assign({ ok: true }, getSparePartPhotos_(e.parameter || {})));
+    }
     if (action === "spareParts") {
       return jsonResponse(Object.assign({ ok: true }, getSpareParts_(e.parameter || {})));
     }
