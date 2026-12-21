@@ -84,7 +84,7 @@
 const __JRTL_machineKey=value=>{const match=String(value??"").toUpperCase().match(/(?:^|[^A-Z0-9])(SW|RV)\\s*[-#]?\\s*(\\d+)(?=$|[^0-9])/);return match?match[1]+match[2]:""};
 const __JRTL_ordinalTargetCache=new WeakMap;globalThis.__JRTL_CLEAR_TARGET_CACHE__=context=>{if(context)__JRTL_ordinalTargetCache.delete(context)};
 function $R(e,t){
- const direct=__JRTL_ORIGINAL_TARGET_MATCH(e,t);
+ let direct;try{direct=__JRTL_ORIGINAL_TARGET_MATCH(e,t)}catch(__err){return null}
  if(direct||!t)return direct;
  const machineText=e.machineName||e.machineId||"",machine=KR(machineText),machineKey=__JRTL_machineKey(machineText);
  const part=KR(String(e.partNo||"").replace(new RegExp("^NMS/","i"),"")),ordinal=__JRTL_stepOrdinal(e.step);
@@ -626,5 +626,6 @@ __monthlySchedule();
   <script defer src="./dashboard-2h-monitor.js?v=machine-groups-20261218"></script><script defer src="./production-process-order.js?v=20261214b"></script>
     <script defer src="./spare-parts.js?v=sp-po-20261221"></script>
 <script defer src="./submission-alerts.js?v=app-notify-20261220"></script>
+<script defer src="./app-resume.js?v=resume-20261221"></script>
 <script defer src="./dashboard-target-leaders.js?v=target-cmp-20261221"></script></body>
 </html>
