@@ -12,11 +12,13 @@ function fakeSheet() {
     getRange(r, c, nr = 1, nc = 1) {
       return {
         setValues(v) { v.forEach((row, i) => { rows[r - 1 + i] = rows[r - 1 + i] || []; row.forEach((x, j) => { rows[r - 1 + i][c - 1 + j] = x; }); }); return this; },
+        getDisplayValue() { return String((rows[r - 1] || [])[c - 1] ?? ""); },
         getDisplayValues() { return Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String((rows[r - 1 + i] || [])[c - 1 + j] ?? ""))); },
         setNumberFormat() { return this; }, setFontWeight() { return this; },
       };
     },
     setFrozenRows() {},
+    deleteRows(r, n) { rows.splice(r - 1, n); },
   };
 }
 
@@ -173,4 +175,32 @@ test("an older sheet without the photo column gets the new header", () => {
   const parts = app.getSpareParts_({}).parts;
   assert.equal(sheet.rows[0].at(-1), "photoIds");
   assert.deepEqual([...parts[0].photoIds], []);
+});
+
+test("without Google Drive permission photos are kept in the sheet, read back and removed", () => {
+  const app = backend();
+  app.repairDriveNeedsAuthorization_ = () => true;
+  app.DriveApp = new Proxy({}, { get() { throw new Error("Drive must not be called"); } });
+  const part = app.saveSparePart_({ part: punch, by: "A" });
+  const other = app.saveSparePart_({ part: { ...punch, code: "SP-2" }, by: "A" });
+  const big = "data:image/jpeg;base64," + "A".repeat(100000);
+  const small = "data:image/jpeg;base64,/9j/THUMB";
+  let p = app.saveSparePartPhotos_({ partId: part.id, add: [{ data: big, thumb: small }, { data: "data:image/jpeg;base64,/9j/B" }], by: "A" });
+  const [a, b] = [...p.photoIds];
+  assert.match(a, /^sheet-/);
+  app.saveSparePartPhotos_({ partId: other.id, add: [{ data: "data:image/jpeg;base64,/9j/C" }], by: "A" });
+  const data = app.sheets["รูปอะไหล่ / Spare part photos"];
+  assert.ok(data.rows.slice(1).every((r) => String(r[4]).length <= 45000));
+  let got = app.getSparePartPhotos_({ ids: `${a},${b}`, kind: "full" }).photos;
+  assert.equal(got[a], big);
+  assert.equal(got[b], "data:image/jpeg;base64,/9j/B");
+  got = app.getSparePartPhotos_({ ids: `${a},${b}` });
+  assert.equal(got.photos[a], small);
+  assert.equal(got.photos[b], "data:image/jpeg;base64,/9j/B");
+  assert.equal(got.driveReady, false);
+  p = app.saveSparePartPhotos_({ partId: part.id, remove: [a], by: "A" });
+  assert.deepEqual([...p.photoIds], [b]);
+  assert.ok(data.rows.slice(1).every((r) => r[0] !== a));
+  assert.equal(data.rows.length, 3);
+  assert.throws(() => app.saveSparePartPhotos_({ partId: part.id, add: [{ data: "data:image/jpeg;base64," + "A".repeat(250000) }], by: "A" }), /too large/);
 });

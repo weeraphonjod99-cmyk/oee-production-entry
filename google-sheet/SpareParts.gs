@@ -366,6 +366,78 @@ const SPARE_PHOTO_FOLDER_PROP_ = "SPARE_PART_PHOTO_FOLDER_ID";
 const SPARE_PHOTO_FOLDER_NAME_ = "JRTL-PS · รูปอะไหล่ / Spare part photos";
 const SPARE_MAX_PHOTOS_ = 6;
 
+// Photos kept in the sheet: one row per piece, because a cell holds at most 50,000 characters.
+const SPARE_PHOTO_DATA_SHEET_ = "รูปอะไหล่ / Spare part photos";
+const SPARE_PHOTO_DATA_HEADERS_ = ["photoId", "partId", "kind", "seq", "data", "at", "by"];
+const SPARE_PHOTO_PREFIX_ = "sheet-";
+const SPARE_PHOTO_CHUNK_ = 45000;
+const SPARE_SHEET_PHOTO_MAX_ = 200000;
+
+function spareDriveReady_() {
+  return !(typeof repairDriveNeedsAuthorization_ === "function" && repairDriveNeedsAuthorization_());
+}
+function spareIsSheetPhoto_(id) { return String(id).indexOf(SPARE_PHOTO_PREFIX_) === 0; }
+function sparePhotoDataSheet_() { return spareSheet_(SPARE_PHOTO_DATA_SHEET_, SPARE_PHOTO_DATA_HEADERS_); }
+const SPARE_JPEG_RE_ = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
+
+function spareSavePhotoData_(partId, photo, by) {
+  const id = SPARE_PHOTO_PREFIX_ + Utilities.getUuid().replace(/-/g, "").slice(0, 16);
+  const at = spareNow_();
+  const rows = [];
+  const thumb = typeof photo.thumb === "string" && photo.thumb.length <= SPARE_PHOTO_CHUNK_ && SPARE_JPEG_RE_.test(photo.thumb) ? photo.thumb : "";
+  if (thumb) rows.push([id, partId, "thumb", "0", thumb, at, by]);
+  for (let i = 0, k = 0; i < photo.data.length; i += SPARE_PHOTO_CHUNK_, k++) {
+    rows.push([id, partId, "full", String(k), photo.data.slice(i, i + SPARE_PHOTO_CHUNK_), at, by]);
+  }
+  const sheet = sparePhotoDataSheet_();
+  const start = sheet.getLastRow() + 1;
+  ensureSheetSize(sheet, start + rows.length - 1, SPARE_PHOTO_DATA_HEADERS_.length);
+  sheet.getRange(start, 1, rows.length, SPARE_PHOTO_DATA_HEADERS_.length).setNumberFormat("@").setValues(rows);
+  return id;
+}
+
+function spareDeletePhotoData_(ids) {
+  const sheet = sparePhotoDataSheet_();
+  const last = sheet.getLastRow();
+  if (last < 2) return;
+  const col = sheet.getRange(2, 1, last - 1, 1).getDisplayValues();
+  for (let i = col.length - 1; i >= 0; i--) {
+    if (ids.indexOf(col[i][0]) < 0) continue;
+    let j = i;
+    while (j > 0 && ids.indexOf(col[j - 1][0]) >= 0) j--;
+    sheet.deleteRows(j + 2, i - j + 1);
+    i = j;
+  }
+}
+
+// GET sparePartPhotos&ids=a,b&kind=thumb|full → { photos: { id: dataURL } } for photos kept in the sheet.
+// A photo saved without a thumbnail answers its full picture for kind=thumb too.
+function getSparePartPhotos_(params) {
+  params = params || {};
+  const want = String(params.ids || "").split(",").map(function(x) { return x.trim(); }).filter(spareIsSheetPhoto_).slice(0, 60);
+  const kind = params.kind === "full" ? "full" : "thumb";
+  const out = {};
+  if (!want.length) return { photos: out, driveReady: spareDriveReady_() };
+  const sheet = sparePhotoDataSheet_();
+  const last = sheet.getLastRow();
+  if (last < 2) return { photos: out, driveReady: spareDriveReady_() };
+  // Read the id columns first, then only the picture cells that were asked for.
+  const keys = sheet.getRange(2, 1, last - 1, 4).getDisplayValues();
+  const parts = {};
+  keys.forEach(function(r, i) {
+    if (want.indexOf(r[0]) < 0) return;
+    const p = parts[r[0]] || (parts[r[0]] = { thumb: 0, full: [] });
+    if (r[2] === "thumb") p.thumb = i + 2;
+    else p.full[Number(r[3]) || 0] = i + 2;
+  });
+  const cell = function(row) { return sheet.getRange(row, 5).getDisplayValue(); };
+  Object.keys(parts).forEach(function(id) {
+    const p = parts[id];
+    out[id] = kind === "thumb" && p.thumb ? cell(p.thumb) : p.full.map(cell).join("");
+  });
+  return { photos: out, driveReady: spareDriveReady_() };
+}
+
 function sparePhotoFolder_() {
   const props = PropertiesService.getScriptProperties();
   const id = props.getProperty(SPARE_PHOTO_FOLDER_PROP_);
@@ -383,13 +455,12 @@ function saveSparePartPhotos_(payload) {
   const add = Array.isArray(payload.add) ? payload.add : [];
   const remove = (Array.isArray(payload.remove) ? payload.remove : []).map(String);
   add.forEach(function(p) {
-    if (!p || typeof p.data !== "string" || p.data.length > 400000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p.data)) {
+    if (!p || typeof p.data !== "string" || p.data.length > 400000 || !SPARE_JPEG_RE_.test(p.data)) {
       throw new Error("ข้อมูลรูปไม่ถูกต้อง / Invalid photo");
     }
   });
-  if (add.length && typeof repairDriveNeedsAuthorization_ === "function" && repairDriveNeedsAuthorization_()) {
-    throw new Error("ยังไม่ได้อนุญาต Google Drive ให้ Apps Script / Google Drive is not authorised for Apps Script yet");
-  }
+  // Until the owner allows Google Drive for the script, photos are kept in a sheet tab instead.
+  const useDrive = add.length > 0 && spareDriveReady_();
   return spareWithLock_(function() {
     const sheet = sparePartSheet_();
     const rows = spareRows_(sheet, SPARE_PART_HEADERS_);
@@ -399,7 +470,10 @@ function saveSparePartPhotos_(payload) {
     const gone = ids.filter(function(id) { return remove.indexOf(id) >= 0; });
     ids = ids.filter(function(id) { return remove.indexOf(id) < 0; });
     if (ids.length + add.length > SPARE_MAX_PHOTOS_) throw new Error("ใส่รูปได้สูงสุด " + SPARE_MAX_PHOTOS_ + " รูปต่อรายการ / At most " + SPARE_MAX_PHOTOS_ + " photos per part");
-    if (add.length) {
+    if (add.length && !useDrive) {
+      add.forEach(function(p) { if (p.data.length > SPARE_SHEET_PHOTO_MAX_) throw new Error("รูปใหญ่เกินไป / Photo too large"); });
+      add.forEach(function(p) { ids.push(spareSavePhotoData_(part.id, p, by)); });
+    } else if (add.length) {
       const folder = sparePhotoFolder_();
       add.forEach(function(p, i) {
         const bytes = Utilities.base64Decode(p.data.slice(p.data.indexOf(",") + 1));
@@ -409,7 +483,12 @@ function saveSparePartPhotos_(payload) {
         ids.push(file.getId());
       });
     }
-    gone.forEach(function(id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (ignore) {} });
+    const goneSheet = gone.filter(spareIsSheetPhoto_);
+    if (goneSheet.length) spareDeletePhotoData_(goneSheet);
+    gone.filter(function(id) { return !spareIsSheetPhoto_(id); }).forEach(function(id) {
+      if (!spareDriveReady_()) return;
+      try { DriveApp.getFileById(id).setTrashed(true); } catch (ignore) {}
+    });
     part.photoIds = ids.join("\n");
     part.updatedAt = spareNow_();
     part.updatedBy = by;
