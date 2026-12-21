@@ -95,3 +95,6 @@
   .tl-ch-row .tl-rank { grid-area: rank; } .tl-ch-name { grid-area: name; } .tl-ch-track { grid-area: track; margin-right: 16px; } .tl-ch-row .tl-val { grid-area: val; }
   .tl-av.lg { width: 56px; height: 56px; } .tl-pod-1 .tl-av.lg { width: 66px; height: 66px; } .tl-pod-pct { font-size: 16px; }
 }
+/* Challenge points: number and unit on one line. */
+.tl-ch-row .tl-pts { white-space: nowrap; }
+.tl-ch-row .tl-pts em { font-style: normal; font-weight: 600; font-size: 11px; color: #4b6178; }
