@@ -10,7 +10,7 @@
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt = (v) => Math.round(v || 0).toLocaleString("en-US");
   const pctTxt = (p) => p == null ? "—" : `${Math.round(p * 100)}%`;
-  const state = Object.assign({ period: "month", key: "", shift: "" }, (() => { try { return JSON.parse(localStorage.getItem(PREF) || "{}"); } catch { return {}; } })());
+  const state = Object.assign({ period: "month", key: "", shift: "", cmpKind: "people", cmpMetric: "pct" }, (() => { try { return JSON.parse(localStorage.getItem(PREF) || "{}"); } catch { return {}; } })());
   const save = () => { try { localStorage.setItem(PREF, JSON.stringify(state)); } catch {} };
   let data = null, loading = false, loadedAt = 0, root = null;
 
@@ -77,6 +77,55 @@
         <span class="tl-val"><b>${sign} ${pctTxt(x.pct)}</b><small>${fmt(x.out)} / ${fmt(x.target)}</small></span></li>`;
     }).join("")}</ol>${list.length > TOP ? `<button type="button" class="tl-more" data-more="${kind}">${open ? "แสดง 10 อันดับ / Show top 10" : `แสดงทั้งหมด ${list.length} รายการ / Show all ${list.length}`}</button>` : ""}`;
   }
+
+  // ---------- highest vs lowest ----------
+  // One card comparing the best and the worst of people, machines or parts in the period: four stat tiles (highest,
+  // lowest, the gap, the median), a strip with every item as a dot on one axis, and the top 5 beside the bottom 5 on
+  // the same scale. Metric: % of target, or output pieces.
+  const KINDS = { people: "คน / People", machines: "เครื่อง / Machines", parts: "งาน / Parts" };
+  const METRICS = { pct: "% เทียบเป้า / % of target", out: "ยอด / Output" };
+  function cmpHtml(c) {
+    const kind = KINDS[state.cmpKind] ? state.cmpKind : "people", metric = METRICS[state.cmpMetric] ? state.cmpMetric : "pct";
+    const val = (x) => metric === "pct" ? x.pct : x.out;
+    const show = (v) => metric === "pct" ? pctTxt(v) : `${fmt(v)} ชิ้น / pcs`;
+    const list = [...c[kind]].sort((a, b) => val(b) - val(a) || b.pct - a.pct);
+    const seg = (key, opts, cur) => `<div class="tl-seg tl-seg-s" role="group">${Object.entries(opts).map(([k, t]) => `<button type="button" data-${key}="${k}" class="${k === cur ? "on" : ""}">${t}</button>`).join("")}</div>`;
+    const head = `<header><h3>เปรียบเทียบ สูงสุด – ต่ำสุด / Highest vs lowest</h3><div class="tl-cmp-ctl">${seg("cmpk", KINDS, kind)}${seg("cmpm", METRICS, metric)}</div></header>
+      <p class="tl-sub">เทียบคนที่ทำได้มากที่สุดกับน้อยที่สุดในช่วงที่เลือก (เฉพาะรายการที่มีเป้า) / The best and the worst in the selected period (items with a target only)</p>`;
+    if (list.length < 2) return `<article class="tl-card tl-cmp">${head}<p class="tl-empty">ต้องมีอย่างน้อย 2 รายการ / At least 2 items are needed</p></article>`;
+    const hi = list[0], lo = list[list.length - 1], vals = list.map(val).sort((a, b) => a - b);
+    const mid = vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2;
+    const gap = val(hi) - val(lo);
+    const gapTxt = metric === "pct" ? `${Math.round(gap * 100)} จุด / pts` : `${fmt(gap)} ชิ้น / pcs`;
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    const tile = (cls, label, main, sub) => `<div class="tl-tile ${cls}"><span>${label}</span><b>${main}</b><small>${esc(sub)}</small></div>`;
+    const [hs, hsg] = status(hi.pct), [ls, lsg] = status(lo.pct);
+    const tiles = `<div class="tl-tiles">
+      ${tile("tl-t-hi", "▲ สูงสุด / Highest", `${metric === "pct" ? hsg + " " : ""}${show(val(hi))}`, hi.name)}
+      ${tile("tl-t-lo", "▼ ต่ำสุด / Lowest", `${metric === "pct" ? lsg + " " : ""}${show(val(lo))}`, lo.name)}
+      ${tile("", "↕ ส่วนต่าง / Gap", gapTxt, `เฉลี่ย / Average ${show(avg)}`)}
+      ${tile("", "◆ ค่ากลาง / Median", show(mid), `${list.length} รายการ / items · ได้เป้า / on target ${list.filter((x) => x.pct >= 1).length}`)}</div>`;
+    // Strip: every item as a dot on one axis, top 5 and bottom 5 outlined.
+    const N = Math.min(5, Math.floor(list.length / 2)), top = list.slice(0, N), bottom = list.slice(-N).reverse();
+    const max = Math.max(...vals, metric === "pct" ? 1.1 : 1) * 1.04;
+    const pos = (v) => Math.max(0, Math.min(100, (v / max) * 100)).toFixed(2);
+    const ticks = metric === "pct" ? [0, 0.5, 1, 1.5, 2, 2.5, 3].filter((t) => t <= max) : [0, max / 4, max / 2, (3 * max) / 4].map((t) => Math.round(t));
+    const strip = `<div class="tl-strip" aria-label="การกระจาย / Spread">
+      ${metric === "pct" ? `<i class="tl-strip-ref" style="left:${pos(1)}%"></i>` : ""}
+      ${list.map((x, i) => { const [st] = status(x.pct), ring = i < N ? " tl-d-top" : i >= list.length - N ? " tl-d-bot" : "";
+        return `<i class="tl-dot tl-${st}${ring}" style="left:${pos(val(x))}%;top:${8 + (i % 3) * 9}px" title="${esc(`${x.name}\n${show(val(x))} · ${fmt(x.out)} / ${fmt(x.target)} (${pctTxt(x.pct)})`)}"></i>`; }).join("")}
+      <div class="tl-strip-ax">${ticks.map((t) => `<span style="left:${pos(t)}%">${metric === "pct" ? Math.round(t * 100) + "%" : fmt(t)}</span>`).join("")}</div></div>`;
+    const scale = Math.max(...vals) || 1;
+    const col = (title, items, cls) => `<div class="tl-cmp-col ${cls}"><h4>${title}</h4><ol class="tl-list">${items.map((x) => {
+      const [st, sign] = status(x.pct), rankNo = list.indexOf(x) + 1;
+      return `<li class="tl-row" title="${esc(`${x.name}\nยอด / Output ${fmt(x.out)} · เป้า / Target ${fmt(x.target)} · ${pctTxt(x.pct)}`)}"><span class="tl-rank">${rankNo}</span><span class="tl-name">${esc(x.name)}</span>
+        <span class="tl-track"><i class="tl-bar tl-${st}" style="width:${((val(x) / scale) * 100).toFixed(1)}%"></i>${metric === "pct" ? `<i class="tl-ref" style="left:${((1 / scale) * 100).toFixed(1)}%"></i>` : ""}</span>
+        <span class="tl-val"><b>${metric === "pct" ? sign + " " : ""}${metric === "pct" ? pctTxt(x.pct) : fmt(x.out)}</b><small>${metric === "pct" ? `${fmt(x.out)} / ${fmt(x.target)}` : `${sign} ${pctTxt(x.pct)}`}</small></span></li>`;
+    }).join("")}</ol></div>`;
+    return `<article class="tl-card tl-cmp">${head}${tiles}${strip}
+      <div class="tl-cmp-cols">${col(`▲ สูงสุด ${N} อันดับ / Top ${N}`, top, "tl-c-top")}${col(`▼ ต่ำสุด ${N} อันดับ / Bottom ${N}`, bottom, "tl-c-bot")}</div>
+      <p class="tl-sub tl-cmp-foot">จุด = 1 ${KINDS[kind]} · ขอบเขียว = สูงสุด ${N} · ขอบแดง = ต่ำสุด ${N} · แท่งทั้งสองฝั่งใช้สเกลเดียวกัน / Dot = one item · green ring = top ${N} · red ring = bottom ${N} · both sides share one scale</p></article>`;
+  }
   const opened = new Set();
   function render() {
     if (!root) return;
@@ -99,6 +148,7 @@
         ${card("machines", "เครื่องที่ได้เป้า / Machines", "เครื่องเรียงตาม % ยอดเทียบเป้า / Machines ranked by output vs target", c.machines)}
         ${card("people", "คนที่ได้เป้า / People", "ผู้ส่งยอดในใบลงเวลา: ยอดของช่วงที่ส่ง เทียบเป้าตามนาทีเดินเครื่อง / Time-sheet senders: output of the slots they sent vs target for their run minutes", c.people)}
       </div>
+      ${cmpHtml(c)}
       <p class="tl-note">เป้า = เป้าเดียวกับรายงาน OEE (ความเร็วตาม Capacity × เวลาผลิต) · ยอด = ดี + NG · ชี้ที่แถวเพื่อดูรายละเอียด / Target = the OEE report target (Capacity speed × production time) · Output = good + NG · hover a row for detail${loadedAt ? ` · ข้อมูล / Data ${new Date(loadedAt).toLocaleString("th-TH", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : ""}</p>`;
   }
 
@@ -133,6 +183,8 @@
     el.addEventListener("click", (e) => {
       const p = e.target.closest("[data-period]"); if (p) { state.period = p.dataset.period; state.key = ""; save(); render(); return; }
       const n = e.target.closest("[data-nav]"); if (n) { const keys = keysWithData(), i = keys.indexOf(state.key) + Number(n.dataset.nav); if (keys[i]) { state.key = keys[i]; save(); render(); } return; }
+      const ck = e.target.closest("[data-cmpk]"); if (ck) { state.cmpKind = ck.dataset.cmpk; save(); render(); return; }
+      const cm = e.target.closest("[data-cmpm]"); if (cm) { state.cmpMetric = cm.dataset.cmpm; save(); render(); return; }
       const m = e.target.closest("[data-more]"); if (m) { const k = m.dataset.more; opened.has(k) ? opened.delete(k) : opened.add(k); render(); return; }
       if (e.target.closest(".tl-refresh")) void load(true);
     });

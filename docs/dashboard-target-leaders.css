@@ -37,3 +37,26 @@
 .tl-note { margin: 10px 0 0; font-size: 11.5px; color: #6b8299; }
 @media (max-width: 1100px) { .tl-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .tl-label { min-width: 0; font-size: 14px; } .tl-row { grid-template-columns: 18px minmax(0, 1fr) 86px; } }
+/* Highest vs lowest card */
+.tl-cmp { margin-top: 14px; }
+.tl-cmp-ctl { display: flex; flex-wrap: wrap; gap: 8px; }
+.tl-seg-s button { padding: 6px 10px; font-size: 12.5px; }
+.tl-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tl-tile { border: 1px solid #dbe7f3; border-radius: 10px; background: #fff; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tl-tile span { font-size: 12px; color: #4b6178; font-weight: 600; }
+.tl-tile b { font-size: 20px; color: #0f2a44; font-variant-numeric: tabular-nums; }
+.tl-tile small { font-size: 11.5px; color: #6b8299; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-t-hi { background: #f1fbf2; border-color: #bfe6c5; } .tl-t-lo { background: #fdf3f3; border-color: #f0c4c4; }
+.tl-strip { position: relative; height: 54px; margin: 4px 8px 22px; border-bottom: 1px solid #c9d6e3; }
+.tl-strip-ref { position: absolute; top: 0; bottom: 0; width: 2px; background: #0f2a44; }
+.tl-dot { position: absolute; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; box-shadow: 0 0 0 2px #fbfdff; cursor: default; }
+.tl-dot:hover { transform: scale(1.5); z-index: 2; }
+.tl-dot.tl-d-top { box-shadow: 0 0 0 2px #fbfdff, 0 0 0 4px #006c10; }
+.tl-dot.tl-d-bot { box-shadow: 0 0 0 2px #fbfdff, 0 0 0 4px #a51d1e; }
+.tl-strip-ax span { position: absolute; top: 58px; transform: translateX(-50%); font-size: 10.5px; color: #6b8299; font-variant-numeric: tabular-nums; }
+.tl-cmp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.tl-cmp-col { border-radius: 10px; padding: 8px 10px; background: #fff; border: 1px solid #dbe7f3; min-width: 0; }
+.tl-cmp-col h4 { margin: 0 0 6px; font-size: 13.5px; }
+.tl-c-top h4 { color: #006c10; } .tl-c-bot h4 { color: #a51d1e; }
+.tl-cmp-foot { margin: 8px 0 0; }
+@media (max-width: 900px) { .tl-tiles { grid-template-columns: 1fr 1fr; } .tl-cmp-cols { grid-template-columns: 1fr; } .tl-tile b { font-size: 16px; } }
