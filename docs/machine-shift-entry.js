@@ -381,6 +381,39 @@
     if (!h.date) return "กรุณาระบุวันที่ผลิต / Enter the production date";
     return "";
   }
+  // A quantity typed as "this block only" that is at least the job's previous record and comes 1.5× faster per
+  // minute, e.g. 76 → 264 → 484 → 612: the counter's running total rather than this block's output.
+  function runningTotalSuspect(blk) {
+    for (const r of blk.rows) {
+      if (r.code !== "A" || r.good === "" || r.good == null || !(num(r.good) > 0)) continue;
+      const from = toShift(r.start), to = toShiftEnd(r.end); if (from === null || to === null || to <= from) continue;
+      const job = `${jobKey(r.partNo)}|${stepOf(r)}`;
+      const prev = sent.filter((x) => x.activityCode === "A" && num(x.goodQty) > 0 && `${jobKey(x.partNo)}|${clean(x.step) || "-"}` === job && toShiftEnd(x.endTime) !== null && toShiftEnd(x.endTime) <= from)
+        .sort((a, b) => toShiftEnd(b.endTime) - toShiftEnd(a.endTime))[0];
+      if (!prev) continue;
+      const now = pcsOf(r, "good", num(r.good)), before = num(prev.goodQty);
+      const prevMin = Math.max(1, toShiftEnd(prev.endTime) - toShift(prev.startTime)), min = to - from;
+      if (now >= before && now / min >= 1.5 * (before / prevMin)) return { now, prev: before, prevSlot: `${prev.startTime}–${prev.endTime}`, slot: `${r.start}–${r.end}` };
+    }
+    return null;
+  }
+  function askRunningTotal(hit) {
+    return new Promise((resolve) => {
+      const dlg = document.createElement("dialog"); dlg.className = "result-popup warn rt-ask";
+      dlg.innerHTML = `<div class="rp-icon">?</div><h3>ยอดนี้เป็นยอดสะสมหรือไม่? / Is this a running total?</h3>
+        <p>ช่วง ${esc(hit.slot)} กรอก ${fmt(hit.now)} ชิ้น มากกว่ารอบก่อน (${esc(hit.prevSlot)}: ${fmt(hit.prev)} ชิ้น) และเร็วกว่ามาก อาจเป็นตัวเลขสะสมจากเครื่องนับ
+        ถ้าเป็นยอดสะสม ยอดของช่วงนี้คือ ${fmt(hit.now)} − ${fmt(hit.prev)} = <b>${fmt(Math.max(0, hit.now - hit.prev))}</b> ชิ้น
+        / ${fmt(hit.now)} pcs is more than the previous round (${fmt(hit.prev)} pcs) and much faster — it may be the counter's running total; then this block is ${fmt(Math.max(0, hit.now - hit.prev))} pcs</p>
+        <div class="rt-actions"><button type="button" class="button primary" data-c="total">ยอดสะสม หักให้ / Running total — subtract</button>
+        <button type="button" class="button" data-c="block">ยอดของช่วงนี้จริง ส่งเลย / Really this block — send</button>
+        <button type="button" class="button ghost" data-c="cancel">ยกเลิก / Cancel</button></div>`;
+      document.body.append(dlg);
+      const done = (c) => { dlg.close(); dlg.remove(); resolve(c); };
+      dlg.addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) done(b.dataset.c); });
+      dlg.addEventListener("cancel", (e) => { e.preventDefault(); done("cancel"); });
+      try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); }
+    });
+  }
   async function sendBlock(i, { quiet = false, fromSendAll = false } = {}) {
     if (sendingBlock || (busy && !fromSendAll)) return false;
     const blk = blocks[i];
@@ -402,6 +435,27 @@
       const field = /Part No\./.test(ev.errors[0]) ? "partNo" : /ความเร็ว/.test(ev.errors[0]) ? "speed" : /ยอด/.test(ev.errors[0]) ? "good" : /เวลา/.test(ev.errors[0]) ? "start" : "";
       popup("error", `ช่วง ${blk.label} / Slot ${blk.label}\n${ev.errors[0]}`, () => (row && document.querySelector(`#block-${i} [data-row="${+row[1] - 1}"]`)) || $(`block-${i}`), field === "start" ? '[data-tp="start"] select' : field ? `[data-k="${field}"]` : "");
       return false;
+    }
+    // "Latest job total" subtracts what was already sent for the job; without the sent list it cannot.
+    if (qtyMode() === "total" && sentSource !== "blocks" && sentSource !== "legacy" && blk.rows.some((r) => r.code === "A" && r.good !== "" && num(r.good) > 0)) {
+      const msg = "ยังโหลดยอดที่ส่งแล้วของกะนี้ไม่ได้ จึงหักยอดสะสมไม่ได้ รอสักครู่หรือรีเฟรชแล้วส่งใหม่ / The sent totals of this shift are not loaded yet, so the running total cannot be subtracted — wait or refresh, then send again";
+      setStatus(msg, "error"); popup("error", msg, () => $(`block-${i}`)); void loadSent(); return false;
+    }
+    // "This block only" with a quantity that jumps above the job's previous record looks like a counter reading
+    // (running total) typed by mistake: ask before saving it.
+    if (qtyMode() === "block" && !blk.editing) {
+      const hit = runningTotalSuspect(blk);
+      if (hit) {
+        const choice = await askRunningTotal(hit);
+        if (choice === "cancel") return false;
+        if (choice === "total") {
+          try { localStorage.setItem(qtyModeKey(), "total"); } catch {}
+          renderQtyMode(); renderAll();
+          const msg = `เปลี่ยนเป็น “ยอดสะสมล่าสุดของงาน” แล้ว ระบบจะบันทึก ${fmt(hit.now)} − ${fmt(hit.prev)} = ${fmt(Math.max(0, hit.now - hit.prev))} ชิ้น ตรวจยอดแล้วกดส่งอีกครั้ง / Switched to “Latest job total”: ${fmt(hit.now)} − ${fmt(hit.prev)} = ${fmt(Math.max(0, hit.now - hit.prev))} pcs will be saved — check and press Send again`;
+          setStatus(msg); blk.open = true; renderBlocks(); popup("success", msg, () => $(`block-${i}`));
+          return false;
+        }
+      }
     }
     const groups = groupsFor(blk);
     // Editing a sent round: rows of its Part No. update that round (spelling and speed differences included);

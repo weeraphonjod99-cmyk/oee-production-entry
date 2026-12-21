@@ -186,3 +186,9 @@ select.auto-filled{animation:auto-filled-flash 1.6s ease-out}
 .row .f-part .part-name b{font-weight:700}.row .f-part .pn-muted{color:#6b8299}.row .f-part .pn-warn{color:#b54708;font-weight:600}
 .qty-unit { font-style: normal; font-weight: 600; font-size: .85em; color: #b45309; white-space: nowrap; }
 .qty-err { color: #b91c1c; font-weight: 700; }
+/* "Is this a running total?" question before sending a block in "This block only" mode. */
+.result-popup.warn .rp-icon{background:#d97706}
+.rt-ask{width:min(480px,calc(100vw - 32px))}
+.rt-actions{display:flex;flex-direction:column;gap:8px}
+.rt-actions .button{width:100%}
+.rt-actions [data-c="cancel"]{background:none;border:0;color:#486581;text-decoration:underline;box-shadow:none}
