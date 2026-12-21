@@ -164,6 +164,10 @@
         const r = it.row, res = { prev: {}, cum, err: "" };
         QTY_KEYS.forEach((k) => {
           res.prev[k] = st[k];
+          // Editing a sent round: a quantity the employee did not change keeps exactly what was sent, so the
+          // system never adds good, NG or trial pieces of its own.
+          if (r.orig && !(r.typed && r.typed[k])) { res[k] = r.orig[k]; st[k] += r.orig[k]; return; }
+          // Nothing typed is nothing made: an empty field is 0, never a value worked out by the system.
           if (r[k] === "" || r[k] == null) { res[k] = 0; return; }
           const v = pcsOf(r, k, num(r[k]));
           // A running total of 0 is "nothing made in this block", not a counter that went backwards.
@@ -523,12 +527,14 @@
     const a = rows.find((r) => r.activityCode === "A") || rows[0];
     blk.editing = { id: submissionId, version: rows[0].version || rows[0].submittedAt || "", partNo: a.partNo || rows[0].partNo || "", step: clean(a.step) || "-", toolingNo: clean(a.toolingNo), cavity: num(a.cavityQty) || 0, productName: clean(a.productName) };
     blk.rows.forEach((r) => { if (!clean(r.partNo)) r.partNo = blk.editing.partNo; });
+    blk.rows.forEach((r, n) => { r.orig = { good: num(rows[n].goodQty), ng: num(rows[n].ngQty), test: num(rows[n].testQty) }; r.typed = {}; });
     // In "latest total" mode show each sent quantity as the job's running total at that time.
     if (qtyMode() === "total" && !legacy) {
       const deltas = blk.rows.map((r) => Object.fromEntries(QTY_KEYS.map((k) => [k, r[k]])));
       blk.rows.forEach((r) => QTY_KEYS.forEach((k) => { r[k] = ""; }));
       // deltas hold the typed good (strokes); the running total is kept in pieces, shown again as strokes.
-      blk.rows.forEach((r, n) => { const d = computeQty().get(r.id); QTY_KEYS.forEach((k) => { if (deltas[n][k] !== "") r[k] = String(strokesOf(r, k, pcsOf(r, k, num(deltas[n][k])) + (d?.prev[k] || 0))); }); });
+      // A quantity of 0 stays empty: the field shows only what was sent, never a total the employee did not type.
+      blk.rows.forEach((r, n) => { const d = computeQty().get(r.id); QTY_KEYS.forEach((k) => { if (deltas[n][k] !== "" && num(deltas[n][k]) > 0) r[k] = String(strokesOf(r, k, pcsOf(r, k, num(deltas[n][k])) + (d?.prev[k] || 0))); }); });
     }
     blk.touched = true; blk.open = true; blk.pending = []; saveDraft(); renderBlocks();
     $(`block-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1004,6 +1010,8 @@
     const blkEl = el.closest("[data-block]"), rowEl = el.closest("[data-row]");
     const i = +blkEl.dataset.block, blk = blocks[i], row = blk.rows[+rowEl.dataset.row];
     row[el.dataset.k] = el.value; blk.touched = true; scheduleSave();
+    // A changed quantity (or cavity, which changes the good pieces) is the employee's own figure from now on.
+    if (row.orig && ["good", "ng", "test", "cavity"].includes(el.dataset.k)) { row.typed = row.typed || {}; row.typed[el.dataset.k === "cavity" ? "good" : el.dataset.k] = true; }
     if (el.dataset.k === "partNo") { const t = rowEl.querySelector(".part-name"); if (t) t.innerHTML = partNameHtml(el.value); }
     if (el.dataset.k === "partNo" && e.type === "change") {
       const sp = productForPart(el.value);
