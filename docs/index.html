@@ -44,6 +44,9 @@
       const dashboardDataEndAnchor=`(0,o.jsx)(xv,{logs:Vt})]}):null}),(0,o.jsx)(Cn,{active:e==="capacity"`;
       const dashboardDataEndPatch=`(0,o.jsx)(xv,{logs:Vt})]})):null}),(0,o.jsx)(Cn,{active:e==="capacity"`;
       if(code.includes(dashboardDataEndAnchor))code=code.replace(dashboardDataEndAnchor,dashboardDataEndPatch);else console.warn("Dashboard source export end anchor missing");
+      // Employee-ID sessions (staff-login.js) may open only Employee Entry and Dashboard.
+      const pageAccessAnchor='function ai(e,t){return t==="complaints"||';
+      if(code.includes(pageAccessAnchor))code=code.replace(pageAccessAnchor,'function ai(e,t){if(e.employee)return t==="employeeEntry"||t==="dashboard";return t==="complaints"||');else console.warn("Page access anchor missing");
       const toolingLoadAnchor='let q=!1,K=!1,_,ne=async()=>{if(K)return;K=!0,_=new AbortController;';
       const toolingLoadPatch='let q=!1,K=!1,_,__tk="jrtl-tooling-list-cache-v1",__tc=(()=>{try{const c=JSON.parse(localStorage.getItem(__tk)||"null");return c&&c.data&&Array.isArray(c.data.records)&&Date.now()-c.at<12096e5?c:null}catch{return null}})(),__tx=__tc&&(window.__jrtlToolingData=__tc.data,n(__tc.data),e(__tc.data),m(new Date(__tc.at).toLocaleString("th-TH"))),__tl=__tc?__tc.at:0,ne=async()=>{if(K)return;K=!0,__tl=Date.now(),_=new AbortController;';
       if(code.includes(toolingLoadAnchor))code=code.replace(toolingLoadAnchor,toolingLoadPatch);else console.warn("Tooling list cache anchor missing");
@@ -625,6 +628,8 @@ __monthlySchedule();
   <script defer src="./dashboard-2h-monitor.js?v=machine-groups-20261218"></script><script defer src="./production-process-order.js?v=20261214b"></script>
     <script defer src="./spare-parts.js?v=sp-po-20261221"></script>
 <script defer src="./submission-alerts.js?v=app-notify-20261220"></script>
+<script defer src="./staff-lookup.js?v=staff-login-20261222"></script>
+<script defer src="./staff-login.js?v=staff-login-20261222"></script>
 <script defer src="./app-resume.js?v=resume-20261221"></script>
 <script defer src="./dashboard-target-leaders.js?v=target-points-20261221"></script></body>
 </html>
