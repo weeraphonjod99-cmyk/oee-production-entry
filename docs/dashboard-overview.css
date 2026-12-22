@@ -18,6 +18,9 @@
 .dashboard-layout > .kpi-grid,
 .dashboard-layout > .capacity-target-warning,
 .dashboard-layout > #pd-g-filter { display: none !important; }
+/* "All Machines Daily Output vs Target" was removed from the dashboard on request. It stays in the page,
+   hidden, because the changeover and manpower panels are placed next to it and read its date and shift. */
+.dashboard-layout .mr-all-machine-daily-report { display: none !important; }
 /* 2 · output vs target */
 .dashboard-layout > .monthly-report > .mr-blue-chart-row > .mr-all-machine-daily-report { order: 3; }
 .dashboard-layout > .capacity-panel { order: 13; }
