@@ -1138,6 +1138,8 @@
     const qr = sessionStorage.getItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`);
     if (qr) { try { const q = JSON.parse(qr); if (q && q.id) $("emp-id").value = clean(q.id); } catch {} sessionStorage.removeItem(`jrtl-time-sheet-employee:${machineName.toLowerCase()}`); }
     else if (/^[A-Za-z0-9_-]{2,20}$/.test(params.get("employee") || "")) $("emp-id").value = params.get("employee");
+    // Signed in to the app with an employee ID (staff-login.js): that person is the reporter, not the last one who used this device.
+    else { try { const u = JSON.parse(localStorage.getItem("oee-production-session-v1") || "null"); if (u?.employee && u.username) $("emp-id").value = clean(u.username); } catch {} }
     let staffTried = false;
     const resolveEmployee = () => {
       const id = clean($("emp-id").value), p = id ? STAFF.find(id) : null, card = $("who-card");
