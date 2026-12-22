@@ -24,9 +24,10 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 .mon-kpi span { display: block; font-size: 13px; font-weight: 700; color: var(--muted); }
 .mon-kpi strong { display: block; margin: 2px 0; font-size: clamp(28px, 3.6vw, 46px); line-height: 1.05; font-variant-numeric: tabular-nums; }
 .mon-kpi small { font-size: 13px; color: var(--muted); }
-.mon-kpi.mon-good { border-color: #8fd79b; background: #f0fbf2; } .mon-kpi.mon-good strong { color: #087a1a; }
-.mon-kpi.mon-warn { border-color: #f3cf7a; background: #fffaeb; } .mon-kpi.mon-warn strong { color: #a36b00; }
-.mon-kpi.mon-bad { border-color: #f3aaaa; background: #fff5f5; } .mon-kpi.mon-bad strong { color: #c32323; }
+.mon-kpi.mon-good, .mon-kpi.mon-warn, .mon-kpi.mon-bad { position: relative; padding-left: 24px; }
+.mon-kpi.mon-good::before, .mon-kpi.mon-warn::before, .mon-kpi.mon-bad::before { content: ""; position: absolute; left: 9px; top: 12px; bottom: 12px; width: 4px; border-radius: 4px; background: currentColor; }
+.mon-kpi.mon-good::before { color: #16a34a; } .mon-kpi.mon-warn::before { color: #e59a00; } .mon-kpi.mon-bad::before { color: #dc3c3d; }
+.mon-kpi.mon-good strong { color: #087a1a; } .mon-kpi.mon-warn strong { color: #8f5d00; } .mon-kpi.mon-bad strong { color: #b91f1f; }
 .mon-empty { grid-column: 1 / -1; margin: 0; padding: 24px; text-align: center; font-size: 18px; color: var(--muted); background: #fff; border-radius: 12px; }
 
 .mon-blocks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
@@ -58,7 +59,7 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 .mon-stops { display: grid; gap: 3px; margin: 0; padding: 6px 0 0; list-style: none; border-top: 1px solid var(--line); font-size: 12px; }
 .mon-stops li { display: flex; align-items: center; gap: 5px; }
 .mon-stops b { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mon-code { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 4px; color: #fff; font-size: 11px; font-weight: 800; background: #64748b; }
+.mon-code { display: inline-grid; place-items: center; min-width: 18px; height: 18px; border-radius: 4px; color: #fff; font-size: 11px; font-style: normal; font-weight: 800; background: #64748b; }
 .mon-code-B { background: #3b7dd8; } .mon-code-C { background: #7c5cc8; } .mon-code-D { background: #d64545; } .mon-code-E { background: #b8433f; }
 .mon-code-F { background: #c9861a; } .mon-code-G { background: #8a1c1c; } .mon-code-H { background: #64748b; } .mon-code-X { background: #3f4a5a; } .mon-code-N { background: #1f8a96; }
 .mon-part { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -92,51 +93,96 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 .mon-embed .mon-clock strong { font-size: clamp(24px, 3.4vw, 38px); }
 .mon-embed .mon-controls { margin: 10px 0; }
 
-/* All active machines: one row per machine, six block cells. */
-.mon-board { display: grid; gap: 6px; }
-.mon-board-head, .mon-row { display: grid; grid-template-columns: minmax(150px, 1.6fr) minmax(120px, 1fr) repeat(5, minmax(64px, 1fr)); gap: 6px; align-items: stretch; }
-.mon-board-head { padding: 0 10px; font-size: 12px; font-weight: 700; color: var(--muted); }
+/* All active machines: one card per machine with the shift total and the five slots.
+   Colour is kept for status only: the stripe, the % pill and the progress bars (--p, 0-100%). */
+.mon-board { display: grid; gap: 8px; }
+.mon-board-head, .mon-row { display: grid; grid-template-columns: minmax(230px, 1.75fr) minmax(150px, 1.05fr) repeat(5, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.mon-board-head { align-items: end; padding: 4px 14px 0 20px; font-size: 12px; font-weight: 700; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; }
 .mon-board-head span { text-align: center; } .mon-board-head span:first-child { text-align: left; }
-.mon-row { width: 100%; padding: 8px 10px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.mon-group { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: var(--navy); font-size: 16px; font-weight: 800; }
+.mon-group::after { content: ""; flex: 1; height: 1px; background: #c8d7e6; }
+.mon-row { --tone: #94a6b8; position: relative; width: 100%; padding: 12px 14px 12px 20px; border: 1px solid #dbe5ef; border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(15, 42, 68, .05); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.mon-row::before { content: ""; position: absolute; left: 7px; top: 12px; bottom: 12px; width: 4px; border-radius: 4px; background: var(--tone); }
 .mon-row:hover, .mon-row:focus-visible { border-color: var(--blue); outline: none; box-shadow: 0 0 0 3px rgba(43, 127, 214, .15); }
-.mon-row.mon-bad { border-left: 6px solid var(--bad); } .mon-row.mon-warn { border-left: 6px solid var(--warn); } .mon-row.mon-good { border-left: 6px solid var(--good); }
-.mon-row-name { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
-.mon-row-name b { font-size: 18px; } .mon-row-name small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mon-row-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 6px; font-variant-numeric: tabular-nums; }
-.mon-row-total b { font-size: 22px; } .mon-row-total small { color: var(--muted); }
-.mon-row-total em { flex-basis: 100%; text-align: center; font-style: normal; font-weight: 800; font-size: 15px; }
-.mon-row.mon-good .mon-row-total em { color: #087a1a; } .mon-row.mon-warn .mon-row-total em { color: #a36b00; } .mon-row.mon-bad .mon-row-total em { color: #c32323; }
-.mon-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 48px; border-radius: 8px; background: #f3f6fa; font-variant-numeric: tabular-nums; line-height: 1.15; text-align: center; }
-.mon-cell b { font-size: 15px; } .mon-cell small { font-size: 11px; color: var(--muted); }
-.mon-cell.mon-good { background: #e3f6e7; } .mon-cell.mon-good small { color: #087a1a; font-weight: 700; }
-.mon-cell.mon-warn { background: #fff3d6; } .mon-cell.mon-warn small { color: #a36b00; font-weight: 700; }
-.mon-cell.mon-bad { background: #fde4e4; } .mon-cell.mon-bad small { color: #c32323; font-weight: 700; }
-.mon-cell.mon-state-missing { background: #fff; border: 2px dashed #f0b4b4; } .mon-cell.mon-state-missing small { color: #b3261e; }
-.mon-cell.mon-state-current { box-shadow: inset 0 0 0 2px var(--blue); }
-.mon-cell.mon-state-future { background: #f8fafc; }
-@media (max-width: 760px) {
+.mon-row.mon-good, .mon-cell.mon-good { --tone: #16a34a; --tone-ink: #087a1a; --tone-bg: #e4f6e8; }
+.mon-row.mon-warn, .mon-cell.mon-warn { --tone: #e59a00; --tone-ink: #8f5d00; --tone-bg: #fff0cc; }
+.mon-row.mon-bad, .mon-cell.mon-bad { --tone: #dc3c3d; --tone-ink: #b91f1f; --tone-bg: #fde6e6; }
+
+.mon-row-name { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.mon-row-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.mon-row-text b { font-size: 19px; line-height: 1.2; color: var(--navy); }
+.mon-row-text small { color: var(--muted); font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mon-row-text .mon-row-users { color: #1e5b9a; }
+.mon-whos { display: flex; gap: 6px; flex-shrink: 0; align-items: flex-start; }
+.mon-who { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 54px; }
+.mon-who-av { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: #e6edf6; color: #1d3a5f; font-weight: 800; font-size: 15px; border: 2px solid #fff; box-shadow: 0 0 0 1px #c9d6e6; }
+.mon-who-av img { width: 100%; height: 100%; object-fit: cover; }
+.mon-who-id { font-size: 10.5px; font-weight: 700; color: var(--muted); text-align: center; line-height: 1.1; word-break: break-all; }
+.mon-who-id.none { font-weight: 600; color: #a36b00; font-size: 9.5px; }
+.mon-who-more { align-self: center; font-weight: 800; color: var(--muted); }
+
+/* Shift total: output / target, then the % pill, a progress bar and the hourly target. */
+.mon-row-total { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; justify-content: center; gap: 3px 6px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.mon-row-total b { font-size: 25px; line-height: 1.1; color: var(--navy); } .mon-row-total small { font-size: 13px; color: var(--muted); }
+.mon-row-total em { font-style: normal; font-weight: 800; font-size: 15px; color: var(--tone-ink, var(--muted)); }
+.mon-row-pct { flex-basis: 100%; display: flex; align-items: center; gap: 8px; }
+.mon-row-pct i { flex: 1; height: 7px; border-radius: 7px; background: linear-gradient(var(--tone), var(--tone)) 0 0 / var(--p, 0%) 100% no-repeat #e8eef4; }
+.mon-row-total .mon-per-hour { flex-basis: 100%; text-align: center; font-size: 11.5px; font-weight: 600; color: #46608a; }
+
+/* One 2-hour slot. The slot time is written in the cell only where the column headings are hidden. */
+.mon-cell { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 64px; padding: 7px 6px 12px; border: 1px solid #e1e9f1; border-radius: 10px; background: #fafcfe; font-variant-numeric: tabular-nums; line-height: 1.2; text-align: center; }
+.mon-cell::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 5px; height: 3px; border-radius: 3px; background: linear-gradient(var(--tone, transparent), var(--tone, transparent)) 0 0 / var(--p, 0%) 100% no-repeat #e6edf3; }
+.mon-cell.mon-none::after, .mon-cell:not([style])::after { content: none; }
+.mon-cell b { font-size: 17px; color: var(--navy); }
+.mon-cell .mon-cell-tgt { display: inline-block; margin-left: 4px; white-space: nowrap; font-style: normal; font-weight: 500; font-size: 12px; color: var(--muted); }
+.mon-cell small { font-size: 11px; color: var(--muted); }
+.mon-cell .mon-cell-rate { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 6px; }
+.mon-cell-pct { padding: 1px 8px; border-radius: 999px; background: var(--tone-bg, #eef3f8); color: var(--tone-ink, var(--muted)); font-size: 12px; font-weight: 800; }
+.mon-cell-ph { white-space: nowrap; }
+.mon-cell.mon-bad { background: #fffafa; border-color: #f3d3d3; }
+.mon-cell.mon-state-missing { background: #fff; border: 1px dashed #e79a9a; padding-bottom: 7px; } .mon-cell.mon-state-missing small { color: #b3261e; font-weight: 700; }
+.mon-cell.mon-state-current { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); } .mon-cell.mon-state-current.mon-none { background: #f0f7ff; } .mon-cell.mon-state-current.mon-none small { color: #1c62ad; font-weight: 700; }
+.mon-cell.mon-state-future, .mon-cell.mon-state-ot { background: #f8fafc; border: 1px dashed #dfe6ee; } .mon-cell.mon-state-ot small { color: #75859a; }
+
+/* Problem in each slot: stop reason chip + minutes, and the operator's note (two lines at most; the full text is in the tooltip). */
+.mon-why, .mon-why-note { max-width: 100%; font-size: 11px; line-height: 1.3; color: #3b4b5e; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mon-why { font-weight: 700; }
+.mon-why .mon-code { min-width: 15px; height: 15px; margin-right: 4px; font-size: 9.5px; font-style: normal; vertical-align: 1px; }
+.mon-why-note { color: #5b6b7d; }
+.mon-why-ng { color: #c32323; }
+.mon-why-none, .mon-why-a { color: #8a5a00; font-weight: 600; }
+
+@media (max-width: 900px) {
   .mon-board-head { display: none; }
   .mon-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .mon-row .mon-cell { min-height: 40px; }
   .mon-row-name { grid-column: 1 / 4; } .mon-row-total { grid-column: 4 / 6; }
+  .mon-cell { justify-content: flex-start; }
+  .mon-cell::before { content: attr(data-slot); margin-bottom: 1px; font-size: 10.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .mon-cell.mon-none:not(.mon-state-done) small { margin: auto; }
+  .mon-cell .mon-cell-tgt { display: block; margin-left: 0; }
+}
+@media (max-width: 560px) {
+  .mon-row { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 12px 10px 10px 18px; }
+  .mon-row-name { grid-column: 1 / -1; } .mon-row-total { grid-column: 1 / -1; justify-content: flex-start; padding: 0; }
+  .mon-row-total .mon-per-hour { text-align: left; }
+  /* Each slot is one line: time, output / target, hourly target and %; the problem goes underneath. */
+  .mon-row { row-gap: 5px; }
+  .mon-cell { grid-column: 1 / -1; display: grid; grid-template-columns: 66px auto minmax(0, 1fr); align-items: center; gap: 1px 8px; min-height: 38px; padding: 5px 8px 9px; text-align: left; }
+  .mon-cell::before { grid-column: 1; margin: 0; }
+  .mon-cell b { white-space: nowrap; font-size: 16px; } .mon-cell .mon-cell-tgt { display: inline-block; margin-left: 4px; }
+  .mon-cell .mon-cell-rate { justify-content: flex-end; gap: 1px 4px; } .mon-cell-ph { font-size: 10px; } .mon-cell-pct { order: 2; min-width: 42px; padding: 1px 5px; text-align: center; }
+  .mon-cell .mon-why, .mon-cell .mon-why-note, .mon-cell .mon-jobs { grid-column: 2 / -1; }
+  .mon-cell.mon-none:not(.mon-state-done) { padding-bottom: 5px; } .mon-cell.mon-none:not(.mon-state-done) small { grid-column: 2 / -1; margin: 0; }
+  .mon-sort-row .mon-cell small { grid-column: 2 / -1; }
 }
 .mon-cum:empty { display: none; }
 /* Who sent the block's output: names wrap under the label instead of squeezing the row. */
 .mon-meta .mon-users { flex-direction: column; gap: 0; margin-top: 2px; padding-top: 3px; border-top: 1px dashed #d6e0ec; }
 .mon-meta .mon-users dd { font-weight: 600; color: #1e3a5f; overflow-wrap: anywhere; }
-.mon-row-name .mon-row-users { color: #1e5b9a; }
 
-/* Problem in each block: stop reason chip + minutes, and the operator's note. */
-.mon-why { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; margin-top: 3px; font-size: 10.5px; font-weight: 700; color: #3b4b5e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mon-why .mon-code { min-width: 14px; height: 14px; font-size: 9px; font-style: normal; }
-.mon-why-note { display: block; max-width: 100%; padding: 0 4px; font-size: 10px; color: #5b6b7d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mon-why-ng { color: #c32323; }
-.mon-why-none { color: #8a5a00; font-weight: 600; }
-.mon-cell { padding: 4px 3px; min-width: 0; }
 .mon-stops li { flex-wrap: wrap; }
 .mon-stop-note { flex-basis: 100%; padding-left: 23px; color: #5b6b7d; font-style: normal; font-size: 11px; }
 .mon-notes { margin: 6px 0 0; font-size: 12px; color: #3b4b5e; }
-.mon-why-a { margin-top: 3px; color: #8a5a00; font-weight: 600; }
 
 /* Sorting department (แผนกคัดงาน) under the machines on the all-machines board. */
 .mon-sort { display: grid; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--line); }
@@ -144,9 +190,6 @@ body { margin: 0; background: #eef3f8; color: var(--ink); font-family: "Sarabun"
 a.mon-sort-row { text-decoration: none; }
 .mon-sort-row .mon-row-total { flex-direction: column; align-items: center; gap: 0; }
 .mon-sort-row .mon-row-total em { font-style: normal; font-size: 12px; color: var(--muted); } .mon-sort-row .mon-row-total em.mon-sort-ng { color: var(--bad); font-weight: 700; }
-/* Hourly target (KPI 85%) of the machine's latest job, and each slot's target beside its output. */
-.mon-row-total .mon-per-hour { flex-basis: 100%; text-align: center; font-size: 11px; font-weight: 700; color: #3949ab; }
-.mon-cell .mon-cell-tgt { font-style: normal; font-weight: 600; font-size: .8em; color: var(--muted); }
 .mon-val .mon-per-hour { display: block; font-size: 12px; font-weight: 700; color: #3949ab; }
 /* End-of-shift summary under the all-machines board. */
 .mon-sum { display: grid; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--line); }
@@ -171,19 +214,6 @@ a.mon-sort-row { text-decoration: none; }
 .mon-sum-stop { display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 2px 0; white-space: nowrap; }
 .mon-sum-note { margin-top: 2px; color: #7a4b00; font-size: 12px; } .mon-sum-none { color: #a36b00; font-size: 12px; }
 @media (max-width: 760px) { .mon-sum-bar { grid-template-columns: 1fr 90px; } .mon-sum-track, .mon-sum-bar small { grid-column: 1 / -1; } }
-/* Who reported: photo + employee ID beside the machine / sorting name. */
-.mon-row-name.mon-has-who { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.mon-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.mon-whos { display: flex; gap: 6px; flex-shrink: 0; align-items: flex-start; }
-.mon-who { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 54px; }
-.mon-who-av { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: #dfe7f3; color: #1d3a5f; font-weight: 800; font-size: 15px; border: 2px solid #fff; box-shadow: 0 0 0 1px #c9d6e6; }
-.mon-who-av img { width: 100%; height: 100%; object-fit: cover; }
-.mon-who-id { font-size: 10.5px; font-weight: 800; color: #1d3a5f; text-align: center; line-height: 1.1; word-break: break-all; }
-.mon-who-id.none { font-weight: 600; color: #a36b00; font-size: 9.5px; }
-.mon-who-more { align-self: center; font-weight: 800; color: var(--muted); }
-@media (max-width: 760px) { .mon-who { width: 44px; } .mon-who-av { width: 34px; height: 34px; font-size: 12px; } }
-/* Overtime slot not added: not expected, no target. */
-.mon-cell.mon-state-ot { background: #f6f7f9; border: 1px dashed #d5dbe3; } .mon-cell.mon-state-ot small { color: #8a97a8; }
 .mon-block.mon-state-ot { opacity: .6; }
 
 /* view=row: one machine's board row, shown inside its time sheet */
@@ -214,3 +244,13 @@ a.mon-sort-row { text-decoration: none; }
 .mon-shift-part[data-shift="night"] .mon-shift-h::before { content: "🌙 "; }
 .mon-shift-part[data-shift="day"] .mon-shift-h::before { content: "☀️ "; }
 .mon-shift-part .mon-blocks:empty, .mon-shift-part .mon-kpis:empty { display: none; }
+
+/* Phones: filters in two columns, clock beside the title. */
+@media (max-width: 620px) {
+  .mon-top { flex-direction: row; align-items: center; } .mon-clock { flex-shrink: 0; text-align: right; } .mon-clock span { display: block; max-width: 90px; margin-left: auto; }
+  .mon-eyebrow { font-size: 10.5px; letter-spacing: 0; } .mon-sub { font-size: 13px; }
+  .mon-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mon-controls label:first-child { grid-column: 1 / -1; } .mon-controls select, .mon-controls input { width: 100%; min-width: 0; }
+  .mon-btn { padding: 9px 8px; font-size: 13px; text-align: center; } .mon-btn-primary { grid-column: 1 / -1; }
+  .mon-embed .mon-top h1 { font-size: 19px; }
+}

@@ -274,7 +274,7 @@
         return `<a class="mon-row mon-sort-row mon-${missing ? "bad" : "good"}" href="${esc(link.href)}" target="_blank" rel="noopener" title="เปิดรายงานคัดงานของกลุ่มนี้ / Open this group's sorting report">
           <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(g.split(" · ")[0])}</b>${users.length ? `<small class="mon-row-users">กลุ่ม / Group: ${esc(users.join(", "))}</small>` : ""}<small>${esc(last ? [...last.parts].join(" + ") : "—")}</small></span>${whoHtml([{ name: g.split(" · ")[0], id: g.split(" · ")[1] || "" }])}</span>
           <span class="mon-row-total"><b>${fmt(s)}</b><small>ดี / Good ${fmt(gd)}</small><em class="${n ? "mon-sort-ng" : ""}">NG ${fmt(n)}${s ? ` · ${(n / s * 100).toFixed(1)}%` : ""}</em><i class="mon-sort-tgt mon-tgt-${tone(tg ? tgSorted / tg : null)}">${tg ? `เป้า / Target ${fmt(Math.round(tg))} · ${pctTxt(tgSorted, tg)}` : capacity ? "ไม่มีเป้า / No target" : "เป้า… / Target…"}</i></span>
-          ${cells.map((c) => `<span class="mon-cell mon-state-${c.state} mon-${c.rows ? (c.target ? tone(c.sorted / c.target) : "good") : "none"}" title="${esc(`${c.label} · คัด / Sorted ${fmt(c.sorted)}${c.target ? ` · เป้า / Target ${fmt(Math.round(c.target))} (${pctTxt(c.sorted, c.target)})` : " · ไม่มีเป้าใน Production Capacity / No target in Production Capacity"} · ดี / Good ${fmt(c.good)} · NG ${fmt(c.ng)}${c.parts.size ? ` · ${[...c.parts].join(", ")}` : ""}${c.users.size ? ` · กลุ่ม / Group ${[...c.users].join(", ")}` : ""}${c.problems.length ? "\n" + c.problems.join("; ") : ""}`)}">${c.rows
+          ${cells.map((c) => `<span class="mon-cell mon-state-${c.state} mon-${c.rows ? (c.target ? tone(c.sorted / c.target) : "good") : "none"}" data-slot="${c.label}"${c.target ? ` style="--p:${barPct(c.sorted / c.target)}"` : ""} title="${esc(`${c.label} · คัด / Sorted ${fmt(c.sorted)}${c.target ? ` · เป้า / Target ${fmt(Math.round(c.target))} (${pctTxt(c.sorted, c.target)})` : " · ไม่มีเป้าใน Production Capacity / No target in Production Capacity"} · ดี / Good ${fmt(c.good)} · NG ${fmt(c.ng)}${c.parts.size ? ` · ${[...c.parts].join(", ")}` : ""}${c.users.size ? ` · กลุ่ม / Group ${[...c.users].join(", ")}` : ""}${c.problems.length ? "\n" + c.problems.join("; ") : ""}`)}">${c.rows
             ? `<b>${fmt(c.sorted)}</b>${c.target ? `<small class="mon-sort-cell-tgt">เป้า / Tgt ${fmt(Math.round(c.target))} · ${pctTxt(c.sorted, c.target)}</small>` : (capacity ? `<small class="mon-sort-cell-tgt">ไม่มีเป้า / No target</small>` : "")}<small>NG ${fmt(c.ng)}${c.sorted ? ` · ${(c.ng / c.sorted * 100).toFixed(1)}%` : ""}</small>${c.problems.length ? `<span class="mon-why-note">⚠ ${esc(c.problems[0])}</span>` : ""}`
             : c.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : c.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : c.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`).join("")}
         </a>`;
@@ -498,14 +498,16 @@
     return `<span class="mon-job-totals">${[...map.values()].map((o) => `<span class="mon-${o.target ? tone(o.out / o.target) : "none"}" title="${esc(o.partNo)} · ${fmt(o.out)} / ${o.target ? fmt(Math.round(o.target)) : "—"}">${esc(o.partNo)}: ${fmt(o.out)} / ${o.target ? fmt(Math.round(o.target)) : "—"}${o.target ? ` · ${Math.round(o.out / o.target * 100)}%` : ""}</span>`).join("")}</span>`;
   }
 
+  // Width of a progress bar: 100% at the target and above.
+  const barPct = (p) => `${p === null ? 0 : Math.max(0, Math.min(100, Math.round(p * 100)))}%`;
   function boardRowHtml(m) {
       const t = tone(m.pct);
       return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
         <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.map((n) => { const st = staffOf(n); return st && !/\([^()]+\)\s*$/.test(n) ? `${n} (${st.id})` : n; }).join(", "))}</small>` : ""}</span>${whoHtml(m.users.map((n) => ({ name: n })))}</span>
-        <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small>${jobTotalsHtml(m.blocks)}</span>
+        <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><span class="mon-row-pct"><i style="--p:${barPct(m.pct)}"></i><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em></span><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small>${jobTotalsHtml(m.blocks)}</span>
         ${m.blocks.map((b) => {
           const p = b.target ? b.output / b.target : null;
-          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small>${p === null ? "" : Math.round(p * 100) + "%"}${b.perHour === null ? "" : ` · ${fmt(b.perHour)}/ชม.·h`}</small>${jobLinesHtml(b)}${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : b.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`;
+          return `<span class="mon-cell mon-state-${b.state} mon-${b.rows ? tone(p) : "none"}" data-slot="${b.label}" style="--p:${barPct(p)}" title="${b.label} · ${fmt(b.output)} / ${b.target === null ? "—" : fmt(b.target)}${b.users.size ? ` · ผู้ส่ง / Sent by ${esc([...b.users].join(", "))}` : ""}${b.rows && problemOf(b).tip ? "\n" + esc(problemOf(b).tip) : ""}">${b.rows ? `<b>${fmt(b.output)}<i class="mon-cell-tgt"> / ${b.target === null ? "—" : fmt(b.target)}</i></b><small class="mon-cell-rate">${p === null ? "" : `<span class="mon-cell-pct">${Math.round(p * 100)}%</span>`}${b.perHour === null ? "" : ` <span class="mon-cell-ph">${fmt(b.perHour)}/ชม.·h</span>`}</small>${jobLinesHtml(b)}${whyHtml(b, p)}` : b.state === "missing" ? "<small>ยังไม่ส่ง<br>Not sent</small>" : b.state === "current" ? "<small>ช่วงนี้<br>Now</small>" : b.state === "ot" ? "<small>โอที<br>No OT</small>" : ""}</span>`;
         }).join("")}
       </button>`;
   }
@@ -540,7 +542,7 @@
     let last = -1;
     return sorted.map((m) => {
       const group = monitorMachineGroup(m.name);
-      const heading = group === last ? "" : `<div role="heading" aria-level="2" style="padding:7px 10px;margin-top:6px;border-radius:6px;background:#eaf2fa;color:#194c78;font-weight:700">${monitorGroupNames[group]}</div>`;
+      const heading = group === last ? "" : `<div role="heading" aria-level="2" class="mon-group">${monitorGroupNames[group]}</div>`;
       last = group;
       return heading + boardRowHtml(m);
     }).join("");
