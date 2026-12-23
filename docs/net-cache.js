@@ -139,7 +139,15 @@
     return list;
   };
   const pickLogs = async (limit) => {
-    if (limit > SMALL) return slice(await full.get(), limit);
+    if (limit > SMALL) {
+      // First open: the recent list draws the overview; the long history follows once it is on screen.
+      if (!full.peek() && document.querySelector(".side-nav")) {
+        const until = Date.now() + 4000;
+        while (Date.now() < until && !(small.peek() && document.querySelector("#pd-overview"))) await wait(100);
+        if (small.peek()) await wait(700);
+      }
+      return slice(await full.get(), limit);
+    }
     const whole = full.peek(); // the full list was just read: no second download
     if (whole && !whole.stale && Date.now() - (whole.syncedAt || 0) < 90000 && whole.freshAt > ownWriteAt) return slice(whole.logs, limit);
     return slice(await small.get(), limit);
