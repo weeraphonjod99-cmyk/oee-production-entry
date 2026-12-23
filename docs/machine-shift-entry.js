@@ -12,6 +12,7 @@
     ["G", "หยุดไม่ทราบสาเหตุ", "Unplanned stop", "emergencyStopMinutes"], ["H", "ประชุม / 5S / เปลี่ยนกะ", "Meeting / 5S", "meetingMinutes"],
     ["X", "หยุดตามแผน", "Planned stop", "plannedStopMinutes"], ["N", "ทดลองงานใหม่", "New model", "newModelMinutes"],
   ];
+  const PHOTOS = window.JRTL_STOP_PHOTOS; // stop-photos.js: pictures for codes D, E and G
   const LABEL = Object.fromEntries(CODES.map(([c, th]) => [c, th]));
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
@@ -329,6 +330,7 @@
       }
       if (req !== statusRequest || key !== `${$("date").value}|${$("shift").value}`) return;
       sent = normalizeSent(rows); sentSource = source;
+      void PHOTOS.loadSaved({ date: $("date").value, shift: $("shift").value, machineId, machineName });
       blocks.forEach((b) => { if (!isDirty(b) && !b.editing && b.rows.length === 1 && !clean(b.rows[0].partNo)) b.rows = [newRow(b, toShift(b.rows[0].start), toShiftEnd(b.rows[0].end))]; });
       renderAll();
     } catch {
@@ -391,6 +393,7 @@
   async function sendBlock(i, { quiet = false, fromSendAll = false } = {}) {
     if (sendingBlock || (busy && !fromSendAll)) return false;
     const blk = blocks[i];
+    if (PHOTOS.status().preparing) { popup("error", "กำลังย่อรูป รอสักครู่แล้วส่งใหม่ / Photos are being prepared, try again in a moment", () => $(`block-${i}`)); return false; }
     const headErr = validateHeader(); if (headErr) { setStatus(headErr, "error"); popup("error", headErr, () => $(headErr.includes("พนักงาน") ? "emp-id" : "date")); return false; }
     // Slots are sent in order: an earlier slot with nothing sent must be sent first (a stopped machine records
     // its stop code there), so no slot of the shift is skipped. Editing a sent round is always allowed.
@@ -488,6 +491,9 @@
         }
       }
       const wasEdit = !!blk.editing;
+      // The record is in the sheet: its photos follow in the background, so a slow upload never holds the entry.
+      const photoRows = fresh.flatMap((g, n) => g.rows.map((r) => [r, blk.pending[n]])).concat(edit ? edit.rows.map((r) => [r, blk.editing.id]) : []);
+      await PHOTOS.queue(photoRows.filter(([r]) => PHOTOS.has(r.code) && r.photos?.length).map(([r, id]) => ({ keys: r.photos, job: photoJob(r, id, blk.label) })));
       Object.assign(blk, { rows: [newRow(blk)], touched: false, pending: [], editing: null, sending: false, open: false });
       saveDraft();
       const okMsg = `${wasEdit ? "แก้ไข" : "ส่ง"}ช่วง ${blk.label} เข้า Google Sheet แล้ว · ${machineName} · ${header().employee} / Slot ${blk.label} ${wasEdit ? "updated" : "saved"}`;
@@ -599,7 +605,71 @@
       <label class="f f-detail"><span>${isA ? "หมายเหตุ" : "สาเหตุ / รายละเอียด"}</span><input data-k="detail" value="${esc(r.detail)}" maxlength="200" placeholder="${isA ? "ถ้ามี" : "เช่น ซ่อมเซนเซอร์"}"${disabled}></label>
       <button type="button" class="icon-btn" data-act="remove" aria-label="ลบรายการ ${n + 1}"${disabled}>✕</button>
       <p class="cum-calc" data-calc>${calcText(r, qmap)}</p>
+      <div class="stop-photos" data-photos="${esc(r.id)}">${draftPhotosHtml(r, blk, !!disabled)}</div>
     </div>`;
+  }
+  // ---------- photos of a stop (codes D, E, G) ----------
+  const addPhotoBtn = (attrs, off) => `<label class="photo-add${off ? " off" : ""}">📷 เพิ่มรูป / Add photo<input type="file" accept="image/*" multiple ${attrs}${off ? " disabled" : ""}></label>`;
+  const savedThumb = (p) => `<a class="photo" href="${esc(PHOTOS.link(p.photoId))}" target="_blank" rel="noopener"><img src="${esc(PHOTOS.src(p.photoId))}" alt="รูป ${esc(p.code)} ${esc(p.startTime)} / Photo" loading="lazy" referrerpolicy="no-referrer"></a>`;
+  // Photos belong to the row with their submission, code and start time; after an edit moved the time (or changed the
+  // code) they stay with the first row of that submission that has the code, else its first row.
+  const photosOfSent = (r) => {
+    const mates = sent.filter((x) => x.submissionId === r.submissionId);
+    const home = (p) => mates.find((x) => x.activityCode === p.code && x.startTime === p.startTime) || mates.find((x) => x.activityCode === p.code) || mates[0];
+    const mine = (p) => p.submissionId === r.submissionId && home(p) === r;
+    return { saved: PHOTOS.saved().filter(mine), waiting: PHOTOS.waiting().filter((x) => mine(x.job)) };
+  };
+  // Photos already sent for this code in the round being edited; they count toward the limit.
+  const sentBefore = (r, blk) => blk?.editing ? PHOTOS.saved().filter((p) => p.submissionId === blk.editing.id && p.code === r.code).length : 0;
+  function draftPhotosHtml(r, blk, off) {
+    if (!PHOTOS.has(r.code)) return "";
+    const own = (r.photos || []).map((k) => PHOTOS.get(k)).filter(Boolean);
+    const before = sentBefore(r, blk);
+    return `<b>รูปภาพ / Photos</b>${own.map((x) => `<span class="photo"><img src="${x.data}" alt="รูปที่จะส่ง / Photo to send"><button type="button" data-photo-del="${esc(x.key)}" aria-label="ลบรูป / Remove photo"${off ? " disabled" : ""}>✕</button></span>`).join("")}
+      ${own.length + before < PHOTOS.MAX ? addPhotoBtn("data-photo-draft", off) : ""}<small class="${own.length || before ? "" : "need"}">${own.length ? `${own.length} / ${PHOTOS.MAX} รูป · ส่งพร้อมช่วงนี้ / photos, sent with this slot` : before ? `ส่งแล้ว ${before} รูป / ${before} sent` : "ยังไม่มีรูป ถ่ายรูปจุดที่เสียหรือที่ซ่อม / No photo yet, take one of the fault or repair"}</small>`;
+  }
+  function sentPhotosHtml(r) {
+    const { saved, waiting } = photosOfSent(r), can = PHOTOS.has(r.activityCode) && sentSource === "blocks";
+    if (!saved.length && !waiting.length && !can) return "";
+    return `${saved.map(savedThumb).join("")}${waiting.map((x) => `<span class="photo wait" title="รอส่ง / Waiting to send"><img src="${x.data}" alt="รูปที่รอส่ง / Photo waiting"></span>`).join("")}${can && saved.length + waiting.length < PHOTOS.MAX ? addPhotoBtn("data-photo-sent") : ""}`;
+  }
+  const photoJob = (r, submissionId, block) => ({ submissionId, productionDate: $("date").value, shift: $("shift").value, machineId, machineName, block, startTime: r.startTime || r.start, endTime: r.endTime || r.end, code: r.activityCode || r.code, partNo: clean(r.partNo), detail: clean(r.detail), employeeName: header().employee || clean(r.entryUser) });
+  // Only the photo areas are redrawn, so a field being typed in keeps its cursor.
+  function paintPhotos() {
+    document.querySelectorAll("[data-photos]").forEach((el) => {
+      const blk = blocks[+el.closest("[data-block]").dataset.block], r = blk?.rows.find((x) => x.id === el.dataset.photos);
+      if (r) el.innerHTML = draftPhotosHtml(r, blk, !!(blk.sending || sendingBlock || busy));
+    });
+    document.querySelectorAll("[data-sent-photos]").forEach((el) => { const r = sent[+el.dataset.sentPhotos]; if (r) el.innerHTML = sentPhotosHtml(r); });
+    let bar = $("photo-status");
+    if (!bar) { bar = document.createElement("p"); bar.id = "photo-status"; bar.setAttribute("role", "status"); $("blocks").before(bar); }
+    const st = PHOTOS.status(), left = PHOTOS.waiting().length;
+    bar.hidden = !left && !st.preparing;
+    bar.className = `photo-status${left && !st.sending ? " late" : ""}`;
+    bar.innerHTML = st.preparing ? "กำลังย่อรูป… / Preparing photos…" : st.sending ? `กำลังส่งรูป เหลือ ${left} รูป… / Sending photos, ${left} left…`
+      : left ? `ยังส่งรูปไม่ได้ ${left} รูป (${esc(st.error)}) ระบบเก็บรูปไว้ในเครื่องนี้และจะส่งใหม่เอง / ${left} photo(s) not sent yet, kept on this device and sent again automatically <button type="button" class="button small" data-photo-retry>ส่งใหม่ / Retry</button>` : "";
+    bar.querySelector("[data-photo-retry]")?.addEventListener("click", () => PHOTOS.retry());
+  }
+  async function onPhotoInput(e) {
+    const input = e.target.closest("[data-photo-draft],[data-photo-sent]"); if (!input || !input.files.length) return;
+    const files = [...input.files];
+    let error;
+    if (input.matches("[data-photo-sent]")) {
+      const r = sent[+input.closest("[data-sent-photos]").dataset.sentPhotos], have = photosOfSent(r);
+      ({ error } = await PHOTOS.add(files, PHOTOS.MAX - have.saved.length - have.waiting.length, photoJob(r, r.submissionId, r.block || blocks[r._block]?.label || "")));
+    } else {
+      const blk = blocks[+input.closest("[data-block]").dataset.block], r = blk.rows.find((x) => x.id === input.closest("[data-photos]").dataset.photos);
+      const res = await PHOTOS.add(files, PHOTOS.MAX - (r.photos || []).length - sentBefore(r, blk));
+      r.photos = (r.photos || []).concat(res.keys); blk.touched = true; error = res.error; saveDraft();
+    }
+    paintPhotos();
+    if (error) setStatus(error, "error");
+  }
+  function onPhotoClick(e) {
+    const del = e.target.closest("[data-photo-del]"); if (!del) return;
+    const blk = blocks[+del.closest("[data-block]").dataset.block], r = blk.rows.find((x) => x.id === del.closest("[data-photos]").dataset.photos);
+    r.photos = (r.photos || []).filter((k) => k !== del.dataset.photoDel); void PHOTOS.drop(del.dataset.photoDel);
+    saveDraft(); paintPhotos();
   }
   function sentTable(rows) {
     if (!rows.length) return "";
@@ -608,7 +678,7 @@
     return `<table class="sent"><thead><tr><th>เวลา</th><th>รหัส</th><th>Part No.</th><th>Step</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th class="n">คาวิตี้ / Cav.</th><th>ผู้กรอก / หมายเหตุ</th><th></th></tr></thead><tbody>${rows.map((r) => {
       const first = rows.find((x) => x.submissionId === r.submissionId) === r;
       const showQty = !legacy || first;
-      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td>${esc(clean(r.step) || "-")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${r.activityCode === "A" && num(r.cavityQty) > 0 ? fmt(num(r.cavityQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>${first ? ` <button type="button" class="link-btn danger-link" data-act="delete-sent" data-id="${esc(r.submissionId)}">ลบ / Delete</button>` : ""}` : ""}</td></tr>`;
+      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "—")}</td><td>${esc(clean(r.step) || "-")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${r.activityCode === "A" && num(r.cavityQty) > 0 ? fmt(num(r.cavityQty)) : ""}</td><td class="muted">${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>${first ? ` <button type="button" class="link-btn danger-link" data-act="delete-sent" data-id="${esc(r.submissionId)}">ลบ / Delete</button>` : ""}` : ""}</td></tr><tr class="photo-row"><td colspan="11"><div class="stop-photos" data-sent-photos="${sent.indexOf(r)}">${sentPhotosHtml(r)}</div></td></tr>`;
     }).join("")}</tbody></table>${legacy && ids.length ? `<p class="hint">ยอดแสดงรวมต่อรอบส่ง (อัปเดต Apps Script แล้วจะแยกยอดทุกรายการ)</p>` : ""}`;
   }
   // ---------- overtime slot ----------
@@ -1025,6 +1095,7 @@
       el.className = `code-${el.value}`; rowEl.classList.toggle("is-stop", !isA);
       for (const k of ["good", "ng"]) { const q = rowEl.querySelector(`[data-k="${k}"]`); if (!isA) { row[k] = ""; q.value = ""; } q.disabled = !isA || !!blk.sending; q.placeholder = isA ? "0" : "–"; }
       const d = rowEl.querySelector('[data-k="detail"]'); d.previousElementSibling.textContent = isA ? "หมายเหตุ" : "สาเหตุ / รายละเอียด"; d.placeholder = isA ? "ถ้ามี" : "เช่น ซ่อมเซนเซอร์";
+      paintPhotos();
     }
     refreshBlockMeta(i);
     if (e.type === "change") renderSummary();
@@ -1163,6 +1234,7 @@
     $("code-legend").innerHTML = CODES.map(([c, th]) => `<span><span class="code-chip code-${c}">${c}</span>${th}</span>`).join("");
     setMachineLabels(); loadDraft(); renderAll();
     $("blocks").addEventListener("input", onBlockInput); $("blocks").addEventListener("change", onBlockInput); $("blocks").addEventListener("click", onBlockClick);
+    $("blocks").addEventListener("change", onPhotoInput); $("blocks").addEventListener("click", onPhotoClick); PHOTOS.onChange(paintPhotos); void PHOTOS.ready.then(paintPhotos);
     $("progress").addEventListener("click", (e) => { const t = e.target.closest("[data-goto]"); if (t) $(`block-${t.dataset.goto}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); });
     $("send-all").addEventListener("click", sendAll); $("report").addEventListener("click", printReport);
     $("date").addEventListener("change", onShiftChange); $("shift").addEventListener("change", onShiftChange);
