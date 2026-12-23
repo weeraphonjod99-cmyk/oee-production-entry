@@ -5,14 +5,7 @@
   // resignations, and each department this month against last month.
   // Headcount at a month's end = employees who had started by then and had not yet resigned.
   // Sources (Production People Management System, Firebase): active employees, plus former
-  // employees (formerEmployees / formerEmployeeHistory) with their resignation date.
-  const DB = "https://wachirawit-c8582-default-rtdb.asia-southeast1.firebasedatabase.app/ppms";
-  const URLS = {
-    employees: DB + "/employees.json",
-    deleted: DB + "/deletedEmployeeIds.json",
-    former: DB + "/formerEmployees.json",
-    formerHistory: DB + "/formerEmployeeHistory.json",
-  };
+  // employees (formerEmployees / formerEmployeeHistory) with their resignation date. Read through people-source.js.
   // Departments left out of the manpower figures on request (Quality, aluminium melting, powder coating, die-casting mold maintenance, deburring/sand blasting/X-ray).
   const EXCLUDED_DEPARTMENTS = /^quality$|อลูมิเนียม|aluminium|aluminum|powder\s*coating|die-?casting\s*mold|คัดครีบ|พ่นทราย|x-?ray/i;
   const MONTHS = 12;
@@ -127,24 +120,15 @@
     document.head.append(style);
   }
 
-  async function fetchJson(url) {
-    const response = await fetch(url, { method: "GET", mode: "cors", credentials: "omit", cache: "no-store" });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    return response.json();
-  }
-
   async function load(force = false) {
+    if (document.documentElement.classList.contains("jrtl-employee")) return; // not shown to employee sign-ins
     if (state === "loading" && !force) return;
     state = "loading";
     error = "";
     render();
     try {
-      const [rawEmployees, rawDeleted, rawFormer, rawHistory] = await Promise.all([
-        fetchJson(URLS.employees),
-        fetchJson(URLS.deleted).catch(() => []),
-        fetchJson(URLS.former).catch(() => ({})),
-        fetchJson(URLS.formerHistory).catch(() => ({})),
-      ]);
+      const source = await window.__JRTL_PEOPLE__(force);
+      const rawEmployees = source.employees, rawDeleted = source.deleted, rawFormer = source.former, rawHistory = source.formerHistory;
       const deleted = new Set((Array.isArray(rawDeleted) ? rawDeleted : Object.values(rawDeleted || {})).map(String));
       const formerById = new Set(toRows(rawFormer).filter(row => row?.archived === true || String(row?.archived) === "true" || /resign/i.test(String(row?.employmentStatus || row?.archiveReason || ""))).map(employeeId));
       const seen = new Set();

@@ -32,6 +32,7 @@
         </section>
       </div>
     </div>
+    <script src="./net-cache.js?v=fast-start-20261223"></script>
     <script src="./log-reconcile.js?v=mirror-fix-20261212"></script>
     <script src="./brand-name.js?v=jrtl-ps-20261212"></script>
     <script type="module">
@@ -69,6 +70,13 @@
       const dieFramePatch='src:(a==="maintenance"&&(window.__jrtlDieOpen=1),window.__jrtlDieOpen?"./JRTL_Die_Maintenance.html?v=shared-sync-20261016":"about:blank")';
       if(code.includes(dieFrameAnchor))code=code.replace(dieFrameAnchor,dieFramePatch);else console.warn("Die maintenance frame anchor missing");
       if(code.includes(toolingNoteAnchor))code=code.replace(toolingNoteAnchor,toolingNotePatch);else console.warn("Tooling list refresh note anchor missing");
+      // Logs come from net-cache.js: the saved list is shown at once and replaced when the server has a newer one.
+      const swapLogs=(anchor,patch,name)=>{if(code.includes(anchor))code=code.replace(anchor,()=>patch);else console.warn(name+" anchor missing")};
+      swapLogs('async function fr(e=3e3){if(!pe)return[];','async function fr(e=3e3){if(!pe)return[];if(window.__jrtlLogs)return window.__jrtlLogs(e);','Logs source');
+      swapLogs('let B=(await fr()).filter(ya),O=Qd(B);globalThis','let B=await fr();B=window.__jrtlKeep?window.__jrtlKeep(B,ya):B.filter(ya);let O=window.__jrtlSig?window.__jrtlSig(B,Qd):Qd(B);globalThis','Logs poll keep');
+      swapLogs('B=await fr(__historyLimit);c||(A(B.filter(ya))','B=await fr(__historyLimit);c||(A(window.__jrtlKeep?window.__jrtlKeep(B,ya):B.filter(ya))','Logs keep');
+      swapLogs('return E(),()=>{c=!0,l!==void 0&&window.clearTimeout(l)}},[K,U,pe,e])','let __lf=async()=>{try{let B=await fr(e==="dashboard"?1e4:1e5);c||A(window.__jrtlKeep(B,ya))}catch{}};window.addEventListener("jrtl-logs-fresh",__lf);return E(),()=>{c=!0,window.removeEventListener("jrtl-logs-fresh",__lf),l!==void 0&&window.clearTimeout(l)}},[K,U,pe,e])','Logs refresh');
+      swapLogs('{Q()},hR);return()=>{c=!0,window.clearInterval(E)}}','{Q()},hR);window.addEventListener("jrtl-logs-fresh",Q);return()=>{c=!0,window.removeEventListener("jrtl-logs-fresh",Q),window.clearInterval(E)}}','Recent logs refresh');
       const machineJobRowAnchor='f=String(h.productionOrderNo||"").trim(),N=JSON.stringify([x,C,I,f]),v=p.get(N)';
       const machineJobRowPatch='f=String(h.productionOrderNo||"").trim(),jobRow=String(h.productionOrderRowNumber||0),N=JSON.stringify([x,C,I,f,jobRow]),v=p.get(N)';
       if(code.includes(machineJobRowAnchor))code=code.replace(machineJobRowAnchor,machineJobRowPatch);else console.warn("Machine job row grouping anchor missing");
@@ -559,7 +567,7 @@ __monthlySchedule();
   <link rel="stylesheet" href="./soft-blue-theme.css?v=brand-polish-machines-20261201a" /><link rel="stylesheet" href="./sidebar-scroll.css?v=independent-menu-scroll-20261205c" /><link rel="stylesheet" href="./maintenance-menus.css?v=factory1-20261017" /><script type="module" src="./maintenance-menus.js?v=machine-zip-20261017"></script>    <script src="./report-export-buttons.js?v=jrtl-ps-20261212"></script><script src="./product-report-clean.js?v=jrtl-ps-20261212"></script>
     
       <script defer src="./part-list-runtime.js?v=part-fast-20261221"></script>
-      <script defer src="./oee-help-tip.js?v=20261028-rev01-pdf"></script><script defer src="./oee-summary-refresh.js?v=plan630-20261216"></script><script defer src="./dashboard-trend-loss.js?v=trend-loss-20261212"></script>
+      <script defer src="./oee-help-tip.js?v=20261028-rev01-pdf"></script><script defer src="./oee-summary-refresh.js?v=plan630-20261216"></script><script defer src="./dashboard-trend-loss.js?v=fast-start-20261223"></script>
       <script defer src="./assets/machine-registry-google-sync.js?v=audit-20261215"></script>
         <script defer src="./defect-part-categories.js?v=part-fast-20261221"></script>
         <script defer src="./monthly-ng-category-bars.js?v=ng-categories-20261110"></script>
@@ -569,7 +577,7 @@ __monthlySchedule();
   <script defer src="./dashboard-default-tab.js?v=default-dashboard-20261212"></script>
   <script defer src="./bilingual-labels.js?v=bilingual-20261217"></script>
   <script defer src="./monthly-summary-menu.js?v=plan630-20261216"></script>
-  <script defer src="./monthly-pptx-export.js?v=plan630-20261216"></script>
+  <script defer src="./monthly-pptx-export.js?v=fast-start-20261223"></script>
   <script defer src="./machine-report-pdf.js?v=jrtl-ps-20261212"></script>
   <script defer src="./target-status-alerts.js?v=skip-tracker-20261212"></script>
   <script>
@@ -598,23 +606,23 @@ __monthlySchedule();
       else start();
     })();
   </script>
-<script defer src="./dashboard-downtime-intelligence.js?v=dedupe-20261216"></script>\n    <script defer src="./employee-directory.js?v=auto5m-20261216"></script>
-<script defer src="./dashboard-employee-count.js?v=resigned-20261216"></script>
+<script defer src="./dashboard-downtime-intelligence.js?v=dedupe-20261216"></script>\n    <script defer src="./employee-directory.js?v=fast-start-20261223"></script>
+<script defer src="./people-source.js?v=fast-start-20261223"></script><script defer src="./dashboard-employee-count.js?v=fast-start-20261223"></script>
 <script defer src="./production-report-period-row-compact-v2.js?v=period-charts-performance-20261210"></script>
-<script defer src="./dashboard-model-changeovers.js?v=machine-pick-20261221"></script>
+<script defer src="./dashboard-model-changeovers.js?v=fast-start-20261223"></script>
     <script defer src="./machine-qr-actions.js?v=repair-20261214"></script>
 <script defer src="./employee-time-sheet-launch.js?v=time-sheet-20261212c"></script>
 <script defer src="./employee-machine-menu.js?v=emm-20261213"></script>
 <script defer src="./daily-production-by-machine-vertical.js?v=bilingual-min-20261214"></script>
 <script defer src="./machine-shift-indicator.js?v=20261212c"></script>
   <link rel="stylesheet" href="./dashboard-overview.css?v=no-daily-all-20261222" />
-  <script defer src="./dashboard-overview.js?v=dedupe-20261216"></script>
+  <script defer src="./dashboard-overview.js?v=fast-start-20261223"></script>
   <link rel="stylesheet" href="./machine-tracker.css?v=dedupe-20261216" />
   <link rel="stylesheet" href="./part-production-search.css?v=part-search-20261218" />
   <script defer src="./part-production-search.js?v=part-search-20261218"></script>
-  <script defer src="./machine-tracker.js?v=part-search-20261218"></script>
+  <script defer src="./machine-tracker.js?v=fast-start-20261223"></script>
   <link rel="stylesheet" href="./machine-shots.css?v=shots-photo-20261216" />
-  <script defer src="./machine-shots.js?v=shots-photo-20261221"></script>
+  <script defer src="./machine-shots.js?v=fast-start-20261223"></script>
   <link rel="stylesheet" href="./daily-card-report.css?v=dcr2-20261216" />
   <script defer src="./daily-card-report.js?v=dcr2-20261216"></script>
   <link rel="stylesheet" href="./tooling-list-plus.css?v=tlp-sum-20261215" />

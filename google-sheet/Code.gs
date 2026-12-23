@@ -645,6 +645,7 @@ function doGet(e) {
   const action = e.parameter.action || "health";
   try {
     if (action === "logs") {
+      if (String(e.parameter.swr || "") === "1") return jsonResponse(getLogsSwr_(e.parameter));
       const limit = Number(e.parameter.limit || 500);
       return jsonResponse({ ok: true, logs: getLogsCached_(limit, String(e.parameter.force || "") === "1") });
     }
@@ -673,19 +674,26 @@ function doGet(e) {
       return jsonResponse({ ok: true, result: syncSortingOeeAction_(e.parameter || {}) });
     }
     if (action === "sortingBlocks") {
-      return jsonResponse({ ok: true, rows: getSortingBlocks_(e.parameter || {}), report: getSortingShiftReport_(e.parameter || {}) });
+      const sp = e.parameter || {};
+      return jsonResponse(cachedRead_("sorting_" + [sp.date, sp.shift, sp.group || ""].map(encodeURIComponent).join("_").slice(0, 120), 60, function() {
+        return { ok: true, rows: getSortingBlocks_(sp), report: getSortingShiftReport_(sp) };
+      }));
     }
     if (action === "recentSubmissions") {
       return jsonResponse(Object.assign({ ok: true }, getRecentSubmissions_(e.parameter || {})));
     }
     if (action === "shiftActivity") {
-      return jsonResponse(Object.assign({ ok: true }, getShiftActivity_(e.parameter || {})));
+      const ap = e.parameter || {};
+      return jsonResponse(Object.assign({ ok: true }, cachedRead_("activity_" + [ap.date, ap.shift].map(encodeURIComponent).join("_").slice(0, 60), 60, function() { return getShiftActivity_(ap); })));
     }
     if (action === "sparePartPhotos") {
       return jsonResponse(Object.assign({ ok: true }, getSparePartPhotos_(e.parameter || {})));
     }
     if (action === "spareParts") {
       return jsonResponse(Object.assign({ ok: true }, getSpareParts_(e.parameter || {})));
+    }
+    if (action === "peopleSummary") {
+      return jsonResponse(Object.assign({ ok: true }, getPeopleSummary_(e.parameter || {})));
     }
     if (action === "repairRecords") {
       return jsonResponse({ ok: true, records: getRepairRecords_(e.parameter || {}) });
@@ -718,7 +726,7 @@ function doGet(e) {
       return jsonResponse({ ok: true, parts: getMachinePartSpecs_(e.parameter || {}) });
     }
     if (action === "machines") {
-      return jsonResponse({ ok: true, machines: getMachines() });
+      return jsonResponse({ ok: true, machines: cachedRead_("machines", 300, getMachines) });
     }
     if (action === "onlineUsers") {
       return jsonResponse({ ok: true, online: getOnlineUsersSummary() });
@@ -745,7 +753,7 @@ function doGet(e) {
       if (!PRODUCTION_ORDER_SHEET_ENABLED) {
         return jsonResponse({ ok: true, disabled: true, summaries: [] });
       }
-      return jsonResponse({ ok: true, summaries: getProductionOrderSummaries() });
+      return jsonResponse({ ok: true, summaries: cachedRead_("order_summaries", 120, getProductionOrderSummaries) });
     }
     if (action === "productionCapacity") {
       return jsonResponse({ ok: true, capacity: getPublicProductionCapacityData(e.parameter || {}) });
@@ -838,12 +846,13 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  let logWrite = false;
+  let logWrite = false, dataWrite = false;
   try {
     const body = JSON.parse(e.postData.contents || "{}");
     // Log writes change the cached GET ?action=logs list: move it to a new key before and after the write.
     logWrite = !!LOG_CHANGING_ACTIONS_[body.action];
     if (logWrite) bumpLogsCacheVersion_();
+    dataWrite = !NOT_DATA_ACTIONS_[body.action];
     if (body.action === "customerComplaints") return jsonResponse(customerComplaints_(body.payload));
     if (body.action === "syncDieMaintenance") return jsonResponse(syncDieMaintenance_(body.payload));
     if (body.action === "backupDieMaintenance") return jsonResponse(backupDieMaintenance_(body.payload));
@@ -929,83 +938,56 @@ if (body.action === "deleteTimeSheetReport") {
     return jsonResponse({ ok: false, error: String(error && error.message ? error.message : error) });
   } finally {
     if (logWrite) bumpLogsCacheVersion_();
+    if (dataWrite) bumpDataCacheVersion_();
   }
 }
 
+// Who is online is short-lived, so it is kept in the script cache: the sheet needed a lock, a rewrite and row deletes
+// every 45 seconds per open screen. Two heartbeats at the same instant can miss one another; the next one adds it back.
+const ONLINE_USERS_CACHE_KEY_ = "online_users_v1";
 function onlineUserHeartbeat(payload) {
   const clientId = String(payload.clientId || "").trim();
   if (!clientId) {
     throw new Error("clientId is required");
   }
   const now = new Date();
-  const sheet = ensureSheet(ONLINE_USER_SHEET, ONLINE_USER_HEADERS);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(5000);
-  try {
-    const values = sheet.getDataRange().getValues();
-    let rowIndex = -1;
-    for (let index = 1; index < values.length; index += 1) {
-      if (String(values[index][0] || "") === clientId) {
-        rowIndex = index + 1;
-        break;
-      }
-    }
-    const row = [
-      clientId,
-      String(payload.username || "").trim(),
-      String(payload.displayName || "").trim(),
-      String(payload.role || "").trim(),
-      now.toISOString(),
-      String(payload.userAgent || "").slice(0, 180),
-    ];
-    if (rowIndex > 0) {
-      sheet.getRange(rowIndex, 1, 1, ONLINE_USER_HEADERS.length).setValues([row]);
-    } else {
-      sheet.appendRow(row);
-    }
-    return pruneAndReadOnlineUsers(sheet, now);
-  } finally {
-    lock.releaseLock();
-  }
+  const users = readOnlineUsers_(now).filter(function(user) { return user.clientId !== clientId; });
+  users.push({
+    clientId: clientId.slice(0, 120),
+    username: String(payload.username || "").trim().slice(0, 120),
+    displayName: String(payload.displayName || "").trim().slice(0, 120),
+    role: String(payload.role || "").trim().slice(0, 40),
+    lastSeenAt: now.toISOString(),
+  });
+  const kept = users.slice(-200);
+  CacheService.getScriptCache().put(ONLINE_USERS_CACHE_KEY_, JSON.stringify(kept), 600);
+  return onlineUsersSummary_(kept, now);
 }
 
-function getOnlineUsersSummary() {
-  const sheet = ensureSheet(ONLINE_USER_SHEET, ONLINE_USER_HEADERS);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(5000);
-  try {
-    return pruneAndReadOnlineUsers(sheet, new Date());
-  } finally {
-    lock.releaseLock();
-  }
+function readOnlineUsers_(now) {
+  let users = [];
+  try { users = JSON.parse(CacheService.getScriptCache().get(ONLINE_USERS_CACHE_KEY_) || "[]"); } catch (error) {}
+  return users.filter(function(user) {
+    const lastSeenAt = parseOnlineUserDate(user.lastSeenAt);
+    return lastSeenAt && now.getTime() - lastSeenAt.getTime() <= ONLINE_USER_ACTIVE_WINDOW_MS;
+  });
 }
 
-function pruneAndReadOnlineUsers(sheet, now) {
-  const rows = sheet.getDataRange().getValues();
-  const activeUsers = [];
-  for (let index = rows.length - 1; index >= 1; index -= 1) {
-    const lastSeenAt = parseOnlineUserDate(rows[index][4]);
-    if (!lastSeenAt || now.getTime() - lastSeenAt.getTime() > ONLINE_USER_ACTIVE_WINDOW_MS) {
-      sheet.deleteRow(index + 1);
-      continue;
-    }
-    activeUsers.push({
-      clientId: String(rows[index][0] || ""),
-      username: String(rows[index][1] || ""),
-      displayName: String(rows[index][2] || ""),
-      role: String(rows[index][3] || ""),
-      lastSeenAt: lastSeenAt.toISOString(),
-    });
-  }
-  activeUsers.sort(function(left, right) {
+function onlineUsersSummary_(users, now) {
+  const sorted = users.slice().sort(function(left, right) {
     return String(right.lastSeenAt || "").localeCompare(String(left.lastSeenAt || ""));
   });
   return {
     activeWindowSeconds: Math.floor(ONLINE_USER_ACTIVE_WINDOW_MS / 1000),
-    onlineCount: activeUsers.length,
+    onlineCount: sorted.length,
     updatedAt: now.toISOString(),
-    users: activeUsers,
+    users: sorted,
   };
+}
+
+function getOnlineUsersSummary() {
+  const now = new Date();
+  return onlineUsersSummary_(readOnlineUsers_(now), now);
 }
 
 function parseOnlineUserDate(value) {
@@ -4985,7 +4967,8 @@ function refreshKpiSheets() {
   const refreshedAt = new Date().toISOString();
   ensureKpiAutoRefreshTrigger();
   const capacityLookup = {};
-  const rawLogs = getLogs(100000);
+  // Reads every log; the dashboard's list is refreshed from the same read.
+  const rawLogs = getLogsCached_(100000, true);
   // The analytics page reads the same logs: refresh its cached summary while they are in memory.
   try { writeProductionDailyCache_(buildProductionDaily_(rawLogs)); } catch (error) { console.error("productionDaily cache refresh failed: " + error); }
   const logs = dedupeKpiLogs(rawLogs, capacityLookup);

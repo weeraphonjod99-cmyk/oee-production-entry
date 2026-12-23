@@ -285,7 +285,7 @@
       layout.querySelector(":scope > #pd-g-target")?.remove();
       GROUPS.forEach((g, i) => { if (!layout.querySelector(`:scope > #${g.id}`)) layout.append(buildGroupTitle(g, i + 1)); });
       const logs = sourceLogs();
-      const sig = [Array.isArray(logs) ? logs.length : -1, logs?.[0]?.id, logs?.[0]?.updatedAt, globalThis.__JRTL_CAPACITY__?.fetchedAt, globalThis.__JRTL_TARGET_REVISION__ || 0, state.date, state.shift].join("|");
+      const sig = [Array.isArray(logs) ? logs.length : -1, logs?.[0]?.id, logs?.[0]?.updatedAt, globalThis.__JRTL_LOGS_REV__ || 0, globalThis.__JRTL_CAPACITY__?.fetchedAt, globalThis.__JRTL_TARGET_REVISION__ || 0, state.date, state.shift].join("|");
       if (force || sig !== state.signature) { state.signature = sig; render(root); }
     } catch (error) {
       console.warn("Production overview could not render", error);
@@ -293,6 +293,8 @@
   };
 
   setInterval(() => { if (!document.hidden) refresh(false); }, 2000);
+  // net-cache.js has just handed the logs to the page: draw without waiting for the next check.
+  window.addEventListener("jrtl-logs-shown", () => [150, 600, 1200].forEach((ms) => setTimeout(() => refresh(false), ms)));
   // Insert the titles quickly when the dashboard opens (watch only the workspace's direct children, which is cheap).
   const workspace = document.querySelector('main.workspace');
   if (workspace) new MutationObserver(() => { if (!document.getElementById('pd-nav')) refresh(false); }).observe(workspace, { childList: true, subtree: false });

@@ -1754,13 +1754,16 @@ function findProductionCapacity(report) {
       partBreakdown: Array.from(partMap.values()).sort((a, b) => a.machine.localeCompare(b.machine, "th") || b.output - a.output)
     };
   }
+  const capturedPhotos = new WeakMap(); // image element → address already noted (innerText is slow, so read it once)
   function captureMachinePhotos() {
     const saved = globalThis.__JRTL_MACHINE_PHOTOS__ || (globalThis.__JRTL_MACHINE_PHOTOS__ = []);
     document.querySelectorAll("button").forEach((button) => {
       const image = button.querySelector("img");
       if (!image) return;
-      const label = String(button.innerText || button.textContent || "").trim().split(/\n/)[0].trim();
       const src = image.currentSrc || image.src;
+      if (!src || !/equipment-images\//i.test(src) || capturedPhotos.get(image) === src) return;
+      const label = String(button.innerText || button.textContent || "").trim().split(/\n/)[0].trim();
+      if (label) capturedPhotos.set(image, src);
       if (!label || !src || !/equipment-images\//i.test(src)) return;
       const normalized = label.toLocaleLowerCase().replace(/[^a-z0-9#]+/g, "");
       const existing = saved.findIndex((item) => item.label.toLocaleLowerCase().replace(/[^a-z0-9#]+/g, "") === normalized);

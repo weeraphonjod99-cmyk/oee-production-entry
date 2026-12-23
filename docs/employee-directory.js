@@ -1,10 +1,6 @@
 (() => {
   "use strict";
 
-  const SOURCE = "https://wachirawit-c8582-default-rtdb.asia-southeast1.firebasedatabase.app";
-  const ACTIVE_ROWS_URL = `${SOURCE}/ppms/employees.json`;
-  const DELETED_IDS_URL = `${SOURCE}/ppms/deletedEmployeeIds.json`;
-  const FORMER_URL = `${SOURCE}/ppms/formerEmployees.json`;
   const RELOAD_AFTER_MS = 5 * 60 * 1000;
   let loadedAt = 0;
   let employees = [];
@@ -77,8 +73,20 @@
   function avatarHtml(employee) {
     const photo = normalizedPhoto(employeePhoto(employee));
     const fallback = makeInitials(employee);
-    return photo ? `<img src="${escapeHtml(photo)}" alt="รูปพนักงาน ${escapeHtml(employeeName(employee))}" loading="lazy" referrerpolicy="no-referrer" data-fallback="${escapeHtml(fallback)}">` : `<span>${escapeHtml(fallback)}</span>`;
+    return photo ? `<img src="${escapeHtml(photo)}" alt="รูปพนักงาน ${escapeHtml(employeeName(employee))}" loading="lazy" referrerpolicy="no-referrer" data-fallback="${escapeHtml(fallback)}">` : `<span${employee.photoKey ? ` data-photo-key="${escapeHtml(employee.photoKey)}" data-alt="รูปพนักงาน ${escapeHtml(employeeName(employee))}"` : ""}>${escapeHtml(fallback)}</span>`;
   }
+
+  // Initials are shown until the picture stored in the person's row has loaded.
+  const photoObserver = "IntersectionObserver" in window ? new IntersectionObserver(entries => entries.forEach(entry => {
+    if (!entry.isIntersecting) return;
+    photoObserver.unobserve(entry.target);
+    window.__JRTL_PERSON_PHOTO__(entry.target.dataset.photoKey).then(source => {
+      if (!source || !entry.target.isConnected) return;
+      const image = document.createElement("img");
+      image.src = source; image.alt = entry.target.dataset.alt || "";
+      entry.target.replaceWith(image);
+    });
+  }), { rootMargin: "200px" }) : null;
 
   function renderOrgChart(rows) {
     const departments = new Map();
@@ -152,17 +160,13 @@
       try { localStorage.setItem("jrtl-employee-view", viewMode); } catch {}
       renderDirectory();
     }));
+    photoObserver?.disconnect();
+    panel.querySelectorAll("[data-photo-key]").forEach(place => photoObserver?.observe(place));
     panel.querySelectorAll(".jed-avatar img, .jed-person-avatar img").forEach(image => image.addEventListener("error", () => {
       const placeholder = document.createElement("span");
       placeholder.textContent = image.dataset.fallback || "พน";
       image.replaceWith(placeholder);
     }, { once: true }));
-  }
-
-  async function fetchJson(url) {
-    const response = await fetch(url, { method: "GET", mode: "cors", credentials: "omit", cache: "no-store" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.json();
   }
 
   async function loadEmployees(force = false, quiet = false) {
@@ -172,11 +176,8 @@
     // A background refresh keeps the list on screen instead of flashing "Loading".
     if (!quiet) renderDirectory();
     try {
-      const [rawEmployees, deletedIds, rawFormer] = await Promise.all([
-        fetchJson(ACTIVE_ROWS_URL),
-        fetchJson(DELETED_IDS_URL).catch(() => []),
-        fetchJson(FORMER_URL).catch(() => ({})),
-      ]);
+      // Read through people-source.js (small summary; pictures stored in a row are loaded when they come on screen).
+      const { employees: rawEmployees, deleted: deletedIds, former: rawFormer } = await window.__JRTL_PEOPLE__(force);
       const deleted = new Set((Array.isArray(deletedIds) ? deletedIds : Object.values(deletedIds || {})).map(value => String(value)));
       // The main app moves a person who resigns into formerEmployees, but a stale device can write the
       // employee row back afterwards. Anyone still listed there as resigned is treated as gone.
@@ -195,6 +196,7 @@
         position: employeePosition(employee),
         department: employeeDepartment(employee),
         photo: employeePhoto(employee),
+        photoKey: !employeePhoto(employee) && employee.hasPhoto ? employee._key : "",
       })).sort((a, b) => a.department.localeCompare(b.department, "th") || a.name.localeCompare(b.name, "th") || a.id.localeCompare(b.id, "en", { numeric: true }));
       loaded = true;
       loadedAt = Date.now();
