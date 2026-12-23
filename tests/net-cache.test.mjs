@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 // Loads docs/net-cache.js with a fake server and a fake Cache storage. Long waits pass at once.
-function page(server, saved = {}) {
+function page(server, saved = {}, now = Date.now) {
   const calls = [], events = [];
   const window = { fetch: async (url, init) => {
     const u = new URL(String(url)), p = Object.fromEntries(u.searchParams);
     calls.push(init?.method === "POST" ? "POST" : [p.action, p.limit, p.rebuild ? "rebuild" : "", p.stamp || ""].join(":"));
     return new Response(JSON.stringify(init?.method === "POST" ? { ok: true } : server(p)));
   }, dispatchEvent: (e) => events.push(e.type), addEventListener() {} };
-  const context = vm.createContext({ window, URL, Response, console, location: { href: "https://x.test/app/" },
+  const context = vm.createContext({ Date: Object.assign(function () {}, { now }), window, URL, Response, console, location: { href: "https://x.test/app/" },
     CustomEvent: class { constructor(type) { this.type = type; } },
     document: { getElementById: () => null, querySelector: () => null },
     setTimeout: (f, ms) => setTimeout(f, ms > 100 ? 1 : ms), clearTimeout,
@@ -40,13 +40,13 @@ test("an unchanged list keeps its identity and is not sent again", async () => {
   assert.equal(await p.window.__jrtlLogs(3000), await p.window.__jrtlLogs(3000));
 });
 
-test("after a save on this page an older list is never handed out", async () => {
+for (const [name, now] of [["", Date.now], [" (same millisecond)", () => 1700000000000]]) test("after a save on this page an older list is never handed out" + name, async () => {
   let written = false, rebuilt = false;
   const p = page((q) => {
     if (written && q.rebuild) rebuilt = true;
     const stamp = rebuilt ? "b" : "a", stale = written && !rebuilt;
     return q.stamp === stamp ? { ok: true, stamp, notModified: true, stale } : { ok: true, stamp, stale, logs: rebuilt ? [{ id: "new" }, { id: "1" }] : [{ id: "1" }] };
-  });
+  }, {}, now);
   await p.window.__jrtlLogs(3000);
   written = true;
   await p.window.fetch("https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec", { method: "POST", body: JSON.stringify({ action: "appendLog" }) });

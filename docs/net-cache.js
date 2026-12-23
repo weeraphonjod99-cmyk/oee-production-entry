@@ -117,7 +117,7 @@
       }
       const justRead = cur && !cur.stale && Date.now() - (cur.syncedAt || 0) < 5000 && cur.freshAt > ownWriteAt;
       const fresh = justRead || await sync();
-      const mustWait = ownWriteAt && limit === SMALL && (cur?.freshAt || 0) < ownWriteAt && Date.now() - ownWriteAt < 15 * 60000;
+      const mustWait = ownWriteAt && limit === SMALL && (cur?.freshAt || 0) <= ownWriteAt && Date.now() - ownWriteAt < 15 * 60000;
       if (!cur || mustWait) await follow(); // nothing to show yet, or the list lacks what was just saved here
       else if (!fresh) void follow();
       if (!cur) throw new Error("เซิร์ฟเวอร์กำลังอ่านข้อมูล โปรดลองใหม่ / The server is still reading the data, please try again");
