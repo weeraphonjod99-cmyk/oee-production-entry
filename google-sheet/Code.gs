@@ -534,6 +534,7 @@ const SHIFT_BLOCK_HEADERS = [
   "startTime", "endTime", "activityCode", "activityLabel", "minutes",
   "productName", "partNo", "step", "machineSpeed", "cavityQty",
   "goodQty", "ngQty", "testQty", "speedTargetQty", "detail", "entryUser", "submittedAt",
+  "toolingNo", // new columns go last: ensureSheet then only adds the header
 ];
 const SHIFT_BLOCK_NUMBER_HEADERS = ["minutes", "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty", "speedTargetQty"];
 const SHIFT_BLOCK_CODE_LABELS = {
@@ -1254,6 +1255,7 @@ function appendShiftBlockRows_(submissionId, log, rows) {
       item.productName || String(log.productName || ""), item.partNo || String(log.partNo || ""), String(log.step || "-"),
       item.machineSpeed || Number(log.machineSpeed || 0), cavity,
       item.goodQty, item.ngQty, item.testQty, speedTarget, item.detail, String(log.entryUser || ""), String(log.submittedAt || ""),
+      String(log.toolingNo || "").trim(),
     ];
   });
   const first = sheet.getLastRow() + 1;
@@ -6469,9 +6471,17 @@ function openWorkbook_() {
 function migrateHeaders(sheet, headers) {
   const lastRow = sheet.getLastRow();
   const lastColumn = Math.max(sheet.getLastColumn(), headers.length);
+  if (sheet.getMaxColumns && sheet.getMaxColumns() < lastColumn) sheet.insertColumnsAfter(sheet.getMaxColumns(), lastColumn - sheet.getMaxColumns());
   const current = sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map(String);
   const isCurrent = headers.every((header, index) => current[index] === header);
   if (isCurrent) return;
+
+  // Only new columns at the end: add their headers and leave every row as it is.
+  const used = current.filter(String).length;
+  if (used && used < headers.length && headers.every((header, index) => (current[index] || "") === (index < used ? header : ""))) {
+    sheet.getRange(1, used + 1, 1, headers.length - used).setValues([headers.slice(used)]);
+    return;
+  }
 
   const data = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, lastColumn).getValues() : [];
   const rebuilt = data.map((row) => headers.map((header) => {
@@ -7253,10 +7263,14 @@ function getToolingRegistryByPart_() {
   const rows = toolingRegistryRows_();
   rows.forEach(function(r) {
     const toolingNo = String(r.toolingNo || "").trim();
-    const key = toolingPartKey_(r.partNo);
-    if (!toolingNo || !key) return;
-    const list = registry[key] || (registry[key] = []);
-    if (list.indexOf(toolingNo) < 0) list.push(toolingNo);
+    if (!toolingNo) return;
+    // One mold can make several parts, written "A&B" or "A/B": it is offered for each of them.
+    const keys = [toolingPartKey_(r.partNo)];
+    String(r.partNo || "").split(/[&\/,\n]+/).map(toolingPartKey_).forEach(function(k) { if (k.length >= 6 && keys.indexOf(k) < 0) keys.push(k); });
+    keys.filter(Boolean).forEach(function(key) {
+      const list = registry[key] || (registry[key] = []);
+      if (list.indexOf(toolingNo) < 0) list.push(toolingNo);
+    });
   });
   return registry;
 }

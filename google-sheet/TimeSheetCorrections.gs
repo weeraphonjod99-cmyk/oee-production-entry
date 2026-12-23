@@ -65,6 +65,9 @@ function updateTimeSheetSubmissionInPlace_(p) {
     log.timeSlots = Number(log.minutesPerSlot) > 0 ? roundNumber(log.workMinutes / Number(log.minutesPerSlot)) : log.timeSlots;
     log.machineSpeed = Number(p.machineSpeed || log.machineSpeed); log.productName = String(p.productName || log.productName);
     if (Number(p.cavityQty) > 0) log.cavityQty = Number(p.cavityQty); // a corrected cavity reaches the OEE row
+    // A corrected mold reaches the OEE row; an unchanged one must not replace the mold of a later round of the shift.
+    var mold = String(p.toolingNo || '').trim();
+    if (mold && partSpellingKey_(mold) !== partSpellingKey_(submissionToolingNo_(id))) log.toolingNo = mold;
     log.entryUser = String(p.entryUser); log.updatedAt = new Date().toISOString();
     var changed = Object.assign({}, p, { submittedAt: new Date().toISOString() });
     old.slice().reverse().forEach(function(x) { timeSheet.deleteRow(x.row); });

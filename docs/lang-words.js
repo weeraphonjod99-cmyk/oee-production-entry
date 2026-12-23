@@ -1777,4 +1777,9 @@ Die No. / Part No. / ชื่อชิ้นงาน => Die No. / Part No. / p
 กำลังแสดงกะย้อนหลัง => Showing an earlier shift => 正在显示较早班次
 ส่งแล้ว => Sent => 已提交
 ช่วง => blocks => 时段
+— เลือกแม่พิมพ์ => — Choose mold — => — 选择模具 —
+เลือกแม่พิมพ์ => Choose mold => 选择模具
+พิมพ์เลขเอง => Type another => 手动输入
+ทะเบียน => Register => 台账
+ล่าสุด => Last => 最近
 `;
