@@ -1247,6 +1247,16 @@
     for (const id of ["part", "speed"]) $(id).addEventListener("change", () => { blocks.forEach((b) => { if (!isDirty(b)) b.rows = [newRow(b)]; }); saveDraft(); renderBlocks(); });
     $("clear-shift").addEventListener("click", clearShift); $("clear-auth-submit").addEventListener("click", reauth);
     window.addEventListener("beforeunload", saveDraft);
+    // Back: the page the operator came from; opened in its own tab or from a scanned link, the main page.
+    $("back-link").addEventListener("click", (e) => {
+      saveDraft();
+      let from = ""; try { from = new URL(document.referrer).origin; } catch {}
+      if (from !== location.origin || history.length < 2 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      const stay = setTimeout(() => { location.href = $("back-link").href; }, 800);
+      window.addEventListener("pagehide", () => clearTimeout(stay), { once: true });
+      history.back();
+    });
     const askedShift = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "") || params.get("shift") === "day" || params.get("shift") === "night";
     renderShiftBar();
     void loadMachineData().then(() => { loadDraft(); renderAll(); return Promise.all([loadSent(), checkPreviousShift(!askedShift).catch(() => renderShiftBar())]); }).then(() => { if (params.get("report") === "1") void printReport(); });
