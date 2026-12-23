@@ -120,12 +120,12 @@
     document.head.append(style);
   }
 
-  async function load(force = false) {
+  async function load(force = false, quiet = false) {
     if (document.documentElement.classList.contains("jrtl-employee")) return; // not shown to employee sign-ins
     if (state === "loading" && !force) return;
     state = "loading";
     error = "";
-    render();
+    if (!quiet) render();
     try {
       const source = await window.__JRTL_PEOPLE__(force);
       const rawEmployees = source.employees, rawDeleted = source.deleted, rawFormer = source.former, rawHistory = source.formerHistory;
@@ -315,6 +315,25 @@
       }
     }
   }
+
+  // A dashboard left open re-reads the people system every 30 minutes, so the headcount follows it day by day.
+  // Also after an administrator deletes or restores a person on the Employees page.
+  const REFRESH_MS = 30 * 60 * 1000;
+  let loadedAt = 0;
+  async function refresh() {
+    if (state !== "ready" && state !== "error") return;
+    const before = { state, people, lastUpdated, error };
+    loadedAt = Date.now();
+    await load(false, true);
+    if (state === "error" && before.state === "ready") { ({ state, people, lastUpdated, error } = before); render(); }
+  }
+  const keepFresh = () => {
+    if (state === "ready" && !loadedAt) loadedAt = Date.now();
+    if (!document.hidden && loadedAt && Date.now() - loadedAt >= REFRESH_MS && document.querySelector(".jrtl-employee-count")) void refresh();
+  };
+  setInterval(keepFresh, 60 * 1000);
+  document.addEventListener("visibilitychange", keepFresh);
+  window.addEventListener("jrtl-people-changed", () => void refresh());
 
   let mountQueued = false;
   const scheduleMount = () => {

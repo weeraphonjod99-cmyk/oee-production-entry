@@ -34,3 +34,32 @@
 .jed-tier-top .jed-tier-label span{color:#d5e7f7}
 .jed-tier-6 .jed-person{width:190px}
 @media(max-width:640px){.jed-view{display:flex;grid-column:1/-1;width:100%;height:40px;align-self:end}.jed-view button{flex:1}.jed-person,.jed-tier-top .jed-person,.jed-tier-6 .jed-person{width:100%}}
+
+/* Delete and restore (administrators). */
+.jed-card,.jed-person{position:relative}
+.jrtl-employee-directory .jed-delete{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:32px;height:32px;min-height:0;margin:0;padding:0;border:1px solid #e6c3bf;border-radius:8px;background:#fff;color:#a93a2c;font-size:14px;line-height:1;cursor:pointer}
+.jrtl-employee-directory .jed-delete:hover,.jrtl-employee-directory .jed-delete:focus-visible{background:#fbe5e1;border-color:#a93a2c;outline:none}
+.jrtl-employee-directory .jed-person .jed-delete{top:auto;bottom:4px}
+.jed-person:has(.jed-delete) :is(p,small){padding-right:30px}
+.jed-card:has(.jed-delete) h3{padding-right:34px}
+.jrtl-employee-directory .jed-deleted{height:38px;min-height:0;margin:0;padding:0 14px;border:1px solid #cbdbe9;border-radius:8px;background:#fff;color:#3f6688;font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+.jed-dialog{width:min(520px,calc(100vw - 24px));max-height:85vh;box-sizing:border-box;margin:auto;padding:20px;border:0;border-radius:14px;color:#163b60;font-family:inherit;box-shadow:0 20px 60px #0b2a4a55}
+.jed-dialog::backdrop{background:#0b2a4a80}
+.jed-dialog h2{margin:0 0 12px;font-size:18px}
+.jed-dialog p{margin:0 0 12px;font-size:13.5px;line-height:1.55}
+.jed-dialog .jed-dialog-person{display:grid;gap:2px;padding:10px 12px;border-radius:10px;background:#eef5fb}
+.jed-dialog-person b{font-size:16px}
+.jed-dialog fieldset{display:grid;gap:8px;margin:0 0 12px;padding:10px 12px;border:1px solid #cbdbe9;border-radius:10px}
+.jed-dialog legend{padding:0 4px;font-size:12.5px;font-weight:700}
+.jed-dialog label{display:grid;gap:3px;font-size:12px}
+.jed-dialog input{height:40px;box-sizing:border-box;padding:0 10px;border:1px solid #b9d1e9;border-radius:8px;font:inherit;font-size:16px}
+.jed-dialog ul{display:grid;gap:8px;margin:0 0 12px;padding:0;list-style:none}
+.jed-dialog li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid #d6e5f1;border-radius:10px}
+.jed-dialog li small{display:block;color:#5f7a92;font-size:11.5px}
+.jed-dialog button{min-height:40px;padding:0 16px;border:1px solid #b9d1e9;border-radius:8px;background:#fff;color:#17466f;font:inherit;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer}
+.jed-dialog button.danger{border-color:#a93a2c;background:#a93a2c;color:#fff}
+.jed-dialog button:disabled{opacity:.55;cursor:default}
+.jed-dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+.jed-dialog .jed-dialog-status{min-height:1.2em;color:#a93a2c;font-weight:700}
+/* The dashboard section bar stays on the dashboard, not over the employee list. */
+.jrtl-directory-open #pd-nav{visibility:hidden}

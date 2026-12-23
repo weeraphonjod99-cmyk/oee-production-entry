@@ -249,7 +249,7 @@ function getSortingRoster_(params) {
     if (Array.isArray(raw)) return raw.filter(function(x) { return x && typeof x === "object"; });
     return Object.keys(raw || {}).map(function(k) { const v = raw[k]; if (v && typeof v === "object" && v.id == null) v.id = k; return v; }).filter(function(x) { return x && typeof x === "object"; });
   };
-  const roster = buildSortingRoster_(rows(fetchJson("/employees.json")), rows(fetchJson("/formerEmployees.json")), fetchJson("/deletedEmployeeIds.json"));
+  const roster = buildSortingRoster_(rows(fetchJson("/employees.json")), rows(fetchJson("/formerEmployees.json")), peopleDeletedIds_(fetchJson("/deletedEmployeeIds.json")));
   const result = { people: roster, fetchedAt: new Date().toISOString() };
   try { cache.put(key, JSON.stringify(result), 300); } catch (ignore) {}
   return result;
@@ -390,7 +390,7 @@ function getStaffRoster_(params) {
     if (Array.isArray(raw)) return raw.filter(function(x) { return x && typeof x === "object"; });
     return Object.keys(raw || {}).map(function(k) { const v = raw[k]; if (v && typeof v === "object" && v.id == null) v.id = k; return v; }).filter(function(x) { return x && typeof x === "object"; });
   };
-  const people = buildStaffRoster_(rows(fetchJson("/employees.json")), rows(fetchJson("/formerEmployees.json")), fetchJson("/deletedEmployeeIds.json"));
+  const people = buildStaffRoster_(rows(fetchJson("/employees.json")), rows(fetchJson("/formerEmployees.json")), peopleDeletedIds_(fetchJson("/deletedEmployeeIds.json")));
   const result = { people: people, fetchedAt: new Date().toISOString() };
   try { cachePutLarge_(key, JSON.stringify(result), 300); } catch (ignore) {}
   return result;
@@ -448,9 +448,11 @@ function getPeopleSummary_(params) {
     if (res.getResponseCode() !== 200) throw new Error("People system HTTP " + res.getResponseCode());
     return JSON.parse(res.getContentText() || "null");
   };
+  const hidden = hiddenEmployeeRows_(hiddenEmployeeSheet_(false));
   const result = {
     employees: slimPeopleRows_(read("/employees.json"), PEOPLE_SUMMARY_FIELDS_, true),
-    deleted: read("/deletedEmployeeIds.json") || [],
+    deleted: peopleDeletedIds_(read("/deletedEmployeeIds.json"), hidden),
+    hidden: publicHiddenEmployees_(hidden),
     former: slimPeopleRows_(read("/formerEmployees.json"), PEOPLE_FORMER_FIELDS_, false),
     formerHistory: slimPeopleRows_(read("/formerEmployeeHistory.json"), PEOPLE_FORMER_FIELDS_, false),
     fetchedAt: new Date().toISOString(),

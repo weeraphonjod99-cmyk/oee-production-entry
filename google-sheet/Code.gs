@@ -868,6 +868,7 @@ function doPost(e) {
     if (body.action === "saveSparePartPhotos") return jsonResponse({ ok: true, part: saveSparePartPhotos_(body.payload || {}) });
     if (body.action === "importSpareMoves") return jsonResponse(Object.assign({ ok: true }, importSpareMoves_(body.payload || {})));
     if (body.action === "importSpareParts") return jsonResponse(Object.assign({ ok: true }, importSpareParts_(body.payload || {})));
+    if (body.action === "setEmployeeHidden") return jsonResponse({ ok: true, hidden: setEmployeeHidden_(body.payload || {}) });
     if (body.action === "saveStopPhoto") return jsonResponse({ ok: true, photo: saveStopPhoto_(body.payload || {}) });
     if (body.action === "saveRepairRecord") return jsonResponse({ ok: true, record: saveRepairRecord_(body.payload || {}) });
     if (body.action === "appendLog") {
