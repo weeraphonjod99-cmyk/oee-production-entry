@@ -85,3 +85,11 @@ test("a sheet error never breaks the save", () => {
   app.console = { error: (m) => errors.push(m) };
   assert.doesNotThrow(() => app.recordToolingShots_("s1", log));
 });
+
+test("an edit that removes the mold on purpose stops counting it", () => {
+  const { app, sheet } = backend();
+  app.recordToolingShots_("s1", log);
+  assert.equal(sheet.rows.length, 2);
+  app.recordToolingShots_("s1", { ...log, toolingNo: "", toolingCleared: true }, true);
+  assert.equal(sheet.rows.length, 1);
+});

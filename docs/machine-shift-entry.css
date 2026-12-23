@@ -236,6 +236,4 @@ table.sent .photo-add{min-height:34px;padding:4px 10px;font-size:12px}
 .top>div:first-child{flex:1 1 0;min-width:0}
 .back-btn{flex:none;min-height:44px;white-space:nowrap}
 .top-actions{flex-basis:100%}
-/* Mold (Tooling No.) of a row; amber while the employee still has to choose */
-.f-mold.need select{border-color:#e69500;background:#fff8ea}
 .sent-mold b{color:var(--ink)}

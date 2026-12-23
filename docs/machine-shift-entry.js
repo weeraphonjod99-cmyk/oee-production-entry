@@ -134,7 +134,7 @@
     (p?.registeredTooling || []).forEach((t) => add(main, t, { registered: true }));
     return { main, other };
   }
-  // The mold this shift ran for the part just before this row, else the only mold known for it, else "" (the employee chooses).
+  // The mold this shift ran for the part just before this row, else the only mold known for it, else "". Always optional: welding and similar jobs have no mold.
   function moldOf(r) {
     if (r.tooling !== undefined) return clean(r.tooling);
     const part = clean(r.partNo); if (!part) return "";
@@ -147,8 +147,6 @@
     const { main } = moldOptions(part, step);
     return main.length === 1 ? main[0].no : "";
   }
-  // Several molds and none chosen. A round sent before this field existed may stay without one.
-  const moldMissing = (r) => { if (r.code !== "A" || !clean(r.partNo) || moldOf(r) || (r.orig && r.tooling !== undefined)) return false; return moldOptions(r.partNo, stepOf(r)).main.length > 1; };
   const lastJob = () => {
     const draft = (blocks || []).flatMap((b) => b.rows).filter((r) => r.code === "A" && clean(r.partNo) && (r.good !== "" || r.ng !== "" || r.test !== "")).pop();
     if (draft) return { partNo: clean(draft.partNo), step: stepOf(draft), speed: clean(draft.speed), cavity: clean(draft.cavity) };
@@ -294,7 +292,6 @@
       if (r.code === "A") {
         if (!clean(r.partNo) && !clean(blk.editing?.partNo)) errors.push(`รายการ ${n + 1}: ผลิตงาน (A) ต้องมี Part No. / Row ${n + 1}: production (A) needs a Part No.`);
         if (!(num(r.speed) > 0)) errors.push(`รายการ ${n + 1}: ผลิตงาน (A) ต้องมีความเร็ว / Row ${n + 1}: production (A) needs a speed`);
-        if (moldMissing(r)) errors.push(`รายการ ${n + 1}: เลือกเลขแม่พิมพ์ งานนี้มีหลายแม่พิมพ์ / Row ${n + 1}: choose the mold, this job has several molds`);
       }
       for (const k of ["good", "ng", "test"]) { const v = r[k]; if (v !== "" && (!Number.isInteger(Number(v)) || Number(v) < 0)) errors.push(`รายการ ${n + 1}: ยอดต้องเป็นจำนวนเต็มไม่ติดลบ / Row ${n + 1}: quantities must be whole numbers ≥ 0`); }
       if (r.code !== "A" && (num(r.good) || num(r.ng))) errors.push(`รายการ ${n + 1}: ใส่ยอดได้เฉพาะรหัส A ผลิตงาน / Row ${n + 1}: only code A can have output`);
@@ -302,7 +299,7 @@
     });
     // One sent round belongs to one mold (its shots are counted per mold).
     if (blk.editing) {
-      const molds = new Set(blk.rows.filter((r) => r.code === "A" && jobKey(r.partNo) === jobKey(blk.editing.partNo)).map((r) => pKey(moldOf(r))));
+      const molds = new Set(blk.rows.filter((r) => r.code === "A" && jobKey(r.partNo) === jobKey(blk.editing.partNo)).map((r) => pKey(moldOf(r))).filter(Boolean));
       if (molds.size > 1) errors.push("รอบที่แก้ไขใช้ได้แม่พิมพ์เดียว ให้บันทึกรอบนี้ก่อน แล้วเพิ่มอีกแม่พิมพ์เป็นรอบใหม่ / An edited round can have one mold only: save it first, then add the other mold as a new round");
     }
     // Do not overlap activities that were already sent for this block (unless we are editing that submission).
@@ -393,7 +390,7 @@
     const pk = (v) => String(v || "").toUpperCase().replace(/[^0-9A-Z\u0E00-\u0E7F]/g, "");
     const ed = blk.editing && blk.editing.id === id && pk(blk.editing.partNo) === pk(g.partNo) ? blk.editing : null;
     const spec = { ...jobSpec(g.partNo), ...(ed ? { step: ed.step || "-", ...(ed.cavity ? { cavity: ed.cavity } : {}), ...(realName(ed.productName, g.partNo) ? { productName: ed.productName } : {}) } : {}) };
-    const { productName } = spec, toolingNo = clean(g.tooling);
+    const { productName } = spec, toolingNo = clean(g.tooling), toolingCleared = !!ed && !!ed.toolingNo && !toolingNo;
     const step = clean(g.step) || spec.step || "-";
     const rows = [...g.rows].sort((a, b) => toShift(a.start) - toShift(b.start));
     const mins = (r) => toShiftEnd(r.end) - toShift(r.start);
@@ -410,7 +407,7 @@
         ...rows.map((r) => `${r.start}–${r.end} | ${r.code} ${LABEL[r.code]} | ${mins(r)} นาที | ${productName} / ${g.partNo} · ${r.speed || g.speed} ชิ้น/นาที | ดี ${q(r, "good")} · NG ${q(r, "ng")}${qmap.get(r.id)?.cum && r.good !== "" ? ` (สะสม / total ${num(r.good)})` : ""}${clean(r.detail) ? ` | ${clean(r.detail)}` : ""}`),
         `รวม ${total} นาที · A ${totals.A} นาที · หยุด ${total - totals.A} นาที`].join("\n"),
       date: h.date, shift: h.shift, shiftStartAt: `${h.date}T${h.shift === "night" ? "20:00" : "08:00"}:00+07:00`, shiftEndAt: h.shift === "night" ? `${nextDate}T08:00:00+07:00` : `${h.date}T20:00:00+07:00`,
-      machineId, machineName, productName, partNo: g.partNo, step, toolingNo, materialOfProduction: h.material,
+      machineId, machineName, productName, partNo: g.partNo, step, toolingNo, ...(toolingCleared ? { toolingCleared } : {}), materialOfProduction: h.material,
       workMinutes: total, timeSlots: Math.round(total / 5), minutesPerSlot: 5, normalMinutes: totals.A, machineSpeed: g.speed, cavityQty: num(g.cavity) || spec.cavity,
       goodQty: rows.reduce((a, r) => a + q(r, "good"), 0), ngQty: rows.reduce((a, r) => a + q(r, "ng"), 0), testQty: rows.reduce((a, r) => a + q(r, "test"), 0),
       note: "", createdAt: now.toISOString(), updatedAt: now.toISOString(), source: "google-sheet",
@@ -465,7 +462,7 @@
       // A changed Part No. (or Step) moves the sent round to that part: the first job of the slot takes its place.
       if (!hits.length && groups.length) hits.push(groups[0]);
       const partNo = same(hits[0].partNo) ? blk.editing.partNo || hits[0].partNo : hits[0].partNo;
-      edit = { ...hits[0], partNo, rows: hits.flatMap((g) => g.rows).map((r) => ({ ...r, partNo })) };
+      edit = { ...hits[0], partNo, tooling: hits.map((g) => clean(g.tooling)).find(Boolean) || "", rows: hits.flatMap((g) => g.rows).map((r) => ({ ...r, partNo })) };
       fresh = groups.filter((g) => !hits.includes(g));
     }
     // Keep the same submission IDs across retries so a resend is never counted twice.
@@ -627,12 +624,12 @@
   const OTHER_MOLD = "__other";
   function moldHtml(r, disabled) {
     const { main, other } = moldOptions(r.partNo, stepOf(r)), val = moldOf(r), all = [...main, ...other];
-    const label = `<span>เลขแม่พิมพ์ / Mold No.</span>`, need = moldMissing(r) ? " need" : "";
+    const label = `<span>เลขแม่พิมพ์ (ถ้ามี) / Mold No. (if any)</span>`;
     if (r.moldTyped || !all.length) return `<label class="f f-mold">${label}<input data-k="tooling" value="${esc(val)}" maxlength="60" placeholder="เช่น D23.TL.138" autocomplete="off"${disabled}></label>`;
     const hit = all.find((o) => pKey(o.no) === pKey(val));
     const note = (o) => o.registered ? " · ทะเบียน / Register" : o.step ? ` · Step ${o.step}` : o.last ? ` · ล่าสุด / Last ${dateLabel(o.last)}` : "";
     const opt = (o) => `<option value="${esc(o.no)}"${o === hit ? " selected" : ""}>${esc(o.no)}${esc(note(o))}</option>`;
-    return `<label class="f f-mold${need}">${label}<select data-k="tooling"${disabled}><option value="">— เลือกแม่พิมพ์ / Choose mold —</option>${val && !hit ? `<option value="${esc(val)}" selected>${esc(val)}</option>` : ""}${all.map(opt).join("")}<option value="${OTHER_MOLD}">พิมพ์เลขเอง / Type another</option></select></label>`;
+    return `<label class="f f-mold">${label}<select data-k="tooling"${disabled}><option value="">— ไม่ระบุ / None —</option>${val && !hit ? `<option value="${esc(val)}" selected>${esc(val)}</option>` : ""}${all.map(opt).join("")}<option value="${OTHER_MOLD}">พิมพ์เลขเอง / Type another</option></select></label>`;
   }
   const paintMold = (rowEl, r, off) => { const el = rowEl?.querySelector(".f-mold"); if (el && r) el.outerHTML = moldHtml(r, off ? " disabled" : ""); };
   // The machine's molds arrived (or changed): redraw the lists, except one being used.
