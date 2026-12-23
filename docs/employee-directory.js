@@ -3,6 +3,7 @@
 
   const RELOAD_AFTER_MS = 5 * 60 * 1000;
   let loadedAt = 0;
+  let hidden = []; // people an administrator deleted here (they stay in the source system)
   let employees = [];
   let loaded = false;
   let loading = false;
@@ -105,8 +106,8 @@
 
     return `<div class="jed-org">${blocks.map(block => {
       const head = block.tiers[block.top]?.[0];
-      const tierRows = block.tiers.map((list, index) => list.length ? `<div class="jed-tier jed-tier-${index}${index === block.top ? " jed-tier-top" : ""}"><div class="jed-tier-label"><b>${escapeHtml(TIERS[index].th)}</b><span>${escapeHtml(TIERS[index].en)} · ${list.length} คน</span></div><div class="jed-tier-people">${list.map(employee => `<article class="jed-person" title="${escapeHtml(`${employee.name} · ${employee.position} · ${employee.id}`)}"><div class="jed-person-avatar">${avatarHtml(employee)}</div><div><h4>${escapeHtml(employee.name)}</h4><p>${escapeHtml(employee.position)}</p><small>${escapeHtml(employee.id)}</small></div></article>`).join("")}</div></div>` : "").join("");
-      return `<details class="jed-dept" open><summary><span class="jed-dept-name">${escapeHtml(block.department)}</span><span class="jed-dept-meta">${block.members.length.toLocaleString("th-TH")} คน${head && block.top < TIERS.length - 1 ? ` · หัวหน้าสูงสุด: ${escapeHtml(head.name)} (${escapeHtml(head.position)})` : ""}</span></summary><div class="jed-dept-body">${tierRows}</div></details>`;
+      const tierRows = block.tiers.map((list, index) => list.length ? `<div class="jed-tier jed-tier-${index}${index === block.top ? " jed-tier-top" : ""}"><div class="jed-tier-label"><b>${escapeHtml(TIERS[index].th)}</b><span>${escapeHtml(TIERS[index].en)} · ${list.length} คน / people</span></div><div class="jed-tier-people">${list.map(employee => `<article class="jed-person" title="${escapeHtml(`${employee.name} · ${employee.position} · ${employee.id}`)}"><div class="jed-person-avatar">${avatarHtml(employee)}</div><div><h4>${escapeHtml(employee.name)}</h4><p>${escapeHtml(employee.position)}</p><small>${escapeHtml(employee.id)}</small></div>${deleteButton(employee)}</article>`).join("")}</div></div>` : "").join("");
+      return `<details class="jed-dept" open><summary><span class="jed-dept-name">${escapeHtml(block.department)}</span><span class="jed-dept-meta">${block.members.length.toLocaleString("th-TH")} คน / people${head && block.top < TIERS.length - 1 ? ` · หัวหน้าสูงสุด / Head: ${escapeHtml(head.name)} (${escapeHtml(head.position)})` : ""}</span></summary><div class="jed-dept-body">${tierRows}</div></details>`;
     }).join("")}</div>`;
   }
 
@@ -122,6 +123,69 @@
     });
   }
 
+  // ---- delete / restore (administrators) ----
+  const session = () => { try { return JSON.parse(localStorage.getItem("oee-production-session-v1") || "null"); } catch { return null; } };
+  const isAdmin = () => session()?.role === "admin";
+  const liveToken = () => {
+    const token = session()?.dieSyncToken;
+    try { return JSON.parse(atob(token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"))).e > Date.now() ? token : ""; } catch { return ""; }
+  };
+  const deleteButton = employee => isAdmin() ? `<button type="button" class="jed-delete" data-delete-id="${escapeHtml(employee.id)}" title="ลบ / Delete" aria-label="ลบ ${escapeHtml(employee.name)} / Delete">🗑</button>` : "";
+
+  // One dialog for both: confirm a deletion, or list the deleted people to put them back.
+  function openPeopleDialog(employee) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "jed-dialog";
+    let busy = false, message = "", needLogin = !liveToken();
+    const draw = () => {
+      const login = needLogin ? `<fieldset><legend>ยืนยันสิทธิ์ผู้ดูแล / Administrator sign-in</legend><label>ชื่อผู้ใช้ / Username<input name="user" autocomplete="username" value="${escapeHtml(session()?.username || "")}"></label><label>รหัสผ่าน / Password<input name="password" type="password" autocomplete="current-password"></label></fieldset>` : "";
+      const off = busy ? " disabled" : "";
+      dialog.innerHTML = `<form method="dialog">${employee
+        ? `<h2>ลบพนักงาน / Delete employee</h2><p class="jed-dialog-person"><b>${escapeHtml(employee.name)}</b><span>${escapeHtml(employee.id)} · ${escapeHtml(employee.position)} · ${escapeHtml(employee.department)}</span></p>
+           <p>คนนี้จะหายจากรายชื่อ จำนวนพนักงาน และใช้รหัสเข้าระบบนี้ไม่ได้ ข้อมูลในเว็บต้นทางไม่ถูกลบ และกู้คืนได้ / Removed from the list, the headcount and sign-in here. The source website is not changed, and you can restore them.</p>`
+        : `<h2>พนักงานที่ลบ / Deleted employees</h2>${hidden.length ? `<ul>${hidden.map(person => `<li><span><b>${escapeHtml(person.name || person.id)}</b><small>${escapeHtml(person.id)} · ${escapeHtml(person.department)} · ลบเมื่อ / Deleted ${escapeHtml(person.deletedAt)} (${escapeHtml(person.deletedBy)})</small></span><button type="button" data-restore="${escapeHtml(person.id)}"${off}>กู้คืน / Restore</button></li>`).join("")}</ul>` : `<p>ไม่มีรายชื่อที่ลบ / No deleted employees</p>`}`}
+        ${employee || hidden.length ? login : ""}<p class="jed-dialog-status" role="status">${escapeHtml(message)}</p>
+        <div class="jed-dialog-actions"><button type="button" data-close${off}>${employee ? "ยกเลิก / Cancel" : "ปิด / Close"}</button>${employee ? `<button type="button" class="danger" data-confirm${off}>${busy ? "กำลังลบ… / Deleting…" : "ลบ / Delete"}</button>` : ""}</div></form>`;
+    };
+    const run = async (person, hide) => {
+      const user = dialog.querySelector('[name="user"]')?.value.trim().toLowerCase(), password = dialog.querySelector('[name="password"]')?.value;
+      if (needLogin && (!user || !password)) { message = "กรอกชื่อผู้ใช้และรหัสผ่านผู้ดูแล / Enter the administrator username and password"; draw(); return; }
+      busy = true; message = hide ? "" : "กำลังกู้คืน… / Restoring…"; draw();
+      try {
+        if (needLogin) {
+          const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(password));
+          const passwordHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+          const signedIn = await window.__JRTL_ADMIN_SIGN_IN__(user, passwordHash);
+          localStorage.setItem("oee-production-session-v1", JSON.stringify(signedIn));
+          needLogin = false;
+        }
+        hidden = await window.__JRTL_SET_EMPLOYEE_HIDDEN__(liveToken(), person, hide);
+        if (hide) employees = employees.filter(item => item.id !== person.id);
+        busy = false; message = hide ? "" : `กู้คืน ${person.name || person.id} แล้ว / Restored`;
+        renderDirectory();
+        window.dispatchEvent(new Event("jrtl-people-changed"));
+        if (hide) dialog.close(); else { draw(); }
+        // Restored: the person's details come back from the source.
+        void loadEmployees(true, true);
+      } catch (error) {
+        busy = false;
+        if (/SYNC_LOGIN_REQUIRED/.test(error?.message || "")) { needLogin = true; message = "สิทธิ์หมดอายุ กรุณาเข้าสู่ระบบผู้ดูแลอีกครั้ง / Sign-in expired, please sign in again"; }
+        else message = `${hide ? "ลบไม่สำเร็จ / Not deleted" : "กู้คืนไม่สำเร็จ / Not restored"}: ${error?.name === "AbortError" || error?.name === "TypeError" ? "เชื่อมต่อไม่ได้ / No connection" : error?.message || ""}`;
+        draw();
+      }
+    };
+    dialog.addEventListener("click", event => {
+      if (event.target.closest("[data-close]")) dialog.close();
+      else if (event.target.closest("[data-confirm]")) void run(employee, true);
+      else { const button = event.target.closest("[data-restore]"); const person = button && hidden.find(item => item.id === button.dataset.restore); if (person) void run(person, false); }
+    });
+    // Enter in the password box confirms the deletion instead of closing the dialog.
+    dialog.addEventListener("submit", event => { event.preventDefault(); if (employee && !busy) void run(employee, true); });
+    dialog.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+    dialog.addEventListener("close", () => dialog.remove());
+    draw(); document.body.append(dialog); dialog.showModal();
+  }
+
   function renderDirectory() {
     const panel = document.querySelector(".jrtl-employee-directory");
     if (!panel) return;
@@ -130,16 +194,16 @@
     const groupOptions = Object.entries(GROUP_FILTERS).map(([key, group]) =>
       `<option value="group:${key}" ${departmentFilter === "group:" + key ? "selected" : ""}>${escapeHtml(group.label)}</option>`
     ).join("");
-    const departmentOptions = [`<option value="">ทุกแผนก</option>`, `<optgroup label="กลุ่มตามกราฟกำลังพล">${groupOptions}</optgroup>`, ...departments.map(department =>
+    const departmentOptions = [`<option value="">ทุกแผนก / All</option>`, `<optgroup label="กลุ่มตามกราฟกำลังพล / Manpower groups">${groupOptions}</optgroup>`, ...departments.map(department =>
       `<option value="${escapeHtml(department)}" ${department === departmentFilter ? "selected" : ""}>${escapeHtml(department)}</option>`
     )].join("");
     const cards = viewMode === "org" ? "" : rows.map(employee => {
       const name = employeeName(employee);
       const englishName = employeeEnglishName(employee);
-      return `<article class="jed-card"><div class="jed-avatar">${avatarHtml(employee)}</div><div class="jed-identity"><h3>${escapeHtml(name)}</h3>${englishName ? `<p class="jed-english-name">${escapeHtml(englishName)}</p>` : ""}<p class="jed-employee-id"><span>รหัสพนักงาน</span><b>${escapeHtml(employeeId(employee) || "—")}</b></p><p><span>ตำแหน่ง</span><b>${escapeHtml(employeePosition(employee))}</b></p><p><span>แผนก</span><b>${escapeHtml(employeeDepartment(employee))}</b></p></div></article>`;
+      return `<article class="jed-card">${deleteButton(employee)}<div class="jed-avatar">${avatarHtml(employee)}</div><div class="jed-identity"><h3>${escapeHtml(name)}</h3>${englishName ? `<p class="jed-english-name">${escapeHtml(englishName)}</p>` : ""}<p class="jed-employee-id"><span>รหัสพนักงาน / ID</span><b>${escapeHtml(employeeId(employee) || "—")}</b></p><p><span>ตำแหน่ง / Position</span><b>${escapeHtml(employeePosition(employee))}</b></p><p><span>แผนก / Dept.</span><b>${escapeHtml(employeeDepartment(employee))}</b></p></div></article>`;
     }).join("");
 
-    panel.innerHTML = `<header class="jed-header"><div><span class="jed-eyebrow">PERSONNEL DIRECTORY</span><h1>ข้อมูลพนักงาน / Employee Directory</h1><p>ข้อมูลอ่านจากระบบ Production People Management System โดยตรง · ไม่สามารถแก้ไขข้อมูลต้นทางจากเมนูนี้</p></div><a href="https://wachirawitro070899.github.io/Production-People-Management-System-V5/" target="_blank" rel="noopener noreferrer">เปิดระบบต้นทาง ↗</a></header><div class="jed-toolbar"><label>ค้นหาพนักงาน<input class="jed-search" type="search" placeholder="ชื่อ หรือ รหัสพนักงาน" value="${escapeHtml(searchText)}"></label><label>แผนก<select class="jed-department">${departmentOptions}</select></label><div class="jed-view" role="group" aria-label="รูปแบบการแสดงผล"><button type="button" data-view="list" aria-pressed="${viewMode === "list"}">รายชื่อ / List</button><button type="button" data-view="org" aria-pressed="${viewMode === "org"}">ผังองค์กร / Org chart</button></div><button class="jed-refresh" type="button" ${loading ? "disabled" : ""}>${loading ? "กำลังโหลด… / Loading…" : "รีเฟรชข้อมูล / Refresh"}</button><div class="jed-count"><b>${rows.length.toLocaleString("th-TH")}</b><span>จาก ${employees.length.toLocaleString("th-TH")} คน</span></div></div><div class="jed-status${lastError ? " error" : ""}" role="status">${escapeHtml(loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError || (loaded ? `อัปเดตข้อมูล / Updated ${new Date(loadedAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })} · อัปเดตอัตโนมัติทุก 5 นาที / Auto-refresh every 5 min` : "กำลังเตรียมโหลดข้อมูล… / Preparing…"))}</div>${rows.length ? (viewMode === "org" ? renderOrgChart(rows) : `<div class="jed-grid">${cards}</div>`) : `<div class="jed-empty">${loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError ? "โหลดข้อมูลไม่สำเร็จ กรุณากดรีเฟรชข้อมูล" : "ไม่พบรายชื่อที่ตรงกับการค้นหา"}</div>`}`;
+    panel.innerHTML = `<header class="jed-header"><div><span class="jed-eyebrow">PERSONNEL DIRECTORY</span><h1>ข้อมูลพนักงาน / Employee Directory</h1><p>รายชื่อและจำนวนพนักงานอัปเดตจากเว็บต้นทาง (Production People Management System) โดยอัตโนมัติ / Names and headcount update automatically from the source website</p></div><a href="https://wachirawitro070899.github.io/Production-People-Management-System-V5/" target="_blank" rel="noopener noreferrer">เปิดระบบต้นทาง / Open source ↗</a></header><div class="jed-toolbar"><label>ค้นหาพนักงาน / Search<input class="jed-search" type="search" placeholder="ชื่อ หรือ รหัส / Name or ID" value="${escapeHtml(searchText)}"></label><label>แผนก / Department<select class="jed-department">${departmentOptions}</select></label><div class="jed-view" role="group" aria-label="รูปแบบการแสดงผล"><button type="button" data-view="list" aria-pressed="${viewMode === "list"}">รายชื่อ / List</button><button type="button" data-view="org" aria-pressed="${viewMode === "org"}">ผังองค์กร / Org chart</button></div><button class="jed-refresh" type="button" ${loading ? "disabled" : ""}>${loading ? "กำลังโหลด… / Loading…" : "รีเฟรชข้อมูล / Refresh"}</button>${isAdmin() ? `<button class="jed-deleted" type="button">พนักงานที่ลบ / Deleted (${hidden.length})</button>` : ""}<div class="jed-count"><b>${rows.length.toLocaleString("th-TH")}</b><span>จาก / of ${employees.length.toLocaleString("th-TH")} คน / people</span></div></div><div class="jed-status${lastError ? " error" : ""}" role="status">${escapeHtml(loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError || (loaded ? `อัปเดตข้อมูล / Updated ${new Date(loadedAt).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })} · อัปเดตอัตโนมัติทุก 5 นาที / Auto-refresh every 5 min` : "กำลังเตรียมโหลดข้อมูล… / Preparing…"))}</div>${rows.length ? (viewMode === "org" ? renderOrgChart(rows) : `<div class="jed-grid">${cards}</div>`) : `<div class="jed-empty">${loading ? "กำลังโหลดรายชื่อพนักงาน…" : lastError ? "โหลดข้อมูลไม่สำเร็จ กรุณากดรีเฟรชข้อมูล" : "ไม่พบรายชื่อที่ตรงกับการค้นหา"}</div>`}`;
 
     panel.querySelector(".jed-search")?.addEventListener("input", event => {
       searchText = event.target.value;
@@ -154,6 +218,11 @@
       departmentFilter = event.target.value;
       renderDirectory();
     });
+    panel.querySelectorAll("[data-delete-id]").forEach(button => button.addEventListener("click", () => {
+      const employee = employees.find(item => item.id === button.dataset.deleteId);
+      if (employee) openPeopleDialog(employee);
+    }));
+    panel.querySelector(".jed-deleted")?.addEventListener("click", () => openPeopleDialog(null));
     panel.querySelector(".jed-refresh")?.addEventListener("click", () => loadEmployees(true));
     panel.querySelectorAll(".jed-view button").forEach(button => button.addEventListener("click", () => {
       viewMode = button.dataset.view === "org" ? "org" : "list";
@@ -177,7 +246,8 @@
     if (!quiet) renderDirectory();
     try {
       // Read through people-source.js (small summary; pictures stored in a row are loaded when they come on screen).
-      const { employees: rawEmployees, deleted: deletedIds, former: rawFormer } = await window.__JRTL_PEOPLE__(force);
+      const { employees: rawEmployees, deleted: deletedIds, former: rawFormer, hidden: hiddenPeople } = await window.__JRTL_PEOPLE__(force);
+      hidden = Array.isArray(hiddenPeople) ? hiddenPeople : [];
       const deleted = new Set((Array.isArray(deletedIds) ? deletedIds : Object.values(deletedIds || {})).map(value => String(value)));
       // The main app moves a person who resigns into formerEmployees, but a stale device can write the
       // employee row back afterwards. Anyone still listed there as resigned is treated as gone.
