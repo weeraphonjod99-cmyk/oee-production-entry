@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0f2a44">
-<title>WI-PRD-001 การกรอกยอดผลิตประจำเครื่อง / Production entry work instruction · JRTL-PS</title>
+<title>WI-PRD-001 การกรอกยอดผลิตประจำเครื่อง / Production entry work instruction · JRTL-PS</title><script src="./lang.js?v=lang-20261223"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#edf3f9;color:#0f2a44;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:14.5px;line-height:1.55}
@@ -33,6 +33,9 @@ table.t th{background:#0f2a44;color:#fff;font-weight:600}
 @media(max-width:640px){.doc{padding:16px 14px}.head{grid-template-columns:1fr}.step{grid-template-columns:1fr}.step img{max-width:340px}.sign{grid-template-columns:1fr}}
 @page{size:A4;margin:12mm}
 @media print{body{background:#fff;font-size:12.5px}.bar{display:none}.wrap{padding:0;max-width:none}.doc{border:0;padding:0}.step{grid-template-columns:minmax(0,1fr) 240px}}
+.brk{color:#5b7690;font-size:.92em}
+/* One language chosen (lang.js): the Thai line is shown in it, so its English line is not needed. */
+[data-one-lang] .en{display:none}
 </style></head>
 <body>
 <div class="bar"><span>WI-PRD-001 · การกรอกยอดผลิต / Production entry</span>
@@ -62,9 +65,9 @@ table.t th{background:#0f2a44;color:#fff;font-weight:600}
 <table class="t"><tr><th>ช่วง / Slot</th><th>กะกลางวัน / Day</th><th>กะกลางคืน / Night</th></tr>
 <tr><td>1</td><td>08:00–10:00</td><td>20:00–22:00</td></tr>
 <tr><td>2</td><td>10:00–12:00</td><td>22:00–00:00</td></tr>
-<tr><td>3</td><td>13:00–15:00 <span class="en">(รวมพัก 12:00–13:00 / incl. break)</span></td><td>01:00–03:00 <span class="en">(รวมพัก 00:00–01:00 / incl. break)</span></td></tr>
+<tr><td>3</td><td>13:00–15:00 <span class="brk">(รวมพัก 12:00–13:00 / incl. break)</span></td><td>01:00–03:00 <span class="brk">(รวมพัก 00:00–01:00 / incl. break)</span></td></tr>
 <tr><td>4</td><td>15:00–17:00</td><td>03:00–05:00</td></tr>
-<tr><td>5</td><td>17:30–20:00 <span class="en">(รวมพัก 17:00–17:30 / incl. break)</span></td><td>05:30–08:00 <span class="en">(รวมพัก 05:00–05:30 / incl. break)</span></td></tr></table>
+<tr><td>5</td><td>17:30–20:00 <span class="brk">(รวมพัก 17:00–17:30 / incl. break)</span></td><td>05:30–08:00 <span class="brk">(รวมพัก 05:00–05:30 / incl. break)</span></td></tr></table>
 <ul><li>ส่งยอดทุกช่วงเมื่อจบช่วง ไม่ต้องรอจบกะ <span class="en">/ Send each slot when it ends; do not wait for the end of the shift.</span></li>
 <li>ถ้าเครื่องเดินหรือหยุดในเวลาพัก ให้กรอกไว้ในช่วงถัดไป <span class="en">/ Work or stops during a break go into the next slot.</span></li>
 <li>กะที่แล้วที่ยังส่งไม่ครบ ส่งต่อได้ภายใน 6 ชั่วโมงหลังจบกะ ระบบจะเปิดให้อัตโนมัติ <span class="en">/ An unfinished previous shift opens automatically for 6 hours after it ends.</span></li></ul>
@@ -98,8 +101,8 @@ table.t th{background:#0f2a44;color:#fff;font-weight:600}
 <img src="./assets/wi/02-shift-info.jpg" alt="ข้อมูลกะ / Shift info"></section>
 
 <section class="step pdf-keep"><div><h3><span class="num">3</span>เลือกวิธีกรอกยอด / Choose how to enter quantities</h3>
-<ul><li><b>ยอดสะสมล่าสุดของงาน</b> (ค่าเริ่มต้น): กรอกตัวเลขจากเครื่องนับ ระบบหักยอดที่ส่งไปแล้วของงานเดียวกันให้เอง <span class="en">/ <b>Latest job total</b> (default): type the counter reading; the system subtracts what was already sent for the same job.</span></li>
-<li><b>ยอดของช่วงนี้เท่านั้น</b>: กรอกเฉพาะที่ผลิตในช่วงนี้ <span class="en">/ <b>This block only</b>: type only what was made in this slot.</span></li></ul>
+<ul><li>ยอดสะสมล่าสุดของงาน (ค่าเริ่มต้น): กรอกตัวเลขจากเครื่องนับ ระบบหักยอดที่ส่งไปแล้วของงานเดียวกันให้เอง <span class="en">/ Latest job total (default): type the counter reading; the system subtracts what was already sent for the same job.</span></li>
+<li>ยอดของช่วงนี้เท่านั้น: กรอกเฉพาะที่ผลิตในช่วงนี้ <span class="en">/ This block only: type only what was made in this slot.</span></li></ul>
 <p class="warn">ห้ามบวกยอดของช่วงก่อนหน้าเองเมื่อใช้แบบ "ยอดสะสม" ยอดจะซ้ำ <span class="en">/ In "latest total" mode never add earlier slots yourself — it double-counts.</span></p></div>
 <img src="./assets/wi/03-qty-mode.jpg" alt="วิธีกรอกยอด / Quantity mode"></section>
 

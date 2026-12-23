@@ -1169,9 +1169,9 @@
     const cur = shiftNow(), prev = shiftBefore(cur), viewing = { date: $("date").value, shift: $("shift").value };
     const onPrev = sameShift(viewing, prev), onCur = sameShift(viewing, cur);
     const note = onPrev
-      ? `กำลังแสดงกะที่แล้ว ${shiftText(prev)}${prevMissing ? ` · ส่งแล้ว ${NB - 1 - prevMissing}/${NB - 1} ช่วง ยังไม่ครบ` : ""} — ส่งเพิ่มหรือแก้ไขได้ตามปกติ / Showing the previous shift${prevMissing ? ` (${NB - 1 - prevMissing}/${NB - 1} blocks sent)` : ""} — you can still send and edit`
-      : onCur ? `กะปัจจุบัน ${shiftText(cur)} / Current shift${prevMissing ? ` · ⚠ กะที่แล้วส่งแล้ว ${NB - 1 - prevMissing}/${NB - 1} ช่วง ยังไม่ครบ / previous shift has ${NB - 1 - prevMissing}/${NB - 1} blocks sent` : ""}`
-      : `กำลังแสดง ${shiftText(viewing)} / Showing an earlier shift — แก้ไขได้ / editable`;
+      ? `กำลังแสดงกะที่แล้ว / Showing the previous shift ${shiftText(prev)}${prevMissing ? ` · ส่งแล้ว / Sent ${NB - 1 - prevMissing}/${NB - 1} ช่วง / blocks` : ""} · ส่งเพิ่มหรือแก้ไขได้ตามปกติ / you can still send and edit`
+      : onCur ? `กะปัจจุบัน / Current shift ${shiftText(cur)}${prevMissing ? ` · ⚠ กะที่แล้วยังส่งไม่ครบ / Previous shift not complete ${NB - 1 - prevMissing}/${NB - 1} ช่วง / blocks` : ""}`
+      : `กำลังแสดงกะย้อนหลัง / Showing an earlier shift ${shiftText(viewing)} · แก้ไขได้ / editable`;
     bar.className = `panel shift-bar${onPrev || (!onCur) ? " shift-bar-past" : ""}${onCur && prevMissing ? " shift-bar-warn" : ""}`;
     bar.innerHTML = `<p>${esc(note)}</p><div class="shift-bar-btns"><button type="button" class="button small${onPrev ? " primary" : ""}" data-go="prev">◀ กะที่แล้ว / Previous shift<small>${esc(shiftText(prev))}</small></button><button type="button" class="button small${onCur ? " primary" : ""}" data-go="cur">กะปัจจุบัน / Current shift<small>${esc(shiftText(cur))}</small></button></div>`;
   }
