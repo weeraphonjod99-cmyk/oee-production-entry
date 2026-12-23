@@ -17,6 +17,20 @@ everything added from now on as well as existing screens.
   script's dictionary; when writing a new add-on script, write both languages
   directly instead.
 
+## Language switch (Thai / English / Chinese)
+
+`docs/lang.js` shows one language of the bilingual text, chosen with the small switch
+under the logo (default: both, exactly as written). Keep writing `ภาษาไทย / English`; do
+not write separate text per language. After adding or changing labels:
+
+1. Run `node scripts/build-lang.mjs` (rebuilds `docs/lang-pairs.js`; never edit it by hand).
+2. Add the Chinese of each new label to `docs/lang-words.js` (format at the top of the
+   file). A label without Chinese is shown in English.
+3. Bump `V` in `docs/lang.js` and its `?v=` in the pages, and run `node --test tests/lang.test.mjs`.
+
+Scripts that look labels up by text keep working: reading `textContent`, `title` and
+similar returns the text as written. Put `data-no-lang` on an element that must never change.
+
 ## How the site is built
 
 - The live site is GitHub Pages served from `docs/` on `main`.
