@@ -24,6 +24,7 @@ function submissionToolingNo_(submissionId) {
 
 // Create, replace or remove the row of one submission. Never throws: a counting problem must not
 // stop a production entry from being saved.
+// toolingCleared: the employee removed the mold on purpose (a job without one).
 // keepOld: an edit of a sent submission keeps the Tooling No. and cavity already recorded when the edit leaves them empty.
 function recordToolingShots_(submissionId, log, keepOld) {
   try {
@@ -36,7 +37,7 @@ function recordToolingShots_(submissionId, log, keepOld) {
     if (keepOld && at >= 0) {
       const old = sheet.getRange(at + 2, 1, 1, TOOLING_SHOT_HEADERS.length).getDisplayValues()[0];
       log = Object.assign({}, log, {
-        toolingNo: String(log.toolingNo || "").trim() || old[TOOLING_SHOT_HEADERS.indexOf("toolingNo")],
+        toolingNo: String(log.toolingNo || "").trim() || log.toolingCleared ? log.toolingNo : old[TOOLING_SHOT_HEADERS.indexOf("toolingNo")],
         cavityQty: nonNegativeNumber(log.cavityQty) || old[TOOLING_SHOT_HEADERS.indexOf("cavityQty")],
       });
     }
