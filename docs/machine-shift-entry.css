@@ -212,3 +212,9 @@ table.sent .photo-add{min-height:34px;padding:4px 10px;font-size:12px}
 .photo-status{margin:8px 0;padding:8px 12px;border-radius:8px;background:#e8f2fd;color:#1559a8;font-weight:600;font-size:13px}
 .photo-status.late{background:#fff1d6;color:#7a4f00}
 .photo-status[hidden]{display:none}
+
+/* back button: top right of the header, the other buttons on their own line below */
+.top{align-items:flex-start}
+.top>div:first-child{flex:1 1 0;min-width:0}
+.back-btn{flex:none;min-height:44px;white-space:nowrap}
+.top-actions{flex-basis:100%}
