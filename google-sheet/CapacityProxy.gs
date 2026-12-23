@@ -2,8 +2,18 @@ const PUBLIC_CAPACITY_SHEET_ID_="1PvNRR9uekifW7O-cmxh78bOWpYMuYhk3VtK76FGy6BE";
 const PUBLIC_CAPACITY_GID_="373536304";
 const PUBLIC_CAPACITY_CACHE_KEY_="public_capacity_projection_v1";
 function getPublicProductionCapacityData(params){
- const key=PUBLIC_CAPACITY_CACHE_KEY_+"_gz";
- if(!(params&&String(params.force||"")==="1")){const cached=cacheGetLarge_(key);if(cached)return cached;}
+ // Reading every capacity tab takes about 35 seconds. The last answer is kept for 6 hours; when it is older than 3
+ // minutes it is still sent at once to callers with swr=1, marked stale, and one rebuild=1 request reads it again.
+ const key=PUBLIC_CAPACITY_CACHE_KEY_+"_gz",p=params||{},cache=CacheService.getScriptCache(),busy=key+"_building";
+ if(String(p.force||"")!=="1"){
+  const cached=cacheGetLarge_(key);
+  if(cached){
+   const stale=!(Date.now()-Date.parse(cached.fetchedAt)<180000);
+   if(!stale)return cached;
+   if(String(p.swr||"")==="1"&&(String(p.rebuild||"")!=="1"||cache.get(busy)))return Object.assign({},cached,{stale:true});
+  }
+ }
+ cache.put(busy,"1",120);
  const book=SpreadsheetApp.openById(PUBLIC_CAPACITY_SHEET_ID_),machines=[],warnings=[];
  book.getSheets().forEach(function(sheet){
   if(sheet.isSheetHidden()||normalizePublicCapacityKey_(sheet.getName())==="CAPACITYKPIFEED")return;
@@ -13,7 +23,7 @@ function getPublicProductionCapacityData(params){
  if(!machines.length)throw new Error("ไม่พบแท็บกำลังผลิตที่มีเป้าหมาย / No usable production-capacity sheets");
  const order=["80T","110T","150T","200T","260T","300T","500T","CNC","BENDING","RW","SW","RIVETING","TAPPING","ASSEMBLY"],groups={};machines.forEach(function(m){groups[m.group]=true;});
  const result={spreadsheetId:PUBLIC_CAPACITY_SHEET_ID_,spreadsheetUrl:"https://docs.google.com/spreadsheets/d/"+PUBLIC_CAPACITY_SHEET_ID_+"/edit?gid="+PUBLIC_CAPACITY_GID_,sourceName:book.getName(),gid:PUBLIC_CAPACITY_GID_,fetchedAt:new Date().toISOString(),groups:Object.keys(groups).sort(function(a,b){return order.indexOf(a)-order.indexOf(b);}),machines:machines,totalRows:machines.reduce(function(n,m){return n+m.rowCount;},0),warnings:warnings};
- cachePutLarge_(key,result,180);return result;
+ cachePutLarge_(key,result,21600);cache.remove(busy);return result;
 }
 function normalizePublicCapacityKey_(v){return String(v==null?"":v).toLowerCase().replace(/[^a-z0-9]/g,"");}
 function readPublicCapacityMachine_(sheet){

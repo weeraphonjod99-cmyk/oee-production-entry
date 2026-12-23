@@ -20,7 +20,7 @@ function getProductionDaily_(params) {
   const p = params || {};
   let summary = p.refresh === "1" ? null : readProductionDailyCache_();
   if (!summary) {
-    summary = buildProductionDaily_(getLogs(100000));
+    summary = buildProductionDaily_(getLogsCached_(100000, false));
     writeProductionDailyCache_(summary);
   }
   const from = /^\d{4}-\d{2}-\d{2}$/.test(p.from || "") ? p.from : "";

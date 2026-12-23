@@ -161,7 +161,7 @@
     const logs = globalThis.__JRTL_WEEKLY_REPORT_SOURCE__?.length ? globalThis.__JRTL_WEEKLY_REPORT_SOURCE__ : globalThis.__JRTL_REPORT_LOGS__;
     if (!Array.isArray(logs)) return;
     let panel = original.parentElement.querySelector(":scope > .jx-loss");
-    const signature = `${logs.length}|${logs[0]?.id}|${logs.at(-1)?.id}|${lossMonth}|${todayIso()}`;
+    const signature = `${logs.length}|${globalThis.__JRTL_LOGS_REV__ || 0}|${logs[0]?.id}|${logs.at(-1)?.id}|${lossMonth}|${todayIso()}`;
     if (panel && panel.dataset.signature === signature && original.classList.contains("jx-replaced")) return;
     ensureStyles();
     const data = lossData(logs);
@@ -263,7 +263,7 @@
     if (!Array.isArray(logs)) return;
     let panel = original.parentElement.querySelector(":scope > .jx-trend");
     const hasTargets = typeof globalThis.__JRTL_TARGET_FOR_LOG__ === "function";
-    const signature = `${logs.length}|${logs[0]?.id}|${logs.at(-1)?.id}|${hasTargets}|${todayIso()}`;
+    const signature = `${logs.length}|${globalThis.__JRTL_LOGS_REV__ || 0}|${logs[0]?.id}|${logs.at(-1)?.id}|${hasTargets}|${todayIso()}`;
     if (panel && panel.dataset.signature === signature && original.classList.contains("jx-replaced")) return;
     ensureStyles();
     const { list, future } = trendData(logs);

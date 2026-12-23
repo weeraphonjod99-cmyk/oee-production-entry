@@ -120,13 +120,13 @@
     if (!root) { root = shell(); layout.append(root); force = true; }
     const logs = sourceLogs();
     if (!Array.isArray(logs)) return;
-    const sig = `${logs.length}|${logs[0]?.id}|${state.mode}|${state.period}|${state.machine}`;
+    const sig = `${logs.length}|${globalThis.__JRTL_LOGS_REV__ || 0}|${logs[0]?.id}|${state.mode}|${state.period}|${state.machine}`;
     if (!force && sig === state.sig) return;
     build(logs);
     const mode = state.mode, M = MODES[mode];
     const latest = data.days.length ? M.key(data.days.at(-1)) : "";
     if (!state.period) state.period = latest;
-    state.sig = `${logs.length}|${logs[0]?.id}|${state.mode}|${state.period}|${state.machine}`;
+    state.sig = `${logs.length}|${globalThis.__JRTL_LOGS_REV__ || 0}|${logs[0]?.id}|${state.mode}|${state.period}|${state.machine}`;
     root.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
     const years = [...new Set(data.days.map((d) => d.slice(0, 4)))];
     root.querySelector(".ms-pick").innerHTML = mode === "day" ? `<input type="date" value="${esc(state.period)}" aria-label="วันที่ / Date">`

@@ -410,3 +410,51 @@ function buildStaffRoster_(employees, former, deletedIds) {
     };
   });
 }
+
+// GET ?action=peopleSummary: the few fields the Employees page and the Manpower panel need. The people system's own
+// files are about 10 MB (certificates and photos inside the rows); this answer is under 100 KB.
+// photo is a link; hasPhoto marks people whose picture is stored in the row (docs/employee-directory.js loads it when shown).
+const PEOPLE_SUMMARY_FIELDS_ = ["id", "employeeId", "employeeCode", "empId", "thaiName", "name", "fullName", "employeeName", "englishName",
+  "position", "jobTitle", "title", "department", "section", "division", "departmentName", "startDate", "photoUrl", "imageUrl", "picture"];
+const PEOPLE_FORMER_FIELDS_ = ["id", "employeeId", "employeeCode", "empId", "department", "section", "division", "departmentName", "startDate",
+  "resignationDate", "resignedAt", "archived", "employmentStatus", "archiveReason"];
+
+function slimPeopleRows_(raw, fields, withPhoto) {
+  const isList = Array.isArray(raw);
+  return Object.keys(raw || {}).map(function(key) {
+    const row = raw[key];
+    if (!row || typeof row !== "object") return null;
+    const out = {};
+    fields.forEach(function(field) {
+      const value = row[field];
+      if (value == null || value === "") return;
+      if (/^(photoUrl|imageUrl|picture)$/.test(field) && (/^data:/i.test(String(value)) || String(value).length > 2000)) return;
+      out[field] = value;
+    });
+    if (out.id == null && !isList) out.id = key;
+    if (withPhoto) { out._key = key; if (row.photoData) out.hasPhoto = true; }
+    return out;
+  }).filter(Boolean);
+}
+
+function getPeopleSummary_(params) {
+  const key = "people_summary_v1";
+  if (!(params && String(params.force || "") === "1")) {
+    const hit = cacheGetLarge_(key);
+    if (hit) return hit;
+  }
+  const read = function(path) {
+    const res = UrlFetchApp.fetch(SORTING_PEOPLE_DB_ + path, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) throw new Error("People system HTTP " + res.getResponseCode());
+    return JSON.parse(res.getContentText() || "null");
+  };
+  const result = {
+    employees: slimPeopleRows_(read("/employees.json"), PEOPLE_SUMMARY_FIELDS_, true),
+    deleted: read("/deletedEmployeeIds.json") || [],
+    former: slimPeopleRows_(read("/formerEmployees.json"), PEOPLE_FORMER_FIELDS_, false),
+    formerHistory: slimPeopleRows_(read("/formerEmployeeHistory.json"), PEOPLE_FORMER_FIELDS_, false),
+    fetchedAt: new Date().toISOString(),
+  };
+  cachePutLarge_(key, result, 300);
+  return result;
+}

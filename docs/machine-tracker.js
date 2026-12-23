@@ -398,7 +398,7 @@
       let force = false;
       if (!root) { root = build(); layout.append(root); force = true; }
       const src = H().sourceLogs();
-      const sig = [Array.isArray(src) ? src.length : -1, src?.[0]?.id, src?.[0]?.updatedAt, globalThis.__JRTL_TARGET_REVISION__ || 0, globalThis.__JRTL_CAPACITY__?.fetchedAt].join("|");
+      const sig = [Array.isArray(src) ? src.length : -1, src?.[0]?.id, src?.[0]?.updatedAt, globalThis.__JRTL_LOGS_REV__ || 0, globalThis.__JRTL_TARGET_REVISION__ || 0, globalThis.__JRTL_CAPACITY__?.fetchedAt].join("|");
       if (force || sig !== state.sig) { state.sig = sig; render(root); }
     } catch (error) {
       console.warn("Machine tracker could not render", error);

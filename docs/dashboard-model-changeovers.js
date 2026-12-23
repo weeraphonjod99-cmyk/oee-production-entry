@@ -13,8 +13,9 @@
   const EN_MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const COLOR = "#2f7fc8";
 
+  const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" });
   const today = () => {
-    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+    const parts = dayFormat.formatToParts(new Date());
     const value = kind => parts.find(part => part.type === kind)?.value || "";
     return value("year") + "-" + value("month") + "-" + value("day");
   };

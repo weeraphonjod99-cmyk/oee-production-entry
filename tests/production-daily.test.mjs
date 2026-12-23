@@ -26,7 +26,7 @@ function backend(logs) {
   });
   vm.runInContext(readFileSync("google-sheet/Code.gs", "utf8"), context);
   vm.runInContext(readFileSync("google-sheet/ProductionAnalytics.gs", "utf8"), context);
-  context.getLogs = () => { reads++; return logs; };
+  context.getLogsCached_ = () => { reads++; return logs; };
   return { context, store, reads: () => reads };
 }
 
