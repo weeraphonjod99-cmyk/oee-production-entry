@@ -692,6 +692,9 @@ function doGet(e) {
     if (action === "spareParts") {
       return jsonResponse(Object.assign({ ok: true }, getSpareParts_(e.parameter || {})));
     }
+    if (action === "stopPhotos") {
+      return jsonResponse({ ok: true, photos: getStopPhotos_(e.parameter || {}), driveReady: !repairDriveNeedsAuthorization_() });
+    }
     if (action === "peopleSummary") {
       return jsonResponse(Object.assign({ ok: true }, getPeopleSummary_(e.parameter || {})));
     }
@@ -865,6 +868,7 @@ function doPost(e) {
     if (body.action === "saveSparePartPhotos") return jsonResponse({ ok: true, part: saveSparePartPhotos_(body.payload || {}) });
     if (body.action === "importSpareMoves") return jsonResponse(Object.assign({ ok: true }, importSpareMoves_(body.payload || {})));
     if (body.action === "importSpareParts") return jsonResponse(Object.assign({ ok: true }, importSpareParts_(body.payload || {})));
+    if (body.action === "saveStopPhoto") return jsonResponse({ ok: true, photo: saveStopPhoto_(body.payload || {}) });
     if (body.action === "saveRepairRecord") return jsonResponse({ ok: true, record: saveRepairRecord_(body.payload || {}) });
     if (body.action === "appendLog") {
       const log = appendLog(body.payload || {});

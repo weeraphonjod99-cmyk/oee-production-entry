@@ -254,3 +254,8 @@ a.mon-sort-row { text-decoration: none; }
   .mon-btn { padding: 9px 8px; font-size: 13px; text-align: center; } .mon-btn-primary { grid-column: 1 / -1; }
   .mon-embed .mon-top h1 { font-size: 19px; }
 }
+
+/* photos of a stop (codes D, E, G) */
+.mon-photos{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;grid-column:1/-1;margin-top:4px}
+.mon-photos a{display:block;width:52px;height:52px;border-radius:6px;overflow:hidden;background:#e8eef5}
+.mon-photos img{width:100%;height:100%;object-fit:cover;display:block}

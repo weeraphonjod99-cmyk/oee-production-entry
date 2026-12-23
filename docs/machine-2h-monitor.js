@@ -592,6 +592,24 @@
     $("m-blocks").className = "mon-both"; $("m-blocks").innerHTML = parts.join("");
     tellParent();
   }
+  // Photos the operators took of a stop (codes D, E, G; see google-sheet/StopPhotos.gs), one machine and shift.
+  let stopPhotos = [], stopPhotosFor = "";
+  async function loadStopPhotos(date, shift) {
+    const key = [date, shift, machine.id, machine.name].join("|");
+    if (key !== stopPhotosFor) { stopPhotosFor = key; stopPhotos = []; }
+    try {
+      const url = new URL(API);
+      Object.entries({ action: "stopPhotos", date, shift, machineId: machine.id, machineName: machine.name }).forEach(([k, v]) => url.searchParams.set(k, v || ""));
+      const ans = await (await fetch(url, { cache: "no-store" })).json();
+      if (key !== stopPhotosFor || !Array.isArray(ans.photos) || JSON.stringify(ans.photos) === JSON.stringify(stopPhotos)) return;
+      stopPhotos = ans.photos; if (!isAll() && !isBoth() && rows.length) render();
+    } catch {}
+  }
+  const stopPhotosHtml = (b, code, shift) => {
+    const list = stopPhotos.filter((p) => p.code === code && rows.some((r) => r.submissionId === p.submissionId) && SLOTS.place(p, shift).some((x) => x.i === b.i));
+    return list.length ? `<span class="mon-photos">${list.map((p) => `<a href="https://drive.google.com/file/d/${encodeURIComponent(p.photoId)}/view" target="_blank" rel="noopener" title="${esc(`${p.startTime}–${p.endTime} · ${p.detail || "รูป / Photo"}`)}"><img src="https://drive.google.com/thumbnail?id=${encodeURIComponent(p.photoId)}&sz=w240" alt="รูป / Photo ${esc(p.code)} ${esc(p.startTime)}" loading="lazy" referrerpolicy="no-referrer"></a>`).join("")}</span>` : "";
+  };
+
   function render() {
     if (rowView) return renderRow();
     if (isBoth() && !viewShift) return renderBoth();
@@ -642,7 +660,7 @@
           <div><dt>เป้า ชิ้น/นาที / Target pcs/min</dt><dd>${b.rateText || "—"}</dd></div>
           ${b.users.size ? `<div class="mon-users"><dt>ผู้ส่งยอด / Sent by</dt><dd>${esc([...b.users].join(", "))}</dd></div>` : ""}
         </dl>
-        ${b.stops.length ? `<ul class="mon-stops">${b.stops.map(([c, m]) => `<li><span class="mon-code mon-code-${c}">${c}</span>${esc((CODES[c] || [c, c]).join(" / "))}<b>${fmt(m)} นาที / min</b>${b.notes.get(c) ? `<em class="mon-stop-note">${esc(b.notes.get(c).join("; "))}</em>` : ""}</li>`).join("")}</ul>` : ""}
+        ${b.stops.length ? `<ul class="mon-stops">${b.stops.map(([c, m]) => `<li><span class="mon-code mon-code-${c}">${c}</span>${esc((CODES[c] || [c, c]).join(" / "))}<b>${fmt(m)} นาที / min</b>${b.notes.get(c) ? `<em class="mon-stop-note">${esc(b.notes.get(c).join("; "))}</em>` : ""}${stopPhotosHtml(b, c, shift)}</li>`).join("")}</ul>` : ""}
         ${(() => { const other = [...b.notes].filter(([c]) => !b.stops.some(([s]) => s === c)); return other.length ? `<p class="mon-notes"><b>ปัญหา / Problem:</b> ${esc(other.map(([, l]) => l.join("; ")).join("; "))}</p>` : ""; })()}
         ${b.parts.size ? `<p class="mon-part" title="${esc([...b.parts].join(", "))}">${esc([...b.parts].join(", "))}</p>` : ""}
       </article>`;
@@ -695,6 +713,7 @@
         $("m-updated").textContent = `อัปเดต / Updated ${bkk(loadedAt).time}`;
         return;
       }
+      void loadStopPhotos($("m-date").value, shiftNow());
       const ans = await fetchRows($("m-date").value, shiftNow());
       if (req !== request) return;
       rows = ans.rows; source = ans.source; loadedAt = new Date();
