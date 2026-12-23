@@ -13,6 +13,15 @@ function toolingShotsFor_(log) {
   return pieces > 0 ? Math.ceil(pieces / cavity) : 0;
 }
 
+// The mold recorded for one sent round ("" when none).
+function submissionToolingNo_(submissionId) {
+  const sheet = getWorkbook().getSheetByName(TOOLING_SHOT_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return "";
+  const width = TOOLING_SHOT_HEADERS.indexOf("toolingNo") + 1;
+  const row = sheet.getRange(2, 1, sheet.getLastRow() - 1, width).getDisplayValues().find(function (r) { return r[0] === submissionId; });
+  return row ? String(row[width - 1] || "").trim() : "";
+}
+
 // Create, replace or remove the row of one submission. Never throws: a counting problem must not
 // stop a production entry from being saved.
 // keepOld: an edit of a sent submission keeps the Tooling No. and cavity already recorded when the edit leaves them empty.
