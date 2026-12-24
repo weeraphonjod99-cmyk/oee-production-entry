@@ -3,6 +3,21 @@
 //   ภาษาไทย => English => 中文      # = a number
 // A label without Chinese is shown in English, so add a line here for each new label.
 window.__JRTL_LANG_WORDS__ = String.raw`
+Full => 已齐
+Not full => 未齐
+Good · NG => 良品 · 不良
+All checked => 已全部检验
+Every step of this job to the end => 此工件直到完成的全部工序
+Made, to receive => 已生产待入库
+Open => 未关闭
+Issued in full => 已领齐
+Materials issued => 已领物料
+Materials issued (items complete) => 已领物料（已齐项数）
+The other steps add up all their open orders, because Kingdee does not say which order continues which => 其他工序为其全部未关闭订单的合计，因为金蝶未注明订单之间的衔接关系
+orders => 张订单
+Open orders => 未关闭订单
+NG rate => 不良率
+Entered in JRTL-PS => 在 JRTL-PS 填报
 Material code => 物料编码
 Material code (if any) => 物料编码（如有）
 Search MO, part no., material code or name => 搜索 MO 单号、零件号、物料编码或名称
