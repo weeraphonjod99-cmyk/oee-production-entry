@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ยอดผลิตรายวันสำหรับคลังสินค้า / Daily output for warehouse · JRTL-PS</title><script src="./lang.js?v=lang-20261224"></script><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214"><link rel="stylesheet" href="./warehouse-report.css?v=wh-20261224"></head>
+<body><main class="rp wh">
+  <header class="rp-top">
+    <div><p class="rp-eyebrow">JRTL PRODUCTION · คลังสินค้า / WAREHOUSE</p><h1>ยอดผลิตรายวันสำหรับคลังสินค้า / Daily output for warehouse</h1><p class="rp-machine" id="w-title">—</p></div>
+    <nav class="rp-top-links"><a class="rp-btn rp-btn-light" href="./">← หน้าหลัก / Home</a></nav>
+  </header>
+
+  <section class="rp-panel wh-tools">
+    <div class="wh-row">
+      <label class="rp-field"><span>วันที่ผลิต / Production date</span><input type="date" id="w-date"></label>
+      <button type="button" class="rp-btn" id="w-prev">◀ วันก่อนหน้า / Previous day</button>
+      <button type="button" class="rp-btn" id="w-next">วันถัดไป ▶ / Next day</button>
+      <button type="button" class="rp-btn" id="w-reload">รีเฟรช / Refresh</button>
+    </div>
+    <div class="wh-row">
+      <label class="rp-field wh-grow"><span>ค้นหา Part No. / ชื่องาน / เครื่อง · Search part or machine</span><input type="search" id="w-find" autocomplete="off"></label>
+      <label class="rp-field"><span>ขั้นตอน / Steps</span><select id="w-step"><option value="">ทุกขั้นตอน / All steps</option><option value="last">ไม่รวมงานระหว่างผลิต / Hide in-process</option></select></label>
+    </div>
+    <div class="wh-row">
+      <button type="button" class="rp-btn rp-btn-primary" id="w-excel">ดาวน์โหลด Excel / Download Excel</button>
+      <button type="button" class="rp-btn" id="w-print">พิมพ์ / บันทึก PDF · Print / PDF</button>
+      <button type="button" class="rp-btn" id="w-copy">คัดลอกข้อความ / Copy as text</button>
+    </div>
+    <p class="rp-status-msg" id="w-msg" role="status"></p>
+  </section>
+
+  <section class="wh-kpis" id="w-kpis"></section>
+  <section class="rp-panel">
+    <p class="wh-note" id="w-note" hidden></p>
+    <div id="w-table"></div>
+    <p class="rp-hint">งานเดียวกันที่ผ่านหลายขั้นตอนหรือหลายกระบวนการจะแยกบรรทัด ไม่บวกรวมกัน เพราะเป็นชิ้นงานชุดเดียวกัน / A part that passes several steps or processes is listed line by line and not added up, because they can be the same pieces</p>
+    <p class="rp-hint" id="w-idle" hidden></p>
+  </section>
+  <div class="wh-sign"><div>ผู้รายงาน / Reported by</div><div>หัวหน้าผลิต / Production leader</div><div>ผู้รับ (คลังสินค้า) / Received by (warehouse)</div></div>
+</main>
+<script src="./warehouse-report.js?v=wh-20261224" defer></script></body></html>
