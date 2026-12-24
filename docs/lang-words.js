@@ -2101,4 +2101,11 @@ Quarter => 季度
 Year => 年
 Now => 当前
 optional => 选填
+Click for the part => 点击查看备件
+Search issues => 搜索领用记录
+Name, employee ID, part code or name => 姓名、工号、备件编号或名称
+Matching issues => 搜索到的领用记录
+No matching issues: try another word or period => 未找到领用记录：请换个关键词或时间段
+Showing the latest 300 of @ (all in the CSV) => 显示 @ 条中最近的 300 条（全部见 CSV）
+Taken by => 领用人
 `;
