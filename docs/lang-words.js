@@ -1085,6 +1085,32 @@ No Part No. on an A row => A 行没有零件号
 The edit changed the Part No. => 修改时更改了零件号
 ~quarters => 个季度
 Same OEE records; selected repair category only. “—” means unavailable, not zero. => 使用与 OEE 汇总相同的记录，仅含所选维修类别。“—”表示无数据，而非零。
+Daily output for warehouse => 仓库每日产量
+WAREHOUSE => 仓库
+Warehouse Report => 仓库产量报告
+Previous day => 前一天
+Next day => 后一天
+Steps => 工序
+All steps => 全部工序
+Hide in-process => 不含在制品
+Download Excel => 下载 Excel
+Copy as text => 复制文字
+Parts made => 生产零件
+all machines and steps => 所有设备和工序
+Last step => 最后工序
+In process => 在制
+No output for this selection => 所选条件没有产量
+Machines with records but no output => 有记录但无产量的设备
+Production leader => 生产主管
+Received by (warehouse) => 接收人（仓库）
+Copied, paste it into LINE or e-mail => 已复制，可粘贴到 LINE 或邮件
+Downloaded => 已下载
+Could not load, please refresh => 加载失败，请刷新
+This production day is not finished, the numbers will still grow => 本生产日尚未结束，数量还会增加
+Last sent => 最近提交
+Search part or machine => 搜索零件或设备
+No 2-hour time sheet on this day: totals come from the production log, without steps => 当天没有2小时工时表，产量来自生产记录，无工序
+A part that passes several steps or processes is listed line by line and not added up, because they can be the same pieces => 经过多道工序的零件按行分列，不相加，因为可能是同一批工件
 
 # หน้า) ↗ => # pages) ↗ => # 页）↗
 # อันดับแรก => top # => 前 # 名
