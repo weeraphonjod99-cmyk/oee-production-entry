@@ -534,7 +534,7 @@ const SHIFT_BLOCK_HEADERS = [
   "startTime", "endTime", "activityCode", "activityLabel", "minutes",
   "productName", "partNo", "step", "machineSpeed", "cavityQty",
   "goodQty", "ngQty", "testQty", "speedTargetQty", "detail", "entryUser", "submittedAt",
-  "toolingNo", // new columns go last: ensureSheet then only adds the header
+  "toolingNo", "moNo", // new columns go last: ensureSheet then only adds the header
 ];
 const SHIFT_BLOCK_NUMBER_HEADERS = ["minutes", "machineSpeed", "cavityQty", "goodQty", "ngQty", "testQty", "speedTargetQty"];
 const SHIFT_BLOCK_CODE_LABELS = {
@@ -658,6 +658,9 @@ function doGet(e) {
     }
     if (action === "shiftBlocks") {
       return jsonResponse({ ok: true, rows: getShiftBlocks_(e.parameter || {}) });
+    }
+    if (action === "orderOutput") {
+      return jsonResponse(Object.assign({ ok: true }, getOrderOutput_()));
     }
     if (action === "sortingRoster") {
       return jsonResponse(Object.assign({ ok: true }, getSortingRoster_(e.parameter || {})));
@@ -1287,7 +1290,7 @@ function appendShiftBlockRows_(submissionId, log, rows) {
       item.productName || String(log.productName || ""), item.partNo || String(log.partNo || ""), String(log.step || "-"),
       item.machineSpeed || Number(log.machineSpeed || 0), cavity,
       item.goodQty, item.ngQty, item.testQty, speedTarget, item.detail, String(log.entryUser || ""), String(log.submittedAt || ""),
-      String(log.toolingNo || "").trim(),
+      String(log.toolingNo || "").trim(), cleanMoNo_(log.moNo),
     ];
   });
   const first = sheet.getLastRow() + 1;

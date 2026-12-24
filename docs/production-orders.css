@@ -81,3 +81,4 @@
 @media (display-mode:standalone){body{padding-top:env(safe-area-inset-top)}}
 .po .rp-btn[hidden],.po-login .rp-btn[hidden],.po-dlg .rp-btn[hidden]{display:none}
 @media (max-width:820px){.po .rp-top-links{width:100%}.po .rp-top-links .po-user{flex:1 1 100%}.po .rp-top-links .rp-btn{flex:1 1 40%;width:auto;white-space:normal}}
+.po-own{display:block;color:var(--good);font-weight:700}

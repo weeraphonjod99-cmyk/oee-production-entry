@@ -3,6 +3,30 @@
 //   ภาษาไทย => English => 中文      # = a number
 // A label without Chinese is shown in English, so add a line here for each new label.
 window.__JRTL_LANG_WORDS__ = String.raw`
+Loading orders… you can type the MO number => 正在加载生产订单…可直接输入 MO 单号
+Search MO, part no. or name => 搜索 MO 单号、零件号或名称
+This part => 此零件
+Made => 已生产
+Output of this part in JRTL-PS (all machines, 30 days) => 此零件在 JRTL-PS 的产量（所有设备，30 天）
+Output by order (MO) => 按生产订单 (MO) 的产量
+Entered for this order => 为此订单填报的产量
+Output entered for this order => 为此订单填报的产量
+No output names this order yet: choose the order in the time sheet when entering output => 还没有指定此订单的产量：填报产量时请在工时表中选择订单
+An edited round can have one order (MO) only: save it first, then add the other order as a new round => 修改的一轮只能有一个生产订单 (MO)：请先保存，再将另一订单作为新一轮添加
+Fully reported => 已全部报工
+Choose the order => 选择生产订单
+Choose order => 选择生产订单
+Could not load the orders, you can type the MO number => 无法加载生产订单，可直接输入 MO 单号
+Use the typed number => 使用输入的单号
+This order => 此订单
+Production order => 生产订单
+Order (MO) => 生产订单 (MO)
+Order MO (if any) => 生产订单 MO（如有）
+Other orders of this line => 本产线的其他订单
+No open order for this part: search by MO number => 此零件没有未关闭的订单：请用 MO 单号搜索
+No order found => 未找到生产订单
+None => 无
+Close => 关闭
 Held for you for 30 minutes, then cancelled by itself => 为您保留 30 分钟，逾期自动取消
 The 30 minutes ran out and the booking was cancelled. Ask again => 30 分钟已到，预订已取消，请重新申请
 The 30 minutes ran out and it was cancelled: ask again => 30 分钟已到，已自动取消，请重新申请

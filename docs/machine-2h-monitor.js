@@ -282,7 +282,7 @@
   }
 
   function summarize(list, shift, prods = products, machineName = machine.name) {
-    const blocks = SLOTS.slots(shift).map((s) => ({ i: s.i, from: s.from, to: s.to, binFrom: s.binFrom, len: s.len, label: s.label, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), byPart: new Map(), aSpans: [], spans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map(), ot: s.i === SLOTS.COUNT - 1 }));
+    const blocks = SLOTS.slots(shift).map((s) => ({ i: s.i, from: s.from, to: s.to, binFrom: s.binFrom, len: s.len, label: s.label, good: 0, ng: 0, test: 0, codes: {}, jobs: new Map(), byPart: new Map(), orders: new Map(), aSpans: [], spans: [], cavity: 0, parts: new Set(), rows: 0, users: new Set(), notes: new Map(), ot: s.i === SLOTS.COUNT - 1 }));
     // Each record goes to the slot of its own time; one saved with the older 2-hour blocks that crosses
     // a slot edge is split by minutes (its quantities too).
     for (const r0 of list) for (const { i, frac } of SLOTS.place(r0, shift)) {
@@ -294,6 +294,8 @@
         const k = clean(r.partNo).toLowerCase(), o = b.byPart.get(k) || { partNo: clean(r.partNo), name: clean(r.productName), out: 0 };
         o.out += num(r.goodQty) + num(r.ngQty); b.byPart.set(k, o);
       }
+      // The production order (MO) the employee chose for this output, and its pieces.
+      if (clean(r.moNo)) b.orders.set(clean(r.moNo), (b.orders.get(clean(r.moNo)) || 0) + num(r.goodQty) + num(r.ngQty));
       b.codes[code] = (b.codes[code] || 0) + min;
       // The time the operator entered in this slot (any activity), for the slot's target.
       { let f = SLOTS.onShift(r.startTime, shift), t = SLOTS.onShiftEnd(r.endTime, shift);
@@ -450,7 +452,7 @@
     const table = `<div class="mon-sum-scroll"><table class="mon-sum-table"><thead><tr>
       <th>เครื่อง / Machine</th><th>งาน / Job</th><th>ยอด / Output</th><th>ดี / Good</th><th>NG</th><th>เป้า / Target</th><th>ถึงเป้า / Att.</th><th>เป้า/ชม. / Target/h</th><th>ไม่ส่ง / Not sent</th><th>ปัญหา / Problems</th>
       </tr></thead><tbody>${[...rows].sort((a, b) => (a.m.pct ?? 9) - (b.m.pct ?? 9)).map((r) => `<tr class="mon-${tone(r.m.pct)}">
-        <td><b>${esc(r.m.name)}</b></td><td>${esc(r.m.part || "—")}</td><td class="n">${fmt(r.m.out)}</td><td class="n">${fmt(r.good)}</td>
+        <td><b>${esc(r.m.name)}</b></td><td>${esc(r.m.part || "—")}${ordersHtml(r.m.blocks)}</td><td class="n">${fmt(r.m.out)}</td><td class="n">${fmt(r.good)}</td>
         <td class="n${r.m.out && r.ng / r.m.out >= 0.02 ? " mon-sum-ng" : ""}">${fmt(r.ng)}</td><td class="n">${r.m.toNow ? fmt(r.m.toNow) : "—"}</td>
         <td class="n mon-sum-pct">${r.m.pct === null ? "—" : Math.round(r.m.pct * 100) + "%"}</td><td class="n">${r.m.perHour === null ? "—" : fmt(r.m.perHour)}</td>
         <td class="n">${r.missing ? `<span class="mon-sum-miss">${r.missing}</span>` : "0"}</td>
@@ -486,6 +488,14 @@
     }).join("")}</span>`;
   }
 
+  // Production orders of these slots: number, pieces made here, and what Kingdee has ordered and left.
+  function ordersHtml(blocks) {
+    const all = new Map(); blocks.forEach((b) => b.orders.forEach((q, mo) => all.set(mo, (all.get(mo) || 0) + q)));
+    if (!all.size) return "";
+    void window.JRTL_MO.load().catch(() => {}); // at most every 20 minutes, and only when an order is on the screen
+    return `<span class="mon-orders">${[...all].map(([mo, q]) => { const brief = window.JRTL_MO.brief(mo); return `<span title="ใบสั่งผลิต / Production order"><b data-no-lang>${esc(mo)}</b> <i>ทำได้ / Made ${fmt(q)}</i>${brief ? `<small>${brief}</small>` : ""}</span>`; }).join("")}</span>`;
+  }
+
   // Shift totals per job when the machine made more than one (the machine total adds them up).
   function jobTotalsHtml(blocks) {
     const map = new Map();
@@ -503,7 +513,7 @@
   function boardRowHtml(m) {
       const t = tone(m.pct);
       return `<button type="button" class="mon-row mon-${t}" data-id="${esc(m.id)}" data-name="${esc(m.name)}" title="ดูรายละเอียด / Open detail">
-        <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.map((n) => { const st = staffOf(n); return st && !/\([^()]+\)\s*$/.test(n) ? `${n} (${st.id})` : n; }).join(", "))}</small>` : ""}</span>${whoHtml(m.users.map((n) => ({ name: n })))}</span>
+        <span class="mon-row-name mon-has-who"><span class="mon-row-text"><b>${esc(m.name)}</b><small>${esc(m.part || "—")}</small>${ordersHtml(m.blocks)}${m.users.length ? `<small class="mon-row-users">ผู้ส่ง / Sent by: ${esc(m.users.map((n) => { const st = staffOf(n); return st && !/\([^()]+\)\s*$/.test(n) ? `${n} (${st.id})` : n; }).join(", "))}</small>` : ""}</span>${whoHtml(m.users.map((n) => ({ name: n })))}</span>
         <span class="mon-row-total"><b>${fmt(m.out)}</b><small>/ ${m.toNow ? fmt(m.toNow) : "—"}</small><span class="mon-row-pct"><i style="--p:${barPct(m.pct)}"></i><em>${m.pct === null ? "—" : Math.round(m.pct * 100) + "%"}</em></span><small class="mon-per-hour" title="เป้าต่อชั่วโมงของงานล่าสุด (KPI 85%) / Hourly target of the latest job (KPI 85%)">เป้า/ชม. · Target/h ${m.perHour === null ? "—" : fmt(m.perHour)}</small>${jobTotalsHtml(m.blocks)}</span>
         ${m.blocks.map((b) => {
           const p = b.target ? b.output / b.target : null;
@@ -662,7 +672,7 @@
         </dl>
         ${b.stops.length ? `<ul class="mon-stops">${b.stops.map(([c, m]) => `<li><span class="mon-code mon-code-${c}">${c}</span>${esc((CODES[c] || [c, c]).join(" / "))}<b>${fmt(m)} นาที / min</b>${b.notes.get(c) ? `<em class="mon-stop-note">${esc(b.notes.get(c).join("; "))}</em>` : ""}${stopPhotosHtml(b, c, shift)}</li>`).join("")}</ul>` : ""}
         ${(() => { const other = [...b.notes].filter(([c]) => !b.stops.some(([s]) => s === c)); return other.length ? `<p class="mon-notes"><b>ปัญหา / Problem:</b> ${esc(other.map(([, l]) => l.join("; ")).join("; "))}</p>` : ""; })()}
-        ${b.parts.size ? `<p class="mon-part" title="${esc([...b.parts].join(", "))}">${esc([...b.parts].join(", "))}</p>` : ""}
+        ${b.parts.size ? `<p class="mon-part" title="${esc([...b.parts].join(", "))}">${esc([...b.parts].join(", "))}</p>` : ""}${ordersHtml([b])}
       </article>`;
     }).join("");
 
@@ -778,6 +788,7 @@
     $("m-now").addEventListener("click", () => { setCurrent(); syncUrl(); void load(); });
     $("m-refresh").addEventListener("click", () => void load());
     const tick = () => { $("m-clock").textContent = bkk().time; };
+    window.JRTL_MO.onChange(() => render()); // ordered and left of the orders on the screen
     tick(); setInterval(tick, 15000);
     setInterval(() => { if (!document.hidden && !loading) { render(); void load(); } }, REFRESH_MS);
     setInterval(() => { if (!document.hidden) void loadCapacity(true); }, CAP_MAX_AGE);

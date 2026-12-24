@@ -43,7 +43,7 @@ test("a changed header order still rebuilds the sheet", () => {
 
 test("block rows keep their mold in the last column", () => {
   const app = vm.createContext({ sheet: null });
-  vm.runInContext(code.match(/const SHIFT_BLOCK_HEADERS = [\s\S]*?\n};\n/)[0] + take("appendShiftBlockRows_"), app);
+  vm.runInContext(code.match(/const SHIFT_BLOCK_HEADERS = [\s\S]*?\n};\n/)[0] + read("OrderOutput.gs") + take("appendShiftBlockRows_"), app);
   let saved; const range = { setNumberFormat() { return this; }, setValues(v) { saved = v; } };
   app.ensureShiftBlockSheet_ = () => ({ getLastRow: () => 1, getRange: () => range });
   app.appendShiftBlockRows_("s1", { toolingNo: " D23.TL.137 ", submittedAt: "t", cavityQty: 2 }, [{ code: "A", minutes: 120, machineSpeed: 110, goodQty: 1, ngQty: 0, testQty: 0 }]);
