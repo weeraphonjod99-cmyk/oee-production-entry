@@ -690,6 +690,9 @@ function doGet(e) {
     if (action === "sparePartPhotos") {
       return jsonResponse(Object.assign({ ok: true }, getSparePartPhotos_(e.parameter || {})));
     }
+    if (action === "spareStaff") {
+      return jsonResponse(Object.assign({ ok: true }, getSpareStaff_()));
+    }
     if (action === "spareParts") {
       return jsonResponse(Object.assign({ ok: true }, getSpareParts_(e.parameter || {})));
     }
@@ -880,6 +883,7 @@ function doPost(e) {
     if (body.action === "setSparePOStatus") return jsonResponse({ ok: true, po: setSparePOStatus_(body.payload || {}) });
     if (body.action === "saveSparePartPhotos") return jsonResponse({ ok: true, part: saveSparePartPhotos_(body.payload || {}) });
     if (body.action === "importSpareMoves") return jsonResponse(Object.assign({ ok: true }, importSpareMoves_(body.payload || {})));
+    if (body.action === "importSpareStaff") return jsonResponse(Object.assign({ ok: true }, importSpareStaff_(body.payload || {})));
     if (body.action === "importSpareParts") return jsonResponse(Object.assign({ ok: true }, importSpareParts_(body.payload || {})));
     if (body.action === "setEmployeeHidden") return jsonResponse({ ok: true, hidden: setEmployeeHidden_(body.payload || {}) });
     if (body.action === "saveStopPhoto") return jsonResponse({ ok: true, photo: saveStopPhoto_(body.payload || {}) });

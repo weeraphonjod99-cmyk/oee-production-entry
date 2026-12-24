@@ -991,6 +991,20 @@
     return loaded.get(file);
   };
   const staff = async () => { if (!window.JRTL_STAFF) await loadScript("staff-lookup.js?v=staff-login-20261222").catch(() => {}); return window.JRTL_STAFF; };
+  // The store's own list (sheet "Store staff") for people the people system does not list: other departments.
+  let storeStaff = null;
+  const loadStoreStaff = () => (storeStaff ||= call("GET", null, { action: "spareStaff" })
+    .then((a) => new Map((a.people || []).map((p) => [clean(p.id), p])))
+    .catch(() => { storeStaff = null; return new Map(); }));
+  // One lookup for both lists: { person: {id, name, section, photo} | null, ready: a list was loaded }.
+  async function findEmp(id) {
+    const [st, extra] = await Promise.all([staff().then(async (st) => { await st?.load?.(); return st; }), loadStoreStaff()]);
+    const p = st?.find(id);
+    if (p) return { person: { id: clean(p.id), name: clean(p.name), section: clean(p.section), photo: st.photo(p, 96) }, ready: true };
+    const q = extra.get(clean(id));
+    if (q) return { person: { id: clean(q.id), name: clean(q.name), section: clean(q.section), photo: "" }, ready: true };
+    return { person: null, ready: !!st?.ready?.() || extra.size > 0 };
+  }
   // A scanned text → part: our QR link, a part id, or a part code.
   function partFromScan(text) {
     const t = clean(text);
@@ -1032,7 +1046,7 @@
   }
   async function scanDialog(presetId) {
     const d = dlg(), form = d.querySelector("form");
-    let part = presetId ? partById(presetId) : null, person = null;
+    let part = presetId ? partById(presetId) : null, person = null, empReady = false;
     const keep = scanDialog.keep || { emp: "", refType: "die", refNo: "" };
     form.onclick = null; form.onchange = null; form.oninput = null;
     form.innerHTML = `<h3 class="t-out">📷 สแกนเบิกอะไหล่ / Scan to issue</h3>
@@ -1072,11 +1086,11 @@
       const id = clean(el("emp").value), box = form.querySelector(".sp-scan-who");
       person = null;
       if (!id) { box.innerHTML = ""; return; }
-      const st = await staff(); await st?.load?.();
-      const p = st?.find(id);
+      const found = await findEmp(id), p = found.person;
       if (clean(el("emp").value) !== id) return;
-      if (p) { person = p; const ph = st.photo(p, 96); box.innerHTML = `<span class="sp-who">${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(p.name)}</b> <small>${esc(p.id)}${p.section ? ` · ${esc(p.section)}` : ""}</small></span>`; }
-      else box.innerHTML = `<span class="sp-bad">${st?.ready?.() ? "ไม่พบรหัสพนักงานนี้ / Employee ID not found" : "โหลดรายชื่อพนักงานไม่ได้ จะบันทึกเป็นรหัสอย่างเดียว / Employee list not loaded: the ID alone will be saved"}</span>`;
+      empReady = found.ready;
+      if (p) { person = p; const ph = p.photo; box.innerHTML = `<span class="sp-who">${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(p.name)}</b> <small>${esc(p.id)}${p.section ? ` · ${esc(p.section)}` : ""}</small></span>`; }
+      else box.innerHTML = `<span class="sp-bad">${found.ready ? "ไม่พบรหัสพนักงานนี้ / Employee ID not found" : "โหลดรายชื่อพนักงานไม่ได้ จะบันทึกเป็นรหัสอย่างเดียว / Employee list not loaded: the ID alone will be saved"}</span>`;
     };
     const setPart = (p) => { part = p; stopCamera(); form.querySelector(".sp-cam").classList.remove("on"); showPart(); if (part) (el("emp").value ? el("qty") : el("emp")).focus(); };
     const camOn = async (target) => {
@@ -1118,8 +1132,7 @@
       const id = clean(el("emp").value);
       if (!id) { err.textContent = "กรุณาใส่รหัสพนักงานผู้เบิก / Enter the employee ID of the person taking it"; el("emp").focus(); return; }
       if (!person) await showWho();
-      const st = window.JRTL_STAFF;
-      if (!person && st?.ready?.()) { err.textContent = "ไม่พบรหัสพนักงานนี้ / Employee ID not found"; el("emp").focus(); return; }
+      if (!person && empReady) { err.textContent = "ไม่พบรหัสพนักงานนี้ / Employee ID not found"; el("emp").focus(); return; }
       const qty = num(el("qty").value);
       if (!(qty > 0)) { err.textContent = "จำนวนต้องมากกว่า 0 / Quantity must be more than 0"; return; }
       if (qty > part.stock) { err.textContent = `สต็อกไม่พอ มี ${fmt(part.stock, 3)} / Not enough stock: ${fmt(part.stock, 3)} left`; return; }
@@ -1173,7 +1186,7 @@
     root.addEventListener("change", onSelfInput);
     root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "sf-emp") { e.preventDefault(); selfSignIn(); } });
     ["pointerdown", "keydown"].forEach((t) => root.addEventListener(t, selfTouch, { passive: true }));
-    staff().then((st) => st?.load?.());
+    staff().then((st) => st?.load?.()); loadStoreStaff();
     readCache(); render(); load();
   }
   function selfHtml() {
@@ -1219,11 +1232,10 @@
     const id = clean(idText ?? root.querySelector("#sf-emp")?.value);
     SF.err = "";
     if (!id) { SF.err = "กรุณาใส่รหัสพนักงาน / Enter your employee ID"; render(); return; }
-    const st = await staff(); await st?.load?.();
-    const p = st?.find(id);
-    if (!p) { SF.err = st?.ready?.() ? "ไม่พบรหัสพนักงานนี้ / Employee ID not found" : "โหลดรายชื่อพนักงานไม่ได้ ลองใหม่ / The employee list could not load: try again"; render(); return; }
+    const found = await findEmp(id), p = found.person;
+    if (!p) { SF.err = found.ready ? "ไม่พบรหัสพนักงานนี้ / Employee ID not found" : "โหลดรายชื่อพนักงานไม่ได้ ลองใหม่ / The employee list could not load: try again"; render(); return; }
     stopCamera();
-    SF.who = { id: clean(p.id), name: clean(p.name), photo: st.photo(p, 96) };
+    SF.who = { id: p.id, name: p.name, photo: p.photo };
     SF.done = null; selfTouch(); render();
     root.querySelector("#sf-q")?.focus();
   }
