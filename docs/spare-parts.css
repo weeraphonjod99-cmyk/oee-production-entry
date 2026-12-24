@@ -414,3 +414,9 @@ body.sp-is-app .sp-back { display: none; }
 .sp-hold-big { text-align: center; margin: 6px 0; } .sp-hold-big .sp-hold { font-size: 20px; } .sp-hold-big small { color: #64748b; }
 .sp-held { color: #9a3412; }
 @media (max-width: 640px) { .sp-dialog .sp-dbtns { flex-wrap: wrap; } .sp-dialog .sp-dbtns .sp-btn { flex: 1 1 auto; } .sp-dialog .sp-req-photo .sp-btn { white-space: normal; height: auto; text-align: center; } }
+
+/* Self-service: who is asking, at the basket */
+.sp-self-id { margin-top: 12px; padding: 12px; border-radius: 12px; background: #f6f9f2; border: 1px solid #dfe8d4; }
+.sp-self-id h4 { margin: 0 0 8px; font-size: 16px; }
+.sp-self-id .sp-row { display: flex; gap: 6px; }
+.sp-self-found { margin: 6px 0 0; }
