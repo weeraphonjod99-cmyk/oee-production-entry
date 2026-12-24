@@ -32,7 +32,7 @@ const SPARE_MOVE_HEADERS_ = [
 const SPARE_CATEGORIES_ = ["die", "machine", "electrical", "fluid", "lube", "consumable", "tool", "safety", "other"];
 const SPARE_MOVE_TYPES_ = ["in", "out", "count"];
 const SPARE_REF_TYPES_ = ["die", "machine", "other", ""];
-const SPARE_REF_REQUIRED_ = ["die", "machine"];
+const SPARE_REF_REQUIRED_ = ["die"]; // only die parts must name the die; anything else says what it is for
 
 function spareSheet_(name, headers) {
   const book = getWorkbook();
@@ -915,6 +915,9 @@ function createSpareRequest_(payload) {
       if (over) throw new Error(over.message);
       return { partId: part.id, code: part.code, name: part.name, unit: part.unit, location: part.location, qty: qty };
     });
+    if (!spareText_(payload.reason, 200) && lines.some(function(l) { const part = parts.filter(function(r) { return r.id === l.partId; })[0]; return SPARE_REF_REQUIRED_.indexOf(part.category) < 0; })) {
+      throw new Error("กรุณาบอกว่าเบิกไปทำอะไร / Say what it is for");
+    }
     const day = date.slice(2).replace(/-/g, ""), seq = reqs.filter(function(r) { return String(r.no).indexOf("R" + day + "-") === 0; }).length + 1;
     const r = { id: spareId_(), no: "R" + day + "-" + ("00" + seq).slice(-3), at: spareNow_(), date: date, by: by, lines: JSON.stringify(lines),
       refType: refNo ? refType : "other", refNo: refNo, reason: spareText_(payload.reason, 200), note: spareText_(payload.note, 500), status: "open",

@@ -815,7 +815,7 @@
   }
 
   // Die and machine parts must say which die or machine they are for; other categories need not.
-  const needsRef = (p) => !!p && (p.category === "die" || p.category === "machine");
+  const needsRef = (p) => !!p && p.category === "die"; // only die parts must name the die
   const REF_LABEL = "เลขแม่พิมพ์ / เครื่อง / Die or machine no.";
   const refLabel = (need) => (need ? `${REF_LABEL} *` : `${REF_LABEL} (ไม่บังคับ / optional)`);
   function setRefNeed(input, need) {
@@ -1628,11 +1628,11 @@
   // themselves (search, or scan a shelf label), puts them in a basket and confirms. Every line is a normal
   // issue move by "name (ID)", so stock is deducted at once. Signs out after 3 minutes without a touch.
   const SELF_IDLE = 180000;
-  const SF = { who: null, emp: "", name: "", found: "", q: "", basket: new Map(), refType: "die", refNo: "", reason: REASONS.out[0], busy: false, done: null, err: "" };
+  const SF = { who: null, emp: "", name: "", found: "", purpose: "", q: "", basket: new Map(), refType: "die", refNo: "", reason: REASONS.out[0], busy: false, done: null, err: "" };
   let selfIdle = 0;
   const selfMode = () => root?.classList.contains("sp-self");
   function selfTouch() { clearTimeout(selfIdle); if (SF.who || SF.emp || SF.basket.size || SF.done) selfIdle = setTimeout(() => selfSignOut(), SELF_IDLE); }
-  function selfSignOut() { stopCamera(); S.requests = []; S.mineUsed = {}; S.mineFor = ""; Object.assign(SF, { who: null, emp: "", name: "", found: "", q: "", basket: new Map(), refNo: "", done: null, err: "" }); render(); }
+  function selfSignOut() { stopCamera(); S.requests = []; S.mineUsed = {}; S.mineFor = ""; Object.assign(SF, { who: null, emp: "", name: "", found: "", purpose: "", q: "", basket: new Map(), refNo: "", done: null, err: "" }); render(); }
   function mountSelf(host) {
     root = document.createElement("div");
     root.className = "sp sp-standalone sp-self";
@@ -1700,9 +1700,10 @@
       <section class="sp-card sp-self-basket"><h3>2 · รายการที่จะเบิก / Your basket <small>${fmt(lines.length)} รายการ / items</small></h3>
         ${lines.length ? `<ul>${lines.map((l) => `<li><span><b>${esc(l.p.code)}</b> ${esc(l.p.name)}<small>${esc(l.p.unit)}</small>${leftText(l.p)}</span><span class="sp-qtybox"><button type="button" class="sp-btn" data-sf="minus" data-id="${esc(l.p.id)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-sf-qty="${esc(l.p.id)}" value="${l.qty}"><button type="button" class="sp-btn" data-sf="plus" data-id="${esc(l.p.id)}">+</button></span><button type="button" class="sp-btn sm" data-sf="del" data-id="${esc(l.p.id)}" title="เอาออก / Remove">✕</button></li>`).join("")}</ul>
         <div class="sp-fgrid">
-          ${field("ใช้กับ / For", `<select id="sf-reftype">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}" ${k === SF.refType ? "selected" : ""}>${a} / ${b}</option>`).join("")}</select>`)}
-          ${field(refLabel(lines.some((l) => needsRef(l.p))), `<input id="sf-refno" list="${SF.refType === "machine" ? "sp-dl-machine" : "sp-dl-die"}" maxlength="120" value="${esc(SF.refNo)}">`)}
-          ${field("เหตุผล / Reason", `<select id="sf-reason">${REASONS.out.map((r) => `<option ${r === SF.reason ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>`)}
+          ${lines.some((l) => needsRef(l.p)) ? `
+          ${field("เลขแม่พิมพ์ / Die no. * <small>(ชิ้นส่วนแม่พิมพ์ / die parts)</small>", `<input id="sf-refno" list="sp-dl-die" maxlength="120" value="${esc(SF.refNo)}" placeholder="เช่น / e.g. D25.TL.072">`)}
+          ${field("เหตุผล / Reason", `<select id="sf-reason">${REASONS.out.map((r) => `<option ${r === SF.reason ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>`)}` : ""}
+          ${lines.some((l) => !needsRef(l.p)) ? field("เบิกไปทำอะไร / What is it for *", `<input id="sf-purpose" maxlength="150" value="${esc(SF.purpose)}" placeholder="เช่น ทำความสะอาดเครื่อง / e.g. cleaning the press">`, true) : ""}
         </div>
         <div class="sp-self-id"><h4>3 · ผู้ขอเบิก / Who is asking</h4>
           <div class="sp-fgrid">
@@ -1780,7 +1781,9 @@
     const lines = [...SF.basket.entries()].map(([id, l]) => ({ p: partById(id), qty: num(l.qty) })).filter((l) => l.p && l.qty > 0);
     SF.err = "";
     if (!lines.length) return;
-    if (!clean(SF.refNo) && lines.some((l) => needsRef(l.p))) { SF.err = "กรุณาใส่เลขแม่พิมพ์หรือเครื่อง / Enter the die or machine number"; render(); root.querySelector("#sf-refno")?.focus(); return; }
+    const anyDie = lines.some((l) => needsRef(l.p)), anyOther = lines.some((l) => !needsRef(l.p));
+    if (anyDie && !clean(SF.refNo)) { SF.err = "ชิ้นส่วนแม่พิมพ์ต้องใส่เลขแม่พิมพ์ / Die parts need the die number"; render(); root.querySelector("#sf-refno")?.focus(); return; }
+    if (anyOther && !clean(SF.purpose)) { SF.err = "กรุณาบอกว่าเบิกไปทำอะไร / Say what it is for"; render(); root.querySelector("#sf-purpose")?.focus(); return; }
     SF.emp = clean(root.querySelector("#sf-emp")?.value ?? SF.emp); SF.name = clean(root.querySelector("#sf-name")?.value ?? SF.name);
     if (!SF.emp) { SF.err = "กรุณาใส่รหัสพนักงาน / Enter your employee ID"; render(); root.querySelector("#sf-emp")?.focus(); return; }
     if (!/^[0-9A-Za-z-]{2,20}$/.test(SF.emp)) { SF.err = "รหัสพนักงานไม่ถูกต้อง / The employee ID is not valid"; render(); root.querySelector("#sf-emp")?.focus(); return; }
@@ -1795,7 +1798,7 @@
     if (capped) { SF.err = `เกินขีดจำกัดการเบิก ${capped.p.code} (${limitTh(capped.p)}) / Over the issue limit: ${capped.p.code} (${limitEn(capped.p)})`; render(); return; }
     SF.busy = true; render();
     try {
-      const ans = await call("POST", { action: "createSpareRequest", payload: { lines: lines.map((l) => ({ partId: l.p.id, qty: l.qty })), date: today(), refType: SF.refType, refNo: SF.refNo, reason: SF.reason, note: "เบิกด้วยตนเอง / Self-service", by: `${SF.who.name} (${SF.who.id})` } });
+      const ans = await call("POST", { action: "createSpareRequest", payload: { lines: lines.map((l) => ({ partId: l.p.id, qty: l.qty })), date: today(), refType: anyDie ? "die" : "other", refNo: anyDie ? clean(SF.refNo) : "", reason: [anyDie ? SF.reason : "", anyOther ? clean(SF.purpose) : ""].filter(Boolean).join(" · "), note: "เบิกด้วยตนเอง / Self-service", by: `${SF.who.name} (${SF.who.id})` } });
       putRequest(ans.request);
       SF.basket.clear(); SF.done = ans.request; watchRequest();
     } catch (e) { SF.err = e.message; }
@@ -1870,6 +1873,7 @@
     if (t.id === "sf-emp") { SF.emp = t.value; if (SF.who && clean(t.value) !== SF.who.id) SF.who = null; if (e.type === "change") selfLookup(t.value); return; }
     if (t.id === "sf-name") { SF.name = t.value; return; }
     if (t.id === "sf-reason") { SF.reason = t.value; return; }
+    if (t.id === "sf-purpose") { SF.purpose = t.value; return; }
     if (t.dataset.sfQty && e.type === "change") { const p = partById(t.dataset.sfQty); const v = Math.max(0, Math.min(p ? selfCap(p) : 0, num(t.value))); if (v > 0) SF.basket.set(t.dataset.sfQty, { qty: v }); else SF.basket.delete(t.dataset.sfQty); render(); }
   }
   // Poster for the store counter: a big QR to the self-service page.
