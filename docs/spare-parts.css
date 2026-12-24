@@ -309,3 +309,36 @@ body.sp-is-app .sp-back { display: none; }
 .sp-label b { font-size: 10.5pt; word-break: break-all; }
 .sp-label small { font-size: 8pt; }
 .sp-label .hint { color: #555; margin-top: 1mm; }
+
+/* Self-service issue (spare-parts-self.html): big touch targets for the store counter */
+.sp-self { max-width: 1100px; }
+.sp-self-head { align-items: center; }
+.sp-self-user { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sp-self-user .sp-who { color: var(--sp-ink); }
+.sp-big { font-size: 17px !important; padding: 12px 14px !important; }
+.sp-wide { width: 100%; margin-top: 10px; }
+.sp-self .sp-card { margin-bottom: 12px; }
+.sp-self .sp-card h3 { margin: 0 0 10px; }
+.sp-self-login { max-width: 640px; margin: 20px auto; }
+.sp-self-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.sp-self-item { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--sp-line); border-radius: 12px; background: #fff; }
+.sp-self-item.empty { opacity: .6; }
+.sp-self-item div { display: flex; flex-direction: column; min-width: 0; }
+.sp-self-item div > * { overflow: hidden; text-overflow: ellipsis; }
+.sp-self-item small { color: var(--sp-muted); font-size: 12px; }
+.sp-self-ph { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: #f4f7fa; display: grid; place-items: center; font-size: 26px; color: #9fb3c8; }
+.sp-self-item .sp-btn { min-height: 46px; }
+.sp-self-basket { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -6px 18px rgba(15, 42, 68, .12); }
+.sp-self-basket ul { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sp-self-basket li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; background: #f7fee7; }
+.sp-self-basket li small { display: block; color: var(--sp-muted); font-size: 12px; }
+.sp-self-basket .sp-qtybox input { width: 70px; padding: 8px; border: 1px solid #b9d1e9; border-radius: 9px; font: inherit; font-size: 16px; }
+.sp-self-done ul { font-size: 16px; line-height: 1.7; }
+.sp-poster { text-align: center; font-size: 16px; }
+.sp-poster .logo { width: 90px; }
+.sp-poster h1 { font-size: 34px; margin: 8px 0 16px; } .sp-poster h1 small { font-size: 22px; font-weight: 600; }
+.sp-poster svg { display: block; width: 120mm; height: 120mm; margin: 0 auto; }
+.sp-self .sp-cam:not(.on) { display: none; }
+.sp-poster ol { display: table; text-align: left; font-size: 18px; line-height: 1.8; margin: 16px auto; }
+.sp-poster .url { font-size: 11px; color: #555; }
+@media (max-width: 600px) { .sp-self-grid { grid-template-columns: 1fr; } .sp-self-basket li { grid-template-columns: 1fr auto; } .sp-self-basket li > span:first-child { grid-column: 1 / -1; } }

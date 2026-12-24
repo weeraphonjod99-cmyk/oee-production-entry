@@ -85,7 +85,7 @@
       S.notReady = false; S.parts = ans.parts; S.moves = ans.moves || []; S.pos = ans.pos || []; S.loaded = true; writeCache();
     } catch (e) { S.error = e.message; }
     S.loading = false; render();
-    if (!S.error) maybeAlarm();
+    if (!S.error && !selfMode()) maybeAlarm();
     if (!S.dies.length) loadLists();
   }
   async function loadLists() {
@@ -125,7 +125,7 @@
           <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
           <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="scan">📷 สแกนเบิก / Scan to issue</button><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
           <button type="button" class="sp-alarm" data-act="alarm" hidden></button>
-          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}</div>
+          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}<a class="sp-btn sp-light" href="${BASE}spare-parts-self.html" target="_blank" rel="noopener">🧑‍🔧 หน้าเบิกด้วยตนเอง / Self-service page</a><button type="button" class="sp-btn sp-light" data-act="self-poster">🖨 ป้าย QR หน้าเบิก / Counter QR poster</button></div>
         </div>
       </div>
       <div class="sp-status" role="status"></div>
@@ -177,6 +177,7 @@
   function render() {
     if (!root) return;
     setStatus();
+    if (selfMode()) { root.querySelector(".sp-body").innerHTML = !S.loaded && !S.error ? `<p class="sp-empty">กำลังโหลด… / Loading…</p>` : selfHtml(); fillLists(); return; }
     root.querySelectorAll(".sp-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === S.tab)));
     const body = root.querySelector(".sp-body");
     const keep = document.activeElement && body.contains(document.activeElement) ? { id: document.activeElement.id, pos: document.activeElement.selectionStart } : null;
@@ -666,6 +667,7 @@
       case "do-import": doImport(b); break;
       case "alarm": alarmDialog(); break;
       case "scan": scanDialog(); break;
+      case "self-poster": selfPoster(); break;
       case "labels": printLabels(b.dataset.id ? [partById(b.dataset.id)].filter(Boolean) : stockRows()); break;
       case "po-view": S.po.view = b.dataset.view; render(); break;
       case "po-status-view": S.po.status = b.dataset.st; render(); break;
@@ -1148,8 +1150,156 @@
     printHtml(`<section class="sp-labels">${list.slice(0, 300).map((p) => `<div class="sp-label">${svg(scanLink(p))}<div><b>${esc(p.code)}</b><span>${esc(p.name)}</span>${p.location ? `<small>📍 ${esc(p.location)}</small>` : ""}<small class="hint">สแกนเพื่อเบิก / Scan to issue</small></div></div>`).join("")}</section>`);
   }
 
+  // ---------- self-service issue (spare-parts-self.html) ----------
+  // For the store counter: the employee signs in with their employee ID (typed or scanned), finds the parts
+  // themselves (search, or scan a shelf label), puts them in a basket and confirms. Every line is a normal
+  // issue move by "name (ID)", so stock is deducted at once. Signs out after 3 minutes without a touch.
+  const SELF_IDLE = 180000;
+  const SF = { who: null, q: "", basket: new Map(), refType: "die", refNo: "", reason: REASONS.out[0], busy: false, done: null, err: "" };
+  let selfIdle = 0;
+  const selfMode = () => root?.classList.contains("sp-self");
+  function selfTouch() { clearTimeout(selfIdle); if (SF.who) selfIdle = setTimeout(() => selfSignOut(), SELF_IDLE); }
+  function selfSignOut() { stopCamera(); Object.assign(SF, { who: null, q: "", basket: new Map(), refNo: "", done: null, err: "" }); render(); }
+  function mountSelf(host) {
+    root = document.createElement("div");
+    root.className = "sp sp-standalone sp-self";
+    root.innerHTML = `<div class="sp-head sp-self-head"><div class="sp-brand"><span class="sp-logo"><img src="${LOGO}" alt="JRTL โลโก้บริษัท / company logo"></span><div><p class="sp-eyebrow">JRTL PRODUCTION · SPARE PARTS</p><h2>เบิกอะไหล่ด้วยตนเอง / Self-service parts issue</h2><p class="sp-sub">ใส่รหัสพนักงาน ค้นหาอะไหล่ กดเบิก ระบบตัดสต็อกให้เอง / Enter your employee ID, find the parts, take them: stock is deducted for you</p></div></div><div class="sp-self-user"></div></div>
+      <div class="sp-status" role="status"></div><div class="sp-body"></div>
+      <dialog class="sp-dialog" id="sp-dialog"><form method="dialog" class="sp-dform"></form></dialog><dialog class="sp-dialog" id="sp-alert"></dialog>
+      <datalist id="sp-dl-die"></datalist><datalist id="sp-dl-machine"></datalist><datalist id="sp-dl-usedfor"></datalist><datalist id="sp-dl-supplier"></datalist><datalist id="sp-dl-location"></datalist><datalist id="sp-dl-unit"></datalist><datalist id="sp-dl-part"></datalist>`;
+    host.append(root);
+    root.addEventListener("click", onSelfClick);
+    root.addEventListener("input", onSelfInput);
+    root.addEventListener("change", onSelfInput);
+    root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "sf-emp") { e.preventDefault(); selfSignIn(); } });
+    ["pointerdown", "keydown"].forEach((t) => root.addEventListener(t, selfTouch, { passive: true }));
+    staff().then((st) => st?.load?.());
+    readCache(); render(); load();
+  }
+  function selfHtml() {
+    const user = root.querySelector(".sp-self-user");
+    user.innerHTML = SF.who ? `<span class="sp-who">${SF.who.photo ? `<img src="${esc(SF.who.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(SF.who.name)}</b> <small>${esc(SF.who.id)}</small></span><button type="button" class="sp-btn sp-light" data-sf="out">⎋ ออกจากระบบ / Sign out</button>` : "";
+    if (!SF.who) return `<section class="sp-card sp-self-login"><h3>1 · ใส่รหัสพนักงาน / Enter your employee ID</h3>
+        <div class="sp-cam"><video muted playsinline></video><span class="sp-cam-frame"></span></div>
+        <div class="sp-row"><input id="sf-emp" class="sp-input sp-grow sp-big" inputmode="numeric" autocomplete="off" placeholder="รหัสพนักงาน / Employee ID" autofocus><button type="button" class="sp-btn" data-sf="scan-emp">📷 สแกนบัตร / Scan card</button><button type="button" class="sp-btn sp-primary sp-big" data-sf="in">เข้าสู่ระบบ / Sign in</button></div>
+        <p class="sp-bad">${esc(SF.err)}</p></section>`;
+    if (SF.done) {
+      const ok = SF.done.filter((r) => r.ok), bad = SF.done.filter((r) => !r.ok);
+      return `<section class="sp-card sp-self-done"><h3>${bad.length ? "⚠" : "✓"} เบิกแล้ว ${ok.length} รายการ / Issued ${ok.length} items</h3>
+        <ul>${ok.map((r) => `<li><b>${esc(r.code)}</b> × ${fmt(r.qty, 3)} · คงเหลือ / left ${fmt(r.left, 3)}</li>`).join("")}${bad.map((r) => `<li class="sp-bad"><b>${esc(r.code)}</b>: ${esc(r.error)}</li>`).join("")}</ul>
+        <p class="sp-note">ผู้เบิก / Taken by: ${esc(SF.who.name)} (${esc(SF.who.id)})</p>
+        <div class="sp-row"><button type="button" class="sp-btn sp-good sp-big" data-sf="more">+ เบิกเพิ่ม / Take more</button><button type="button" class="sp-btn sp-big" data-sf="out">⎋ เสร็จ ออกจากระบบ / Done, sign out</button></div></section>`;
+    }
+    const q = clean(SF.q).toUpperCase(), use = usage();
+    let list;
+    if (q) list = active().filter((p) => `${p.code} ${p.name} ${p.spec} ${p.usedFor} ${p.location}`.toUpperCase().includes(q)).slice(0, 60);
+    else list = [...use.entries()].sort((a, b) => b[1].times - a[1].times).map(([id]) => partById(id)).filter((p) => p?.active).slice(0, 24);
+    const inBasket = (id) => SF.basket.get(id)?.qty || 0;
+    const card = (p) => `<article class="sp-self-item${p.stock <= 0 ? " empty" : ""}">${photosOf(p).length ? `<img class="sp-self-ph" ${imgAttr(photosOf(p)[0], 240)} alt="">` : `<span class="sp-self-ph none">⚙</span>`}
+        <div><b>${esc(p.code)}</b><span>${esc(p.name)}</span><small>${esc(p.spec)}${p.location ? ` · 📍 ${esc(p.location)}` : ""}</small><small>คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)}</small></div>
+        ${p.stock > 0 ? `<button type="button" class="sp-btn sp-primary" data-sf="add" data-id="${esc(p.id)}">${inBasket(p.id) ? `✓ ${fmt(inBasket(p.id), 3)} · +1` : "+ เบิก / Take"}</button>` : `<span class="sp-chip out">หมด / Out</span>`}</article>`;
+    const lines = [...SF.basket.entries()].map(([id, l]) => ({ p: partById(id), ...l })).filter((l) => l.p);
+    return `<section class="sp-card"><h3>2 · ค้นหาอะไหล่ที่ต้องการ / Find the parts you need</h3>
+        <div class="sp-cam"><video muted playsinline></video><span class="sp-cam-frame"></span></div>
+        <div class="sp-row"><input id="sf-q" class="sp-input sp-grow sp-big" type="search" value="${esc(SF.q)}" placeholder="รหัส ชื่อ แม่พิมพ์ ที่เก็บ / Code, name, die, location" autocomplete="off"><button type="button" class="sp-btn" data-sf="scan-part">📷 สแกนป้าย / Scan label</button></div>
+        <p class="sp-note">${q ? `พบ / Found ${fmt(list.length)}${list.length === 60 ? "+" : ""}` : "ที่เบิกบ่อย / Often taken"}</p>
+        ${list.length ? `<div class="sp-self-grid">${list.map(card).join("")}</div>` : `<p class="sp-empty">${q ? "ไม่พบ ลองคำอื่น / Nothing found: try another word" : "พิมพ์เพื่อค้นหา / Type to search"}</p>`}</section>
+      <section class="sp-card sp-self-basket"><h3>3 · รายการที่จะเบิก / Your basket <small>${fmt(lines.length)} รายการ / items</small></h3>
+        ${lines.length ? `<ul>${lines.map((l) => `<li><span><b>${esc(l.p.code)}</b> ${esc(l.p.name)}<small>มี / in stock ${fmt(l.p.stock, 3)} ${esc(l.p.unit)}</small></span><span class="sp-qtybox"><button type="button" class="sp-btn" data-sf="minus" data-id="${esc(l.p.id)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-sf-qty="${esc(l.p.id)}" value="${l.qty}"><button type="button" class="sp-btn" data-sf="plus" data-id="${esc(l.p.id)}">+</button></span><button type="button" class="sp-btn sm" data-sf="del" data-id="${esc(l.p.id)}" title="เอาออก / Remove">✕</button></li>`).join("")}</ul>
+        <div class="sp-fgrid">
+          ${field("ใช้กับ / For", `<select id="sf-reftype">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}" ${k === SF.refType ? "selected" : ""}>${a} / ${b}</option>`).join("")}</select>`)}
+          ${field("เลขแม่พิมพ์ / เครื่อง / Die or machine no. *", `<input id="sf-refno" list="${SF.refType === "machine" ? "sp-dl-machine" : "sp-dl-die"}" maxlength="120" value="${esc(SF.refNo)}">`)}
+          ${field("เหตุผล / Reason", `<select id="sf-reason">${REASONS.out.map((r) => `<option ${r === SF.reason ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>`)}
+        </div>
+        <p class="sp-bad">${esc(SF.err)}</p>
+        <button type="button" class="sp-btn sp-primary sp-big sp-wide" data-sf="confirm" ${SF.busy ? "disabled" : ""}>${SF.busy ? "กำลังบันทึก… / Saving…" : `✓ ยืนยันเบิก ${lines.length} รายการ ตัดสต็อก / Confirm ${lines.length} items, deduct stock`}</button>`
+        : `<p class="sp-empty">กด “+ เบิก” ที่อะไหล่ / Press “+ Take” on a part</p>`}</section>`;
+  }
+  async function selfSignIn(idText) {
+    const id = clean(idText ?? root.querySelector("#sf-emp")?.value);
+    SF.err = "";
+    if (!id) { SF.err = "กรุณาใส่รหัสพนักงาน / Enter your employee ID"; render(); return; }
+    const st = await staff(); await st?.load?.();
+    const p = st?.find(id);
+    if (!p) { SF.err = st?.ready?.() ? "ไม่พบรหัสพนักงานนี้ / Employee ID not found" : "โหลดรายชื่อพนักงานไม่ได้ ลองใหม่ / The employee list could not load: try again"; render(); return; }
+    stopCamera();
+    SF.who = { id: clean(p.id), name: clean(p.name), photo: st.photo(p, 96) };
+    SF.done = null; selfTouch(); render();
+    root.querySelector("#sf-q")?.focus();
+  }
+  function selfAdd(p, n = 1) {
+    if (!p || p.stock <= 0) return;
+    const l = SF.basket.get(p.id) || { qty: 0 };
+    l.qty = Math.min(p.stock, (l.qty || 0) + n);
+    if (l.qty <= 0) SF.basket.delete(p.id); else SF.basket.set(p.id, l);
+    if (!SF.refNo && p.usedFor) SF.refNo = p.usedFor.split(/[,;]/)[0].trim();
+  }
+  async function selfConfirm() {
+    const lines = [...SF.basket.entries()].map(([id, l]) => ({ p: partById(id), qty: num(l.qty) })).filter((l) => l.p && l.qty > 0);
+    SF.err = "";
+    if (!lines.length) return;
+    if (!clean(SF.refNo)) { SF.err = "กรุณาใส่เลขแม่พิมพ์หรือเครื่อง / Enter the die or machine number"; render(); root.querySelector("#sf-refno")?.focus(); return; }
+    const over = lines.find((l) => l.qty > l.p.stock);
+    if (over) { SF.err = `สต็อกไม่พอ / Not enough stock: ${over.p.code} (${fmt(over.p.stock, 3)})`; render(); return; }
+    SF.busy = true; render();
+    const who = `${SF.who.name} (${SF.who.id})`, done = [];
+    for (const l of lines) {
+      try {
+        const ans = await call("POST", { action: "moveSparePart", payload: { move: { type: "out", partId: l.p.id, qty: l.qty, date: today(), refType: SF.refType, refNo: SF.refNo, reason: SF.reason, note: "เบิกด้วยตนเอง / Self-service", by: who } } });
+        const i = S.parts.findIndex((x) => x.id === ans.part.id); if (i >= 0) S.parts[i] = ans.part;
+        S.moves.push(ans.move); SF.basket.delete(l.p.id);
+        done.push({ ok: true, code: ans.part.code, qty: l.qty, left: ans.part.stock });
+      } catch (e) { done.push({ ok: false, code: l.p.code, error: e.message }); }
+    }
+    writeCache();
+    SF.busy = false; SF.done = done; render();
+  }
+  function onSelfClick(e) {
+    const b = e.target.closest("[data-sf]");
+    if (!b) return;
+    const id = b.dataset.id, p = id ? partById(id) : null;
+    switch (b.dataset.sf) {
+      case "in": selfSignIn(); break;
+      case "out": selfSignOut(); break;
+      case "more": SF.done = null; SF.q = ""; render(); break;
+      case "add": selfAdd(p); render(); break;
+      case "plus": selfAdd(p); render(); break;
+      case "minus": selfAdd(p, -1); render(); break;
+      case "del": SF.basket.delete(id); render(); break;
+      case "confirm": selfConfirm(); break;
+      case "scan-emp": case "scan-part": {
+        const cam = root.querySelector(".sp-cam"), video = cam.querySelector("video");
+        cam.classList.add("on");
+        startCamera(video, (text) => {
+          if (b.dataset.sf === "scan-emp") { const v = (/\(([^()]+)\)\s*$/.exec(text) || [])[1] || (() => { try { return new URL(text).searchParams.get("id"); } catch { return ""; } })() || text; selfSignIn(v); return true; }
+          const part = partFromScan(text);
+          if (!part) return false;
+          navigator.vibrate?.(80); stopCamera(); selfAdd(part); SF.q = part.code; render(); return true;
+        }).catch((ex) => { cam.classList.remove("on"); SF.err = ex.name === "NotAllowedError" ? "ไม่ได้อนุญาตให้ใช้กล้อง / Camera permission was refused" : ex.message; render(); });
+        break;
+      }
+    }
+  }
+  function onSelfInput(e) {
+    const t = e.target;
+    if (t.id === "sf-q") { if (SF.q === t.value) return; SF.q = t.value; const pos = t.selectionStart; render(); const el = root.querySelector("#sf-q"); el?.focus(); try { el?.setSelectionRange(pos, pos); } catch {} return; }
+    if (t.id === "sf-reftype") { SF.refType = t.value; root.querySelector("#sf-refno")?.setAttribute("list", t.value === "machine" ? "sp-dl-machine" : "sp-dl-die"); return; }
+    if (t.id === "sf-refno") { SF.refNo = t.value; return; }
+    if (t.id === "sf-reason") { SF.reason = t.value; return; }
+    if (t.dataset.sfQty && e.type === "change") { const p = partById(t.dataset.sfQty); const v = Math.max(0, Math.min(p?.stock || 0, num(t.value))); if (v > 0) SF.basket.set(t.dataset.sfQty, { qty: v }); else SF.basket.delete(t.dataset.sfQty); render(); }
+  }
+  // Poster for the store counter: a big QR to the self-service page.
+  async function selfPoster() {
+    try { await loadScript("vendor/qrcode-generator-1.4.4.js"); } catch (e) { toast(e.message); return; }
+    const url = `${BASE}spare-parts-self.html`, q = window.qrcode(0, "M"); q.addData(url, "Byte"); q.make();
+    printHtml(`<section class="sp-pdoc sp-poster"><img src="${LOGO}" alt="JRTL" class="logo"><h1>เบิกอะไหล่ด้วยตนเอง<br><small>Self-service parts issue</small></h1>${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}
+      <ol><li>สแกน QR นี้ด้วยมือถือ / Scan this QR with your phone</li><li>ใส่รหัสพนักงาน / Enter your employee ID</li><li>ค้นหาอะไหล่ แล้วกด “+ เบิก” / Find the part, press “+ Take”</li><li>กดยืนยัน ระบบตัดสต็อกให้เอง / Confirm: stock is deducted for you</li></ol><p class="url">${esc(url)}</p></section>`);
+  }
+
   // ---------- start ----------
   window.__JRTL_SPARE_PARTS__ = { csvToParts, status, reorderQty, urgentList };
+  const selfHost = document.getElementById("sp-self");
+  if (selfHost) { mountSelf(selfHost); return; }
   const standaloneHost = document.getElementById("sp-app");
   if (standaloneHost) { mount(standaloneHost, true); return; }
   // In the app: fill the placeholder page, and give its sidebar button a bilingual name.
