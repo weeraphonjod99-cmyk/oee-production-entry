@@ -3,6 +3,13 @@
 //   ภาษาไทย => English => 中文      # = a number
 // A label without Chinese is shown in English, so add a line here for each new label.
 window.__JRTL_LANG_WORDS__ = String.raw`
+Held for you for 30 minutes, then cancelled by itself => 为您保留 30 分钟，逾期自动取消
+The 30 minutes ran out and the booking was cancelled. Ask again => 30 分钟已到，预订已取消，请重新申请
+The 30 minutes ran out and it was cancelled: ask again => 30 分钟已到，已自动取消，请重新申请
+Time ran out => 已超时
+Reserved => 已预订
+reserved => 已预订
+Time left => 剩余时间
 Confirm your admin account above, then try again => 请先在上方确认管理员账号，然后重试
 Confirm your admin account => 确认管理员账号
 Install the orders app => 安装订单跟踪应用

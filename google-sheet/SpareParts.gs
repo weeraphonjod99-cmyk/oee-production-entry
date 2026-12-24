@@ -323,7 +323,8 @@ function importSpareMoves_(payload) {
   });
 }
 
-function moveSparePart_(payload) {
+// reqId: the request being handed out (fulfilSpareRequest_); its own hold does not count against it.
+function moveSparePart_(payload, reqId) {
   const m = (payload && payload.move) || {};
   const type = String(m.type || "");
   if (SPARE_MOVE_TYPES_.indexOf(type) < 0) throw new Error("ประเภทรายการไม่ถูกต้อง / Unknown move type");
@@ -349,6 +350,9 @@ function moveSparePart_(payload) {
     if (type === "in") after = before + qty;
     if (type === "out") {
       if (qty > before) throw new Error("สต็อกไม่พอ มีอยู่ " + before + " / Not enough stock, only " + before + " left");
+      const held = spareReserved_(spareRows_(spareReqSheet_(), SPARE_REQ_HEADERS_), reqId).all[part.id] || 0;
+      const free = Math.max(0, Math.round((before - held) * 1000) / 1000);
+      if (qty > free) throw new Error("มีคนจองไว้ " + held + " เบิกได้อีก " + free + " (ถ้าเป็นของคนที่จอง ให้สแกน QR ใบขอเบิก) / " + held + " reserved, " + free + " free (for the person who reserved, scan the request QR)");
       after = before - qty;
     }
     if (type === "count") after = qty;
@@ -829,15 +833,31 @@ function trustSpareDevice_(payload) {
 // On the self-service page an employee asks for parts: that makes a request and a QR code, and no stock moves.
 // At the store an admin scans the QR, takes a photo of the hand-over and confirms: then each line is issued
 // (an "out" move by the employee, with the request number in the note) and the request is done.
+// A request holds its parts for SPARE_HOLD_MIN_ minutes: nobody else can ask for or take them. Not collected in that
+// time, it is cancelled ("expired") and the parts are free again. Reads show that at once; the row is written with the
+// next change. Staff who opened the request in time get SPARE_HOLD_GRACE_ minutes to finish the hand-over.
+const SPARE_HOLD_MIN_ = 30, SPARE_HOLD_GRACE_ = 10;
 const SPARE_REQ_SHEET_ = "คำขอเบิก / Issue requests";
 const SPARE_REQ_HEADERS_ = ["id", "no", "at", "date", "by", "lines", "refType", "refNo", "reason", "note", "status",
   "doneAt", "doneBy", "photoId", "result", "location"];
 function spareReqSheet_() { return spareSheet_(SPARE_REQ_SHEET_, SPARE_REQ_HEADERS_); }
+function spareReqAgeSec_(r) { return (Date.parse(spareNow_().slice(0, 19) + "Z") - Date.parse(String(r.at).slice(0, 19) + "Z")) / 1000; }
+function spareReqLate_(r) { return r.status === "open" && !(spareReqAgeSec_(r) < SPARE_HOLD_MIN_ * 60); }
+// Cancels the open requests whose time is up (inside the lock).
+function spareReqExpire_(sheet, reqs) {
+  reqs.forEach(function(r) {
+    if (!spareReqLate_(r)) return;
+    r.status = "expired"; r.doneAt = spareNow_(); r.doneBy = "อัตโนมัติ / Automatic";
+    spareReqWrite_(sheet, r);
+  });
+  return reqs;
+}
 function spareReqOut_(r) {
   let lines = [];
   try { lines = JSON.parse(r.lines || "[]"); } catch (e) {}
   return { id: r.id, no: r.no, at: r.at, date: r.date, by: r.by, lines: lines, refType: r.refType, refNo: r.refNo, reason: r.reason,
-    note: r.note, status: r.status, doneAt: r.doneAt, doneBy: r.doneBy, photoId: r.photoId, result: r.result, location: r.location };
+    leftSec: r.status === "open" ? Math.max(0, Math.round(SPARE_HOLD_MIN_ * 60 - spareReqAgeSec_(r))) : 0,
+    note: r.note, status: spareReqLate_(r) ? "expired" : r.status, doneAt: r.doneAt, doneBy: r.doneBy, photoId: r.photoId, result: r.result, location: r.location };
 }
 function spareReqWrite_(sheet, r) {
   sheet.getRange(r._row, 1, 1, SPARE_REQ_HEADERS_.length).setValues([SPARE_REQ_HEADERS_.map(function(h) { return r[h] == null ? "" : String(r[h]); })]);
@@ -854,11 +874,12 @@ function getSpareRequest_(params) {
   if (!r) throw new Error("ไม่พบคำขอเบิกนี้ / Request not found");
   return { request: spareReqOut_(r) };
 }
-// What open requests already hold of each part, in total and per person.
-function spareReserved_(reqs) {
+// What requests already hold of each part, in total and per person: open ones, and ones being handed out right now.
+function spareReserved_(reqs, exceptId) {
   const all = {}, mine = {};
   reqs.forEach(function(r) {
-    if (r.status !== "open") return;
+    if (r.id === exceptId || spareReqLate_(r)) return;
+    if (r.status !== "open" && !(r.status === "working" && spareReqAgeSec_(r) < (SPARE_HOLD_MIN_ + SPARE_HOLD_GRACE_) * 60)) return;
     const who = spareLimitPerson_(r.by) || r.by;
     spareReqOut_(r).lines.forEach(function(l) {
       all[l.partId] = (all[l.partId] || 0) + Number(l.qty || 0);
@@ -880,7 +901,7 @@ function createSpareRequest_(payload) {
   const location = spareGeoGate_(payload);
   return spareWithLock_(function() {
     const parts = spareRows_(sparePartSheet_(), SPARE_PART_HEADERS_);
-    const sheet = spareReqSheet_(), reqs = spareRows_(sheet, SPARE_REQ_HEADERS_), held = spareReserved_(reqs);
+    const sheet = spareReqSheet_(), reqs = spareReqExpire_(sheet, spareRows_(sheet, SPARE_REQ_HEADERS_)), held = spareReserved_(reqs);
     const who = spareLimitPerson_(by), date = spareDate_(payload.date, Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd"));
     const lines = want.map(function(w) {
       const part = parts.filter(function(r) { return r.id === String(w && w.partId || ""); })[0];
@@ -914,6 +935,7 @@ function cancelSpareRequest_(payload) {
     const sheet = spareReqSheet_();
     const r = spareRows_(sheet, SPARE_REQ_HEADERS_).filter(function(x) { return x.id === String(payload.id || ""); })[0];
     if (!r) throw new Error("ไม่พบคำขอเบิกนี้ / Request not found");
+    spareReqExpire_(sheet, [r]);
     if (r.status !== "open") throw new Error("คำขอนี้ปิดไปแล้ว / This request is already closed");
     r.status = "cancelled"; r.doneAt = spareNow_(); r.doneBy = by;
     spareReqWrite_(sheet, r);
@@ -935,7 +957,7 @@ function spareStorePhoto_(owner, stem, photo, by) {
 }
 
 // POST fulfilSpareRequest { id, by, photo:{name,data,thumb}, qty:{partId: qty}, (place) } → { request, parts, moves }
-// The photo of the hand-over is required. qty may give less than asked (0 leaves a line out).
+// inTime: the staff opened the request before its time was up. The photo of the hand-over is required. qty may give less than asked (0 leaves a line out).
 function fulfilSpareRequest_(payload) {
   payload = payload || {};
   const by = spareText_(payload.by, 120);
@@ -947,6 +969,10 @@ function fulfilSpareRequest_(payload) {
     const sheet = spareReqSheet_();
     const x = spareRows_(sheet, SPARE_REQ_HEADERS_).filter(function(y) { return y.id === String(payload.id || ""); })[0];
     if (!x) throw new Error("ไม่พบคำขอเบิกนี้ / Request not found");
+    const grace = payload.inTime === true && spareReqAgeSec_(x) < (SPARE_HOLD_MIN_ + SPARE_HOLD_GRACE_) * 60;
+    if (x.status === "expired" && grace) { x.status = "open"; x.doneAt = ""; x.doneBy = ""; }
+    if (!grace) spareReqExpire_(sheet, [x]);
+    if (x.status === "expired") throw new Error("คำขอนี้หมดเวลา " + SPARE_HOLD_MIN_ + " นาที ถูกยกเลิกแล้ว ให้พนักงานขอใหม่ / This request passed its " + SPARE_HOLD_MIN_ + " minutes and was cancelled: ask again");
     if (x.status !== "open") throw new Error(x.status === "done" ? "คำขอนี้จ่ายของไปแล้ว " + x.doneAt.replace("T", " ").slice(0, 16) + " โดย " + x.doneBy + " / Already handed out" : "คำขอนี้ถูกยกเลิกหรือกำลังจ่ายอยู่ / This request is cancelled or being handed out");
     x.status = "working"; spareReqWrite_(sheet, x);
     return x;
@@ -962,7 +988,7 @@ function fulfilSpareRequest_(payload) {
     if (!(qty > 0)) return;
     try {
       const ans = moveSparePart_({ move: Object.assign({ type: "out", partId: l.partId, qty: qty, refType: req.refType, refNo: req.refNo, reason: req.reason, by: req.by,
-        note: ["คำขอ / Request " + req.no, "จ่ายโดย / Handed out by " + by, req.note].filter(String).join(" · ") }, place) });
+        note: ["คำขอ / Request " + req.no, "จ่ายโดย / Handed out by " + by, req.note].filter(String).join(" · ") }, place) }, req.id);
       l.given = qty; parts.push(ans.part); moves.push(ans.move);
     } catch (e) { failed.push(l.code + ": " + e.message); }
   });
