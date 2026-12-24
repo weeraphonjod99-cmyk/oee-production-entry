@@ -690,6 +690,9 @@ function doGet(e) {
     if (action === "sparePartPhotos") {
       return jsonResponse(Object.assign({ ok: true }, getSparePartPhotos_(e.parameter || {})));
     }
+    if (action === "spareRequest") {
+      return jsonResponse(Object.assign({ ok: true }, getSpareRequest_(e.parameter || {})));
+    }
     if (action === "spareGeoCheck") {
       return jsonResponse(Object.assign({ ok: true }, spareGeoCheck_(e.parameter || {})));
     }
@@ -886,6 +889,9 @@ function doPost(e) {
     if (body.action === "setSparePOStatus") return jsonResponse({ ok: true, po: setSparePOStatus_(body.payload || {}) });
     if (body.action === "saveSparePartPhotos") return jsonResponse({ ok: true, part: saveSparePartPhotos_(body.payload || {}) });
     if (body.action === "importSpareMoves") return jsonResponse(Object.assign({ ok: true }, importSpareMoves_(body.payload || {})));
+    if (body.action === "createSpareRequest") return jsonResponse(Object.assign({ ok: true }, createSpareRequest_(body.payload || {})));
+    if (body.action === "cancelSpareRequest") return jsonResponse(Object.assign({ ok: true }, cancelSpareRequest_(body.payload || {})));
+    if (body.action === "fulfilSpareRequest") return jsonResponse(Object.assign({ ok: true }, fulfilSpareRequest_(body.payload || {})));
     if (body.action === "setSpareGeofence") return jsonResponse({ ok: true, geo: setSpareGeofence_(body.payload || {}) });
     if (body.action === "trustSpareDevice") return jsonResponse(Object.assign({ ok: true }, trustSpareDevice_(body.payload || {})));
     if (body.action === "setSpareLimits") return jsonResponse(Object.assign({ ok: true }, setSpareLimits_(body.payload || {})));

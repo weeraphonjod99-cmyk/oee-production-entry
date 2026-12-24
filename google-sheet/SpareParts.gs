@@ -105,7 +105,7 @@ function getSpareParts_(params) {
   const moves = spareRows_(spareMoveSheet_(), SPARE_MOVE_HEADERS_)
     .filter(function(m) { return String(m.date) >= from; })
     .map(spareMoveOut_);
-  return { parts: parts, moves: moves, pos: getSparePOs_(from), categories: SPARE_CATEGORIES_, from: from, geo: spareGeoPublic_() };
+  return { parts: parts, moves: moves, pos: getSparePOs_(from), requests: getSpareRequests_(from), categories: SPARE_CATEGORIES_, from: from, geo: spareGeoPublic_() };
 }
 
 // Cleans a part sent by the page. `old` is the stored part when updating.
@@ -823,4 +823,154 @@ function trustSpareDevice_(payload) {
     spareGeoSave_(g);
     return { token: token, settings: spareGeoAdmin_(g) };
   } finally { lock.releaseLock(); }
+}
+
+// ---------- issue requests (self-service → QR → store hands out) ----------
+// On the self-service page an employee asks for parts: that makes a request and a QR code, and no stock moves.
+// At the store an admin scans the QR, takes a photo of the hand-over and confirms: then each line is issued
+// (an "out" move by the employee, with the request number in the note) and the request is done.
+const SPARE_REQ_SHEET_ = "คำขอเบิก / Issue requests";
+const SPARE_REQ_HEADERS_ = ["id", "no", "at", "date", "by", "lines", "refType", "refNo", "reason", "note", "status",
+  "doneAt", "doneBy", "photoId", "result", "location"];
+function spareReqSheet_() { return spareSheet_(SPARE_REQ_SHEET_, SPARE_REQ_HEADERS_); }
+function spareReqOut_(r) {
+  let lines = [];
+  try { lines = JSON.parse(r.lines || "[]"); } catch (e) {}
+  return { id: r.id, no: r.no, at: r.at, date: r.date, by: r.by, lines: lines, refType: r.refType, refNo: r.refNo, reason: r.reason,
+    note: r.note, status: r.status, doneAt: r.doneAt, doneBy: r.doneBy, photoId: r.photoId, result: r.result, location: r.location };
+}
+function spareReqWrite_(sheet, r) {
+  sheet.getRange(r._row, 1, 1, SPARE_REQ_HEADERS_.length).setValues([SPARE_REQ_HEADERS_.map(function(h) { return r[h] == null ? "" : String(r[h]); })]);
+}
+function getSpareRequests_(from) {
+  return spareRows_(spareReqSheet_(), SPARE_REQ_HEADERS_)
+    .filter(function(r) { return r.status === "open" || String(r.date) >= from; })
+    .map(spareReqOut_);
+}
+// GET spareRequest&id= (id or number) → { request }
+function getSpareRequest_(params) {
+  const key = String(params && params.id || "").trim().toUpperCase();
+  const r = spareRows_(spareReqSheet_(), SPARE_REQ_HEADERS_).filter(function(x) { return x.id.toUpperCase() === key || String(x.no).toUpperCase() === key; })[0];
+  if (!r) throw new Error("ไม่พบคำขอเบิกนี้ / Request not found");
+  return { request: spareReqOut_(r) };
+}
+// What open requests already hold of each part, in total and per person.
+function spareReserved_(reqs) {
+  const all = {}, mine = {};
+  reqs.forEach(function(r) {
+    if (r.status !== "open") return;
+    const who = spareLimitPerson_(r.by) || r.by;
+    spareReqOut_(r).lines.forEach(function(l) {
+      all[l.partId] = (all[l.partId] || 0) + Number(l.qty || 0);
+      const k = who + "|" + l.partId; mine[k] = (mine[k] || 0) + Number(l.qty || 0);
+    });
+  });
+  return { all: all, mine: mine };
+}
+
+// POST createSpareRequest { lines:[{partId, qty}], refType, refNo, reason, note, by: "name (ID)" } → { request }
+function createSpareRequest_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!spareLimitPerson_(by)) throw new Error("กรุณาเข้าสู่ระบบด้วยรหัสพนักงาน / Sign in with your employee ID");
+  const want = (Array.isArray(payload.lines) ? payload.lines : []).slice(0, 50);
+  if (!want.length) throw new Error("ยังไม่มีรายการที่จะเบิก / Nothing to take");
+  const refType = SPARE_REF_TYPES_.indexOf(String(payload.refType || "")) >= 0 ? String(payload.refType || "") : "other";
+  const refNo = spareText_(payload.refNo, 120);
+  const location = spareGeoGate_(payload);
+  return spareWithLock_(function() {
+    const parts = spareRows_(sparePartSheet_(), SPARE_PART_HEADERS_);
+    const sheet = spareReqSheet_(), reqs = spareRows_(sheet, SPARE_REQ_HEADERS_), held = spareReserved_(reqs);
+    const who = spareLimitPerson_(by), date = spareDate_(payload.date, Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd"));
+    const lines = want.map(function(w) {
+      const part = parts.filter(function(r) { return r.id === String(w && w.partId || ""); })[0];
+      if (!part || part.active === "false") throw new Error("ไม่พบอะไหล่นี้ / Part not found");
+      const qty = spareNum_(w.qty, "จำนวน / Quantity");
+      if (!(qty > 0)) throw new Error("จำนวนต้องมากกว่า 0 / Quantity must be more than 0");
+      const free = Math.round((Number(part.stock || 0) - (held.all[part.id] || 0)) * 1000) / 1000;
+      if (qty > free + 1e-9) throw new Error("สต็อกไม่พอ " + part.code + " เหลือให้เบิก " + Math.max(0, free) + " / Not enough stock for " + part.code + ": " + Math.max(0, free) + " free");
+      if (!refNo && SPARE_REF_REQUIRED_.indexOf(part.category) >= 0) throw new Error("กรุณาระบุแม่พิมพ์/เครื่องที่ใช้ / Say which die or machine it is for");
+      const over = spareLimitCheck_(part, by, date, qty + (held.mine[who + "|" + part.id] || 0));
+      if (over) throw new Error(over.message);
+      return { partId: part.id, code: part.code, name: part.name, unit: part.unit, location: part.location, qty: qty };
+    });
+    const day = date.slice(2).replace(/-/g, ""), seq = reqs.filter(function(r) { return String(r.no).indexOf("R" + day + "-") === 0; }).length + 1;
+    const r = { id: spareId_(), no: "R" + day + "-" + ("00" + seq).slice(-3), at: spareNow_(), date: date, by: by, lines: JSON.stringify(lines),
+      refType: refNo ? refType : "other", refNo: refNo, reason: spareText_(payload.reason, 200), note: spareText_(payload.note, 500), status: "open",
+      doneAt: "", doneBy: "", photoId: "", result: "", location: location };
+    r._row = sheet.getLastRow() + 1;
+    ensureSheetSize(sheet, r._row, SPARE_REQ_HEADERS_.length);
+    spareReqWrite_(sheet, r);
+    return { request: spareReqOut_(r) };
+  });
+}
+
+// POST cancelSpareRequest { id, by }
+function cancelSpareRequest_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  return spareWithLock_(function() {
+    const sheet = spareReqSheet_();
+    const r = spareRows_(sheet, SPARE_REQ_HEADERS_).filter(function(x) { return x.id === String(payload.id || ""); })[0];
+    if (!r) throw new Error("ไม่พบคำขอเบิกนี้ / Request not found");
+    if (r.status !== "open") throw new Error("คำขอนี้ปิดไปแล้ว / This request is already closed");
+    r.status = "cancelled"; r.doneAt = spareNow_(); r.doneBy = by;
+    spareReqWrite_(sheet, r);
+    return { request: spareReqOut_(r) };
+  });
+}
+
+// A photo of something other than a part (a hand-over): kept like part photos, in Drive or in the photo tab.
+function spareStorePhoto_(owner, stem, photo, by) {
+  if (!photo || typeof photo.data !== "string" || photo.data.length > 400000 || !SPARE_JPEG_RE_.test(photo.data)) throw new Error("ข้อมูลรูปไม่ถูกต้อง / Invalid photo");
+  if (!spareDriveReady_()) {
+    if (photo.data.length > SPARE_SHEET_PHOTO_MAX_) throw new Error("รูปใหญ่เกินไป / Photo too large");
+    return spareSavePhotoData_(owner, photo, by);
+  }
+  const bytes = Utilities.base64Decode(photo.data.slice(photo.data.indexOf(",") + 1));
+  const file = sparePhotoFolder_().createFile(Utilities.newBlob(bytes, "image/jpeg", (stem + "_" + Date.now()).replace(/[\\/:*?"<>|#]+/g, "-") + ".jpg"));
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (ignore) {}
+  return file.getId();
+}
+
+// POST fulfilSpareRequest { id, by, photo:{name,data,thumb}, qty:{partId: qty}, (place) } → { request, parts, moves }
+// The photo of the hand-over is required. qty may give less than asked (0 leaves a line out).
+function fulfilSpareRequest_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  if (!payload.photo) throw new Error("กรุณาถ่ายรูปตอนจ่ายของ / Take a photo of the hand-over");
+  spareGeoGate_(payload);
+  // Claim the request first, so two people cannot hand the same request out twice.
+  const r = spareWithLock_(function() {
+    const sheet = spareReqSheet_();
+    const x = spareRows_(sheet, SPARE_REQ_HEADERS_).filter(function(y) { return y.id === String(payload.id || ""); })[0];
+    if (!x) throw new Error("ไม่พบคำขอเบิกนี้ / Request not found");
+    if (x.status !== "open") throw new Error(x.status === "done" ? "คำขอนี้จ่ายของไปแล้ว " + x.doneAt.replace("T", " ").slice(0, 16) + " โดย " + x.doneBy + " / Already handed out" : "คำขอนี้ถูกยกเลิกหรือกำลังจ่ายอยู่ / This request is cancelled or being handed out");
+    x.status = "working"; spareReqWrite_(sheet, x);
+    return x;
+  });
+  const req = spareReqOut_(r), qtys = payload.qty || {}, parts = [], moves = [], failed = [];
+  let photoId = "";
+  try { photoId = spareStorePhoto_("req-" + req.id, req.no, payload.photo, by); }
+  catch (e) { spareWithLock_(function() { r.status = "open"; spareReqWrite_(spareReqSheet_(), r); }); throw e; }
+  const place = { device: payload.device, lat: payload.lat, lng: payload.lng, acc: payload.acc };
+  req.lines.forEach(function(l) {
+    const qty = qtys[l.partId] == null ? Number(l.qty) : Math.min(Number(l.qty), spareNum_(qtys[l.partId], "จำนวน / Quantity"));
+    l.given = 0;
+    if (!(qty > 0)) return;
+    try {
+      const ans = moveSparePart_({ move: Object.assign({ type: "out", partId: l.partId, qty: qty, refType: req.refType, refNo: req.refNo, reason: req.reason, by: req.by,
+        note: ["คำขอ / Request " + req.no, "จ่ายโดย / Handed out by " + by, req.note].filter(String).join(" · ") }, place) });
+      l.given = qty; parts.push(ans.part); moves.push(ans.move);
+    } catch (e) { failed.push(l.code + ": " + e.message); }
+  });
+  return spareWithLock_(function() {
+    const sheet = spareReqSheet_();
+    if (!moves.length) { r.status = "open"; spareReqWrite_(sheet, r); throw new Error("จ่ายของไม่ได้ / Nothing was handed out: " + failed.join("; ")); }
+    r.status = "done"; r.doneAt = spareNow_(); r.doneBy = by; r.photoId = photoId; r.lines = JSON.stringify(req.lines); r.result = failed.join("; ");
+    spareReqWrite_(sheet, r);
+    return { request: spareReqOut_(r), parts: parts, moves: moves };
+  });
 }
