@@ -574,12 +574,22 @@
     });
   }
 
+  // Die and machine parts must say which die or machine they are for; other categories need not.
+  const needsRef = (p) => !!p && (p.category === "die" || p.category === "machine");
+  const REF_LABEL = "เลขแม่พิมพ์ / เครื่อง / Die or machine no.";
+  const refLabel = (need) => (need ? `${REF_LABEL} *` : `${REF_LABEL} (ไม่บังคับ / optional)`);
+  function setRefNeed(input, need) {
+    if (!input) return;
+    input.required = need;
+    const span = input.closest("label")?.querySelector("span");
+    if (span) span.textContent = refLabel(need);
+  }
   function moveDialog(type, id) {
     const p = id ? partById(id) : null;
     const [th, en] = TYPES[type];
     const refPick = type === "out" ? `
       ${field("ใช้กับ / For", `<select name="refType">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}">${a} / ${b}</option>`).join("")}</select>`)}
-      ${field("เลขแม่พิมพ์ / เครื่อง / Die or machine no. *", `<input name="refNo" list="sp-dl-die" maxlength="120" required placeholder="เช่น / e.g. D25.TL.072">`)}` :
+      ${field(refLabel(!p || needsRef(p)), `<input name="refNo" list="sp-dl-die" maxlength="120" ${!p || needsRef(p) ? "required" : ""} placeholder="เช่น / e.g. D25.TL.072">`)}` :
       type === "in" ? `${field("เลขที่ PO / ใบส่งของ / PO or delivery no.", `<input name="refNo" maxlength="120">`)}${field("ราคาต่อหน่วยรอบนี้ (บาท) / Unit cost this time (THB)", `<input name="unitCost" type="number" min="0" step="any" placeholder="${p ? fmt(p.unitCost) : ""}">`)}` : "";
     openDialog(`<h3 class="t-${type}">${th} / ${en}</h3><div class="sp-fgrid">
       ${field("อะไหล่ (รหัส) / Part (code) *", `<input name="part" list="sp-dl-part" required value="${esc(p?.code || "")}" ${p ? "" : "autofocus"} placeholder="พิมพ์รหัสหรือชื่อ / Type code or name">`, true)}
@@ -603,6 +613,7 @@
       const part = findPart(f(form, "part")), el = form.querySelector(".sp-pinfo");
       el.innerHTML = part ? `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.name)}</b> · ${esc(part.spec)} · คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}` : "";
       const ref = form.elements.refNo;
+      if (part && ref && type === "out") setRefNeed(ref, needsRef(part));
       if (part && ref && type === "out" && !ref.value && part.usedFor) ref.placeholder = part.usedFor.split(/[,;]/)[0].trim();
     };
     form.elements.part.addEventListener("input", info);
@@ -1182,7 +1193,7 @@
         <div class="sp-fgrid">
           ${field("จำนวนที่เบิก / Quantity *", `<span class="sp-qtybox"><button type="button" class="sp-btn" data-q="-1">−</button><input name="qty" type="number" min="0.001" step="any" required inputmode="decimal" value="1"><button type="button" class="sp-btn" data-q="1">+</button></span>`)}
           ${field("ใช้กับ / For", `<select name="refType">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}" ${k === keep.refType ? "selected" : ""}>${a} / ${b}</option>`).join("")}</select>`)}
-          ${field("เลขแม่พิมพ์ / เครื่อง / Die or machine no. *", `<input name="refNo" list="sp-dl-die" maxlength="120" required value="${esc(keep.refNo)}">`)}
+          ${field(refLabel(true), `<input name="refNo" list="sp-dl-die" maxlength="120" required value="${esc(keep.refNo)}">`)}
           ${field("เหตุผล / Reason", `<select name="reason">${REASONS.out.map((r) => `<option>${esc(r)}</option>`).join("")}</select>`)}
           ${field("หมายเหตุ / Note", `<input name="note" maxlength="1000">`, true)}
           <label class="sp-f wide sp-approve" hidden><span>ผู้อนุมัติเกินขีดจำกัด (หัวหน้า) / Over-limit approved by (leader) *</span><input name="approvedBy" maxlength="120" autocomplete="off"></label>
@@ -1197,6 +1208,7 @@
       form.querySelector('button[value="ok"]').disabled = !part;
       if (!part) { box.innerHTML = ""; return; }
       el("code").value = part.code;
+      setRefNeed(el("refNo"), needsRef(part));
       box.innerHTML = `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.code)}</b> · ${esc(part.name)}<br>คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}${limitChip(part)}`;
       form.querySelector(".sp-approve").hidden = true; el("approvedBy").value = "";
       if (!el("refNo").value && part.usedFor) el("refNo").value = part.usedFor.split(/[,;]/)[0].trim();
@@ -1356,7 +1368,7 @@
         ${lines.length ? `<ul>${lines.map((l) => `<li><span><b>${esc(l.p.code)}</b> ${esc(l.p.name)}<small>มี / in stock ${fmt(l.p.stock, 3)} ${esc(l.p.unit)}</small>${leftText(l.p)}</span><span class="sp-qtybox"><button type="button" class="sp-btn" data-sf="minus" data-id="${esc(l.p.id)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-sf-qty="${esc(l.p.id)}" value="${l.qty}"><button type="button" class="sp-btn" data-sf="plus" data-id="${esc(l.p.id)}">+</button></span><button type="button" class="sp-btn sm" data-sf="del" data-id="${esc(l.p.id)}" title="เอาออก / Remove">✕</button></li>`).join("")}</ul>
         <div class="sp-fgrid">
           ${field("ใช้กับ / For", `<select id="sf-reftype">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}" ${k === SF.refType ? "selected" : ""}>${a} / ${b}</option>`).join("")}</select>`)}
-          ${field("เลขแม่พิมพ์ / เครื่อง / Die or machine no. *", `<input id="sf-refno" list="${SF.refType === "machine" ? "sp-dl-machine" : "sp-dl-die"}" maxlength="120" value="${esc(SF.refNo)}">`)}
+          ${field(refLabel(lines.some((l) => needsRef(l.p))), `<input id="sf-refno" list="${SF.refType === "machine" ? "sp-dl-machine" : "sp-dl-die"}" maxlength="120" value="${esc(SF.refNo)}">`)}
           ${field("เหตุผล / Reason", `<select id="sf-reason">${REASONS.out.map((r) => `<option ${r === SF.reason ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>`)}
         </div>
         <p class="sp-bad">${esc(SF.err)}</p>
@@ -1387,7 +1399,7 @@
     const lines = [...SF.basket.entries()].map(([id, l]) => ({ p: partById(id), qty: num(l.qty) })).filter((l) => l.p && l.qty > 0);
     SF.err = "";
     if (!lines.length) return;
-    if (!clean(SF.refNo)) { SF.err = "กรุณาใส่เลขแม่พิมพ์หรือเครื่อง / Enter the die or machine number"; render(); root.querySelector("#sf-refno")?.focus(); return; }
+    if (!clean(SF.refNo) && lines.some((l) => needsRef(l.p))) { SF.err = "กรุณาใส่เลขแม่พิมพ์หรือเครื่อง / Enter the die or machine number"; render(); root.querySelector("#sf-refno")?.focus(); return; }
     const over = lines.find((l) => l.qty > l.p.stock);
     if (over) { SF.err = `สต็อกไม่พอ / Not enough stock: ${over.p.code} (${fmt(over.p.stock, 3)})`; render(); return; }
     const capped = lines.find((l) => l.qty > selfCap(l.p));

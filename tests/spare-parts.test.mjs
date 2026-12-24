@@ -270,3 +270,14 @@ test("issue limit: per employee and period, over-limit needs an approver, bulk s
   app.setSpareLimits_({ ids: [part.id], issueLimit: 0, by: "A" });
   assert.equal(app.getSpareParts_({}).parts[0].issueLimit, 0);
 });
+
+test("only die and machine parts need a die or machine number when issued", () => {
+  const app = backend();
+  const glove = app.saveSparePart_({ part: { code: "ST-130", name: "Gloves", category: "consumable", stock: 10 }, by: "A" });
+  const r = app.moveSparePart_({ move: { type: "out", partId: glove.id, qty: 1, by: "Somchai (10001)", refType: "die" } });
+  assert.equal(r.part.stock, 9); assert.equal(r.move.refNo, ""); assert.equal(r.move.refType, "other");
+  const die = app.saveSparePart_({ part: { code: "PN-1", name: "Punch", category: "die", stock: 5 }, by: "A" });
+  assert.throws(() => app.moveSparePart_({ move: { type: "out", partId: die.id, qty: 1, by: "B" } }), /die or machine/);
+  const press = app.saveSparePart_({ part: { code: "MC-1", name: "Belt", category: "machine", stock: 5 }, by: "A" });
+  assert.throws(() => app.moveSparePart_({ move: { type: "out", partId: press.id, qty: 1, by: "B" } }), /die or machine/);
+});

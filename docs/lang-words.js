@@ -2100,4 +2100,5 @@ Month => 月
 Quarter => 季度
 Year => 年
 Now => 当前
+optional => 选填
 `;
