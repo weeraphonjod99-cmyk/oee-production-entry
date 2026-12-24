@@ -5,6 +5,7 @@
   "use strict";
   const COLORS = [
     [/คลัง|warehouse/i, "#0f766e"],
+    [/ออเดอร์|production orders/i, "#7c3aed"],
     [/ใบแท็ก|part tags/i, "#be185d"],
     [/กรอกยอด|employee entry/i, "#1d5fd1"],
     [/ภาพรวม|dashboard/i, "#7c3aed"],

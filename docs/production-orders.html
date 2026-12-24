@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ติดตามออเดอร์ผลิต / Production orders · JRTL-PS</title><script src="./lang.js?v=lang-20261226"></script><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214"><link rel="stylesheet" href="./production-orders.css?v=orders-20261226"></head>
+<body><main class="rp po">
+  <header class="rp-top">
+    <div><p class="rp-eyebrow">JRTL PRODUCTION · KINGDEE</p><h1>ติดตามออเดอร์ผลิตและคลัง / Production orders and stock</h1><p class="po-fresh" id="o-fresh">กำลังโหลด… / Loading…</p></div>
+    <nav class="rp-top-links"><button type="button" class="rp-btn rp-btn-light" id="o-reload">รีเฟรช / Refresh</button><a class="rp-btn rp-btn-light" href="./">← หน้าหลัก / Home</a></nav>
+  </header>
+  <nav class="po-tabs" id="o-tabs"><button type="button" data-tab="orders" aria-current="true">ใบสั่งผลิต / Orders</button><button type="button" data-tab="stock" aria-current="false">ของในคลัง / Stock</button></nav>
+  <p class="rp-status-msg" id="o-msg" role="status"></p>
+
+  <section id="o-orders">
+    <div class="rp-panel">
+      <div class="po-row">
+        <label class="rp-field po-grow"><span>ค้นหา MO, Part No., รหัส Kingdee, ชื่องาน, เครื่อง / Search order, part or machine</span><input type="search" id="o-find" autocomplete="off"></label>
+        <label class="rp-field"><span>แผนกผลิต / Production line</span><select id="o-dept"></select></label>
+        <label class="rp-field"><span>วันที่เปิดใบ / Order opened</span><select id="o-days"><option value="7">7 วัน / 7 days</option><option value="30" selected>30 วัน / 30 days</option><option value="60">60 วัน / 60 days</option><option value="0">ทั้งหมด / All</option></select></label>
+        <button type="button" class="rp-btn" id="o-excel">Excel</button>
+      </div>
+      <div class="po-chips" id="o-chips"></div>
+    </div>
+    <div class="rp-panel"><div id="o-table"></div><button type="button" class="rp-btn po-more" id="o-more" hidden>แสดงเพิ่ม / Show more</button>
+      <p class="rp-hint">ยอดรายงาน QC และรับเข้าคลังมาจาก Kingdee ส่วน “ในระบบเรา” คือยอดงานดีจากใบลงเวลาของ Part และกระบวนการเดียวกัน ไม่ได้แยกตามใบสั่งผลิต / Reported, QC and received come from Kingdee. “In JRTL-PS” is the good output of the same part and process from our time sheet, not split by order</p></div>
+  </section>
+
+  <section id="o-stock" hidden>
+    <div class="rp-panel"><div class="po-row">
+      <label class="rp-field po-grow"><span>คลัง / Warehouse</span><select id="s-wh"></select></label>
+      <label class="rp-field po-grow"><span>ค้นหารหัส Part No. ชื่อ Lot ช่อง / Search code, part, name, lot or bin</span><input type="search" id="s-find" autocomplete="off"></label>
+      <button type="button" class="rp-btn" id="s-excel">Excel</button>
+    </div></div>
+    <div class="rp-panel"><p class="po-sum" id="s-sum"></p><div id="s-table"></div><button type="button" class="rp-btn po-more" id="s-more" hidden>แสดงเพิ่ม / Show more</button></div>
+  </section>
+</main>
+<script src="./xlsx-lite.js?v=orders-20261226" defer></script><script src="./production-orders.js?v=orders-20261226" defer></script></body></html>

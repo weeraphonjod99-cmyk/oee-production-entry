@@ -8,7 +8,7 @@
 (() => {
   "use strict";
   if (window.JRTL_LANG) return;
-  const KEY = "jrtl-lang-v1", V = "lang-20261225", BASE = new URL(".", document.currentScript.src).href;
+  const KEY = "jrtl-lang-v1", V = "lang-20261226", BASE = new URL(".", document.currentScript.src).href;
   const CHOICES = [["both", "ไทย+EN", "แสดงสองภาษา / Thai and English"], ["th", "ไทย", "ภาษาไทย / Thai"], ["en", "EN", "ภาษาอังกฤษ / English"], ["zh", "中文", "ภาษาจีน / Chinese"]];
   const params = new URLSearchParams(location.search);
   const read = () => { try { const v = localStorage.getItem(KEY); return CHOICES.some((c) => c[0] === v) ? v : "both"; } catch { return "both"; } };
