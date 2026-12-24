@@ -3,6 +3,8 @@
 //   ภาษาไทย => English => 中文      # = a number
 // A label without Chinese is shown in English, so add a line here for each new label.
 window.__JRTL_LANG_WORDS__ = String.raw`
+Confirm your admin account above, then try again => 请先在上方确认管理员账号，然后重试
+Confirm your admin account => 确认管理员账号
 Install the orders app => 安装订单跟踪应用
 Install on this device => 安装到本设备
 Scan with a phone to open and install => 用手机扫码打开并安装
@@ -2108,7 +2110,6 @@ Matching issues => 搜索到的领用记录
 No matching issues: try another word or period => 未找到领用记录：请换个关键词或时间段
 Showing the latest 300 of @ (all in the CSV) => 显示 @ 条中最近的 300 条（全部见 CSV）
 Taken by => 领用人
-Admin PIN * => 管理员 PIN *
 Checking your location… => 正在检查位置…
 Could not get your location: turn on GPS and try again => 无法获取位置：请打开 GPS 后重试
 Finding your location… => 正在定位…
@@ -2122,13 +2123,10 @@ Load settings => 读取设置
 Location is blocked: turn on GPS and allow this site to use your location => 位置被禁止：请打开 GPS 并允许本网站使用位置
 Longitude => 经度
 Name for this device, e.g. Store PC 1 => 此设备名称，例如 仓库电脑 1
-New PIN (optional) => 新 PIN（选填）
 None yet => 暂无
 On, radius @ m => 开启，半径 @ 米
 Outside the factory area, @ m away: parts cannot be taken here => 不在工厂范围内，距离 @ 米：此处无法领用
 Radius (m) => 半径（米）
-Save the settings and PIN first => 请先保存设置和 PIN
-Set an admin PIN, 4 to 12 digits * => 设置管理员 PIN，4–12 位数字 *
 This device cannot give its location: use a phone with GPS => 此设备无法定位：请使用带 GPS 的手机
 This device is trusted => 此设备已授权
 Trust this device (no GPS) => 授权此设备（无需 GPS）

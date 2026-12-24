@@ -382,3 +382,6 @@ body.sp-is-app .sp-back { display: none; }
 .sp-geo-trust li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e3e8df; border-radius: 10px; }
 .sp-dform .sp-geo-switch { grid-column: 1 / -1; font-weight: 800; padding: 6px 0; }
 .sp-dform .sp-geo-switch input { width: 20px; height: 20px; }
+
+.sp-btn[data-act="geo"][hidden], .sp-geo-login[hidden] { display: none; }
+.sp-dialog .sp-row > .sp-btn[data-geo] { max-width: 100%; height: auto; white-space: normal; text-align: left; }
