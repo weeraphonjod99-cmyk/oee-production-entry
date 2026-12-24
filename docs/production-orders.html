@@ -1,9 +1,20 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ติดตามออเดอร์ผลิต / Production orders · JRTL-PS</title><script src="./lang.js?v=lang-20261226"></script><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214"><link rel="stylesheet" href="./production-orders.css?v=orders-20261226"></head>
-<body><main class="rp po">
+<html lang="th" class="po-locked"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ติดตามออเดอร์ผลิต / Production orders · JRTL-PS</title><script src="./lang.js?v=lang-20261227"></script><link rel="manifest" href="./production-orders.webmanifest"><link rel="icon" href="./production-orders-icon-192.png"><link rel="apple-touch-icon" href="./production-orders-icon-180.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="JRTL ออเดอร์"><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214"><link rel="stylesheet" href="./production-orders.css?v=orders-20261227"></head>
+<body>
+<main class="po-login" id="a-login" hidden>
+  <form class="po-card" id="a-form" novalidate>
+    <img src="./production-orders-icon-192.png" alt="" width="84" height="84">
+    <h1>ติดตามออเดอร์ผลิต / Production orders</h1>
+    <label class="rp-field"><span>รหัสพนักงาน / Employee ID</span><input id="a-id" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
+    <button type="submit" class="rp-btn rp-btn-primary rp-big" id="a-go">เข้าใช้งาน / Sign in</button>
+    <p class="rp-status-msg" id="a-msg" role="status"></p>
+    <button type="button" class="rp-btn" data-install>⬇ ติดตั้งแอป / Install app</button>
+  </form>
+</main>
+<main class="rp po">
   <header class="rp-top">
     <div><p class="rp-eyebrow">JRTL PRODUCTION · KINGDEE</p><h1>ติดตามออเดอร์ผลิตและคลัง / Production orders and stock</h1><p class="po-fresh" id="o-fresh">กำลังโหลด… / Loading…</p></div>
-    <nav class="rp-top-links"><button type="button" class="rp-btn rp-btn-light" id="o-reload">รีเฟรช / Refresh</button><a class="rp-btn rp-btn-light" href="./">← หน้าหลัก / Home</a></nav>
+    <nav class="rp-top-links"><span class="po-user" id="a-user" hidden></span><button type="button" class="rp-btn rp-btn-light" data-install>⬇ ติดตั้งแอป / Install app</button><button type="button" class="rp-btn rp-btn-light" id="o-reload">รีเฟรช / Refresh</button><a class="rp-btn rp-btn-light" id="a-home" href="./">← หน้าหลัก / Home</a><button type="button" class="rp-btn rp-btn-light" id="a-out" hidden>ออกจากระบบ / Sign out</button></nav>
   </header>
   <nav class="po-tabs" id="o-tabs"><button type="button" data-tab="orders" aria-current="true">ใบสั่งผลิต / Orders</button><button type="button" data-tab="stock" aria-current="false">ของในคลัง / Stock</button></nav>
   <p class="rp-status-msg" id="o-msg" role="status"></p>
@@ -31,4 +42,10 @@
     <div class="rp-panel"><p class="po-sum" id="s-sum"></p><div id="s-table"></div><button type="button" class="rp-btn po-more" id="s-more" hidden>แสดงเพิ่ม / Show more</button></div>
   </section>
 </main>
-<script src="./xlsx-lite.js?v=orders-20261226" defer></script><script src="./production-orders.js?v=orders-20261226" defer></script></body></html>
+<dialog class="po-dlg" id="a-dlg"><h2>ติดตั้งแอปติดตามออเดอร์ / Install the orders app</h2>
+  <button type="button" class="rp-btn rp-btn-primary" id="a-here" hidden>ติดตั้งบนเครื่องนี้ / Install on this device</button>
+  <div class="po-qr"><div id="a-qr"></div><p>สแกนด้วยมือถือเพื่อเปิดและติดตั้ง / Scan with a phone to open and install</p></div>
+  <p><b>Android / คอมพิวเตอร์ · Computer:</b> เปิดด้วย Chrome หรือ Edge กดเมนู ⋮ แล้วเลือก “ติดตั้งแอป” / Open in Chrome or Edge, menu ⋮, then “Install app”</p>
+  <p><b>iPhone / iPad:</b> เปิดด้วย Safari กดปุ่มแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม” / Open in Safari, tap Share, then “Add to Home Screen”</p>
+  <form method="dialog"><button class="rp-btn">ปิด / Close</button></form></dialog>
+<script src="./staff-lookup.js?v=orders-20261227" defer></script><script src="./orders-app.js?v=orders-20261227" defer></script><script src="./xlsx-lite.js?v=orders-20261226" defer></script><script src="./production-orders.js?v=orders-20261227" defer></script></body></html>

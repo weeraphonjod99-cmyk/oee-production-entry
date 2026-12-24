@@ -194,7 +194,7 @@
   $("s-table").onclick = (e) => { const r = e.target.closest("[data-part]"); if (r && !String(getSelection())) { $("o-find").value = r.dataset.part; $("o-dept").value = ""; chip = "active"; limit = STEP; show("orders"); scrollTo({ top: 0 }); } };
   $("o-reload").onclick = () => void refresh(true);
   const tick = () => { age(); if (!document.hidden && Date.now() - checked > EVERY) void refresh(); };
-  setInterval(tick, 30000); document.addEventListener("visibilitychange", tick);
   const q = new URLSearchParams(location.search); if (q.get("q")) $("o-find").value = q.get("q"); if (q.get("tab") === "stock") show("stock");
-  void box().then((d) => { if (d?.orders && !data) { try { use(d); } catch { data = null; } } }).finally(() => refresh());
+  // Nothing is loaded before the person is signed in (orders-app.js).
+  void window.JRTL_ORDERS_SIGNED_IN.then(() => { setInterval(tick, 30000); document.addEventListener("visibilitychange", tick); return box(); }).then((d) => { if (d?.orders && !data) { try { use(d); } catch { data = null; } } }).finally(() => refresh());
 })();

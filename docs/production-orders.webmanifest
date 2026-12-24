@@ -1,0 +1,21 @@
+{
+  "name": "JRTL ติดตามออเดอร์ / Production Orders",
+  "short_name": "JRTL ออเดอร์",
+  "description": "ติดตามใบสั่งผลิตและของในคลังจาก Kingdee / Production orders and warehouse stock from Kingdee",
+  "id": "./production-orders.html",
+  "start_url": "./production-orders.html?app=1",
+  "scope": "./production-orders",
+  "lang": "th",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef3f8",
+  "theme_color": "#0f2a44",
+  "icons": [
+    { "src": "production-orders-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "production-orders-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "production-orders-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "ของในคลัง / Stock", "url": "./production-orders.html?app=1&tab=stock", "icons": [{ "src": "production-orders-icon-192.png", "sizes": "192x192" }] }
+  ]
+}
