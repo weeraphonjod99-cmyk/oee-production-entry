@@ -125,7 +125,7 @@
           <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
           <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="scan">📷 สแกนเบิก / Scan to issue</button><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
           <button type="button" class="sp-alarm" data-act="alarm" hidden></button>
-          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}<a class="sp-btn sp-light" href="${BASE}spare-parts-self.html" target="_blank" rel="noopener">🧑‍🔧 หน้าเบิกด้วยตนเอง / Self-service page</a><button type="button" class="sp-btn sp-light" data-act="self-poster">🖨 ป้าย QR หน้าเบิก / Counter QR poster</button></div>
+          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}<a class="sp-btn sp-light" href="${BASE}spare-parts-self.html" target="_blank" rel="noopener">🧑‍🔧 หน้าเบิกด้วยตนเอง / Self-service page</a><button type="button" class="sp-btn sp-light" data-act="self-poster">🖨 ป้าย QR หน้าเบิก / Counter QR poster</button><a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a></div>
         </div>
       </div>
       <div class="sp-status" role="status"></div>
@@ -1191,7 +1191,8 @@
   }
   function selfHtml() {
     const user = root.querySelector(".sp-self-user");
-    user.innerHTML = SF.who ? `<span class="sp-who">${SF.who.photo ? `<img src="${esc(SF.who.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(SF.who.name)}</b> <small>${esc(SF.who.id)}</small></span><button type="button" class="sp-btn sp-light" data-sf="out">⎋ ออกจากระบบ / Sign out</button>` : "";
+    const guide = `<a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a>`;
+    user.innerHTML = guide + (SF.who ? `<span class="sp-who">${SF.who.photo ? `<img src="${esc(SF.who.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(SF.who.name)}</b> <small>${esc(SF.who.id)}</small></span><button type="button" class="sp-btn sp-light" data-sf="out">⎋ ออกจากระบบ / Sign out</button>` : "");
     if (!SF.who) return `<section class="sp-card sp-self-login"><h3>1 · ใส่รหัสพนักงาน / Enter your employee ID</h3>
         <div class="sp-cam"><video muted playsinline></video><span class="sp-cam-frame"></span></div>
         <div class="sp-row"><input id="sf-emp" class="sp-input sp-grow sp-big" inputmode="numeric" autocomplete="off" placeholder="รหัสพนักงาน / Employee ID" autofocus><button type="button" class="sp-btn" data-sf="scan-emp">📷 สแกนบัตร / Scan card</button><button type="button" class="sp-btn sp-primary sp-big" data-sf="in">เข้าสู่ระบบ / Sign in</button></div>

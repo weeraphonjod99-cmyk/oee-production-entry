@@ -2063,4 +2063,5 @@ Issued @ items => 已领用 @ 项
 Taken by: @ (@) => 领用人：@（@）
 Confirm @ items, deduct stock => 确认 @ 项，扣减库存
 Not enough stock: @ (@) => 库存不足：@（@）
+Issue guide => 领用指南
 `;
