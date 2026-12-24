@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="th" class="po-locked"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ติดตามออเดอร์ผลิต / Production orders · JRTL-PS</title><script src="./lang.js?v=lang-20261229q"></script><link rel="manifest" href="./production-orders.webmanifest"><link rel="icon" href="./production-orders-icon-192.png"><link rel="apple-touch-icon" href="./production-orders-icon-180.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="JRTL ออเดอร์"><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214"><link rel="stylesheet" href="./production-orders.css?v=mat-20261229"></head>
+<html lang="th" class="po-locked"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>ติดตามออเดอร์ผลิต / Production orders · JRTL-PS</title><script src="./lang.js?v=lang-20261229q"></script><link rel="manifest" href="./production-orders.webmanifest"><link rel="icon" href="./production-orders-icon-192.png"><link rel="apple-touch-icon" href="./production-orders-icon-180.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="JRTL ออเดอร์"><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214"><link rel="stylesheet" href="./production-orders.css?v=flow-20261229"></head>
 <body>
 <main class="po-login" id="a-login" hidden>
   <form class="po-card" id="a-form" novalidate>
@@ -30,7 +30,7 @@
       <div class="po-chips" id="o-chips"></div>
     </div>
     <div class="rp-panel"><div id="o-table"></div><button type="button" class="rp-btn po-more" id="o-more" hidden>แสดงเพิ่ม / Show more</button>
-      <p class="rp-hint">ยอดรายงาน QC และรับเข้าคลังมาจาก Kingdee ส่วน “ในระบบเรา” คือยอดงานดีจากใบลงเวลาของ Part และกระบวนการเดียวกัน ไม่ได้แยกตามใบสั่งผลิต / Reported, QC and received come from Kingdee. “In JRTL-PS” is the good output of the same part and process from our time sheet, not split by order</p></div>
+      <p class="rp-hint">เบิก รายงาน งานดี งานเสีย และเข้าคลังมาจาก Kingdee ยอดรายงานรวมงานเสียแล้ว งานดี = ยอดที่ผ่าน QC หักงานเสีย กดที่ใบเพื่อดูทุกขั้นตอนจนจบ / Issued, reported, good, NG and received come from Kingdee. Reported includes the NG; good is what passed QC without the NG. Tap an order to see every step to the end</p><p class="rp-hint">“ใบนี้” คือยอดที่พนักงานเลือกเลข MO ตอนกรอก บรรทัดที่มีชื่อเครื่องคือยอดของ Part และกระบวนการเดียวกัน / “This order” is output entered with this MO; lines with a machine name are output of the same part and process</p></div>
   </section>
 
   <section id="o-stock" hidden>
@@ -49,4 +49,4 @@
   <p><b>iPhone / iPad:</b> เปิดด้วย Safari กดปุ่มแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม” / Open in Safari, tap Share, then “Add to Home Screen”</p>
   <form method="dialog"><button class="rp-btn">ปิด / Close</button></form></dialog>
 <script src="./staff-lookup.js?v=orders-20261227" defer></script><script src="./orders-app.js?v=orders-20261227" defer></script><script src="./xlsx-lite.js?v=orders-20261226" defer></script><script src="./mo-orders.js?v=mat-20261229" defer></script>
-<script src="./production-orders.js?v=mat-20261229" defer></script></body></html>
+<script src="./production-orders.js?v=flow-20261229" defer></script></body></html>

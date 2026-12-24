@@ -35,7 +35,7 @@ function compact(issue, exec, onhand) {
     }
     const m = text(r[ix.materialCode]); item(m, r[ix.materialName], r[ix.specification]);
     // Issued with the order's own issue slip or by direct transfer, whichever Kingdee shows as more (as in the warehouse app).
-    if (m && o.task !== "Complete") o.mats.push([m, text(r[ix.unit]), number(r[ix.demandQty]), Math.max(number(r[ix.ppbomIssuedQty]), number(r[ix.directTransferQty]))]);
+    if (m) o.mats.push([m, text(r[ix.unit]), number(r[ix.demandQty]), Math.max(number(r[ix.ppbomIssuedQty]), number(r[ix.directTransferQty]))]);
   }
   const list = [...orders.values()];
   for (const o of list) if (!o.spec) o.spec = items[o.code]?.[1] || "";
@@ -67,7 +67,8 @@ const stamp = (t) => /"snapshotAt"\s*:\s*"([^"]+)"/.exec(t.slice(0, 2000))?.[1] 
 let seen = "";
 async function load(known) {
   const files = await Promise.all(["ProductionMaterialIssueSeed.js", "ProductionExecutionSeed.js", "OnHandSeed.js"].map(file));
-  const mark = files.map(stamp).join("|"); if (mark === (seen || known)) { seen = mark; return { same: true }; }
+  // "2|": the copy with the materials of closed orders; an older copy on the device is replaced.
+  const mark = "2|" + files.map(stamp).join("|"); if (mark === (seen || known)) { seen = mark; return { same: true }; }
   const data = compact(...files.map(parse)); data.mark = seen = mark;
   return { data };
 }
