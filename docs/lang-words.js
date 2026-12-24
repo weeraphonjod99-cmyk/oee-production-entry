@@ -1907,4 +1907,5 @@ Die No. / Part No. / ชื่อชิ้นงาน => Die No. / Part No. / p
 เลขแม่พิมพ์ (ถ้ามี) => Mold No. (if any) => 模具号（如有）
 — ไม่ระบุ => None — => 不指定 —
 ไม่ระบุ => None => 不指定
+company logo => 公司标志
 `;

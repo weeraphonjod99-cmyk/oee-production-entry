@@ -270,3 +270,12 @@ body.sp-is-app .sp-back { display: none; }
 .sp-pdoc .n { text-align: right !important; }
 .sp-pdoc .sup { margin: 6px 0 10px; }
 .sp-pdoc .signs { display: flex; justify-content: space-around; margin-top: 48px; text-align: center; }
+
+/* Company logo */
+.sp-head > .sp-brand { display: flex; align-items: center; gap: 16px; }
+.sp-brand > div { min-width: 0; }
+.sp-logo { flex: none; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 16px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.sp-logo img { width: 56px; height: auto; display: block; }
+@media (max-width: 600px) { .sp-logo { width: 54px; height: 54px; border-radius: 12px; } .sp-logo img { width: 40px; } .sp-head > .sp-brand { gap: 12px; align-items: flex-start; } }
+.sp-pdoc .brand { display: flex; align-items: center; gap: 10px; }
+.sp-pdoc .brand img { width: 44px; height: auto; }

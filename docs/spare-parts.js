@@ -7,6 +7,7 @@
   const API = "https://script.google.com/macros/s/AKfycbz05f1rSaHl73PFVAoOA7T2DCfBwVEcTJ564zrwU2GariZgTkLH3KGbxzSSXtTwgXj6Wg/exec";
   const CACHE = "jrtl-spare-parts-cache-v1";
   const BY_KEY = "jrtl-spare-parts-by";
+  const LOGO = new URL("./jr-logo.png", document.currentScript?.src || location.href).href;
   const APP_SECTION = 'section[aria-label="Spare Part Management System"]';
 
   const CATS = {
@@ -118,8 +119,8 @@
     root.className = "sp" + (standalone ? " sp-standalone" : "");
     root.innerHTML = `
       <div class="sp-head">
-        <div><p class="sp-eyebrow">JRTL PRODUCTION · SPARE PARTS</p><h2>ระบบอะไหล่แม่พิมพ์และอุปกรณ์ / Die & Equipment Spare Parts</h2>
-        <p class="sp-sub">อะไหล่แม่พิมพ์ เครื่องจักร ไฟฟ้า ลม-ไฮดรอลิก และวัสดุสิ้นเปลือง: รับเข้า เบิกใช้ ตรวจนับ แจ้งเตือนสั่งซื้อ / Die, press, electrical, fluid and consumable parts: receive, issue, count and reorder alerts</p></div>
+        <div class="sp-brand"><span class="sp-logo"><img src="${LOGO}" alt="JRTL โลโก้บริษัท / company logo"></span><div><p class="sp-eyebrow">JRTL PRODUCTION · SPARE PARTS</p><h2>ระบบอะไหล่แม่พิมพ์และอุปกรณ์ / Die & Equipment Spare Parts</h2>
+        <p class="sp-sub">อะไหล่แม่พิมพ์ เครื่องจักร ไฟฟ้า ลม-ไฮดรอลิก และวัสดุสิ้นเปลือง: รับเข้า เบิกใช้ ตรวจนับ แจ้งเตือนสั่งซื้อ / Die, press, electrical, fluid and consumable parts: receive, issue, count and reorder alerts</p></div></div>
         <div class="sp-head-side">
           <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
           <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
@@ -935,7 +936,7 @@
   // Printing: a sheet per PO, and with `summary` a first page listing every chosen PO.
   function poDoc(po) {
     const pr = poProgress(po);
-    return `<section class="sp-pdoc"><header><div><b>JRTL Production</b><br><small>ฝ่ายจัดซื้ออะไหล่ / Spare parts purchasing</small></div><div class="r"><h1>ใบสั่งซื้อ / Purchase Order</h1>
+    return `<section class="sp-pdoc"><header><div class="brand"><img src="${LOGO}" alt="JRTL"><div><b>JRTL Production</b><br><small>ฝ่ายจัดซื้ออะไหล่ / Spare parts purchasing</small></div></div><div class="r"><h1>ใบสั่งซื้อ / Purchase Order</h1>
       <table class="kv"><tr><th>เลขที่ / No.</th><td><b>${esc(po.poNo)}</b></td></tr><tr><th>วันที่ / Date</th><td>${dmy(po.date)}</td></tr>${po.needBy ? `<tr><th>ต้องการภายใน / Needed by</th><td>${dmy(po.needBy)}</td></tr>` : ""}<tr><th>สถานะ / Status</th><td>${PO_ST[po.status]?.[0] || ""} / ${PO_ST[po.status]?.[1] || ""}</td></tr></table></div></header>
       <p class="sup"><b>ผู้ขาย / Supplier:</b> ${esc(po.supplier) || "……………………………………………"}</p>
       <table class="lines"><thead><tr><th>ลำดับ / No.</th><th>รหัส / Code</th><th>รายการ / Description</th><th class="n">จำนวน / Qty</th><th>หน่วย / Unit</th><th class="n">ราคาต่อหน่วย / Unit price</th><th class="n">จำนวนเงิน / Amount</th><th class="n">รับแล้ว / Rec'd</th></tr></thead><tbody>
@@ -946,7 +947,7 @@
   }
   function poReportDoc(list) {
     const total = list.reduce((s, po) => s + po.total, 0);
-    return `<section class="sp-pdoc"><header><div><b>JRTL Production</b><br><small>ฝ่ายจัดซื้ออะไหล่ / Spare parts purchasing</small></div><div class="r"><h1>รายงานสรุปใบสั่งซื้อ / Purchase order summary</h1><small>พิมพ์ / Printed ${dmy(today())} · ${esc(by())}</small></div></header>
+    return `<section class="sp-pdoc"><header><div class="brand"><img src="${LOGO}" alt="JRTL"><div><b>JRTL Production</b><br><small>ฝ่ายจัดซื้ออะไหล่ / Spare parts purchasing</small></div></div><div class="r"><h1>รายงานสรุปใบสั่งซื้อ / Purchase order summary</h1><small>พิมพ์ / Printed ${dmy(today())} · ${esc(by())}</small></div></header>
       <table class="lines"><thead><tr><th>เลขที่ / PO no.</th><th>วันที่ / Date</th><th>ต้องการ / Needed by</th><th>ผู้ขาย / Supplier</th><th class="n">รายการ / Lines</th><th class="n">รับครบ / Received</th><th>สถานะ / Status</th><th class="n">รวม / Total ฿</th></tr></thead><tbody>
       ${list.map((po) => `<tr><td>${esc(po.poNo)}</td><td>${dmy(po.date)}</td><td>${dmy(po.needBy)}</td><td>${esc(po.supplier) || "–"}</td><td class="n">${po.lines.length}</td><td class="n">${poProgress(po).done}/${po.lines.length}</td><td>${PO_ST[po.status]?.[0] || ""} / ${PO_ST[po.status]?.[1] || ""}</td><td class="n">${fmt(po.total, 2)}</td></tr>`).join("")}
       </tbody><tfoot><tr><th colspan="7" class="n">รวมทั้งหมด ${list.length} ใบ / Total of ${list.length} POs</th><th class="n">${fmt(total, 2)}</th></tr></tfoot></table>
