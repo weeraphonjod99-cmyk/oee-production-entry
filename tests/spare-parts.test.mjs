@@ -315,3 +315,33 @@ test("issue area: moves only from inside the radius or a trusted device, only ad
   assert.equal(off.on, false); assert.equal(off.lat, 13.7);
   assert.equal(out({}).part.stock, 46);
 });
+
+test("issue requests: QR request reserves nothing until the store hands out with a photo", () => {
+  const app = backend();
+  app.repairDriveNeedsAuthorization_ = () => true; // photos go to the sheet tab
+  const oil = app.saveSparePart_({ part: { code: "ST-669", name: "WD40", category: "lube", stock: 5, issueLimit: 3, limitPeriod: "day" }, by: "A" });
+  const glove = app.saveSparePart_({ part: { code: "ST-130", name: "Gloves", category: "consumable", stock: 10 }, by: "A" });
+  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 1 }], by: "Somchai" }), /employee ID/);
+  const r = app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 2 }, { partId: glove.id, qty: 4 }], by: "Somchai (10001)", date: "2026-12-24", reason: "Other" }).request;
+  assert.equal(r.no, "R261224-001"); assert.equal(r.status, "open"); assert.equal(r.lines.length, 2);
+  assert.equal(app.getSpareParts_({ days: 3660 }).parts.find((p) => p.id === oil.id).stock, 5); // nothing deducted yet
+  // the open request counts against the limit and the free stock
+  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 2 }], by: "Somchai (10001)", date: "2026-12-24" }), /issue limit/);
+  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 4 }], by: "Malee (10002)", date: "2026-12-24" }), /3 free/);
+  const r2 = app.createSpareRequest_({ lines: [{ partId: glove.id, qty: 1 }], by: "Malee (10002)", date: "2026-12-24" }).request;
+  assert.equal(r2.no, "R261224-002");
+  assert.equal(app.getSpareRequest_({ id: "r261224-002" }).request.id, r2.id);
+  // hand out: photo required, less than asked is allowed
+  assert.throws(() => app.fulfilSpareRequest_({ id: r.id, by: "Store" }), /photo/);
+  const photo = { name: "x.jpg", data: "data:image/jpeg;base64,AAAA", thumb: "data:image/jpeg;base64,AA==" };
+  const done = app.fulfilSpareRequest_({ id: r.id, by: "Store", photo, qty: { [glove.id]: 3 } });
+  assert.equal(done.request.status, "done"); assert.match(done.request.photoId, /^sheet-/); assert.equal(done.request.doneBy, "Store");
+  assert.deepEqual(JSON.parse(JSON.stringify(done.moves.map((m) => [m.code, m.qty, m.by]))), [["ST-669", 2, "Somchai (10001)"], ["ST-130", 3, "Somchai (10001)"]]);
+  assert.match(done.moves[0].note, /Request R261224-001 · จ่ายโดย \/ Handed out by Store/);
+  assert.deepEqual([...done.request.lines.map((l) => l.given)], [2, 3]);
+  assert.equal(done.parts.find((p) => p.id === glove.id).stock, 7);
+  assert.throws(() => app.fulfilSpareRequest_({ id: r.id, by: "Store", photo }), /Already handed out/);
+  assert.equal(app.cancelSpareRequest_({ id: r2.id, by: "Malee (10002)" }).request.status, "cancelled");
+  assert.throws(() => app.fulfilSpareRequest_({ id: r2.id, by: "Store", photo }), /cancelled/);
+  assert.deepEqual([...app.getSpareParts_({ days: 3660 }).requests.map((x) => x.status)], ["done", "cancelled"]);
+});

@@ -391,3 +391,19 @@ body.sp-is-app .sp-back { display: none; }
 .sp-daily-bar i { display: block; height: 8px; border-radius: 4px; background: #65a30d; }
 .sp-daily tr.sp-click { cursor: pointer; }
 @media (max-width: 720px) { .sp-daily td.sp-daily-bar { display: none; } }
+
+/* Issue requests (self-service QR → hand out) */
+.sp-tabn { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: #c2410c; color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+.sp-req-ticket { text-align: center; }
+.sp-req-ticket ul { text-align: left; max-width: 520px; margin: 10px auto; }
+.sp-req-no { font-size: 1.15em; letter-spacing: .5px; color: #9a3412; }
+.sp-req-say { font-size: 16px; line-height: 1.5; }
+.sp-req-qr { width: min(78vw, 320px); margin: 8px auto; background: #fff; padding: 8px; border-radius: 14px; border: 1px solid #e3e8df; }
+.sp-req-qr svg { display: block; width: 100%; height: auto; }
+.sp-req-mine ul, .sp-req-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.sp-req-mine li, .sp-req-list li { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border: 1px solid #e3e8df; border-radius: 12px; background: #fff; }
+.sp-req-mine li > span:first-child, .sp-req-list li .sp-req-items { flex: 1 1 220px; }
+.sp-req-list li > span small { display: block; color: #64748b; }
+.sp-req-give { width: 90px; text-align: right; }
+.sp-req-photo { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.sp-req-prev img { height: 90px; border-radius: 10px; border: 1px solid #e3e8df; }
