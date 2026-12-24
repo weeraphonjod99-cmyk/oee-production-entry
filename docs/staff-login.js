@@ -1,7 +1,7 @@
 // Sign in with an employee ID, and the employee view of the app.
 //  - The sign-in card gets an "employee ID" box. The ID is checked against the current people list (staff-lookup.js).
 //  - The session is a normal "production" session with employee:true. index.html patches the app's own page check so
-//    that such a session opens only Employee Entry and Dashboard; this script hides the other menu items and keeps
+//    that such a session opens only Employee Entry, Part Tags (its own page) and Dashboard; this script hides the other menu items and keeps
 //    only the target and live production parts of the Dashboard. Everything not listed below stays hidden, so new
 //    menu items and dashboard panels are not shown to employees until they are added here.
 // This is a view limit, not a security boundary: an ID has no password and the data API itself is open.
@@ -11,7 +11,7 @@
   const root = document.documentElement;
   const session = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } };
   const isEmployee = () => session()?.employee === true;
-  const MENU = /Employee Entry|\/\s*Dashboard/i;
+  const MENU = /Employee Entry|Part Tags|\/\s*Dashboard/i;
   const SECTIONS = ["pd-nav", "pd-overview", "pd-2h-monitor", "pd-g-daily", "pd-g-machine", "pd-machine-tracker", "pd-target-leaders"];
   const LINKS = ["#pd-overview", "#pd-2h-monitor", "#pd-g-machine", "#pd-target-leaders", "./production-tv.html"];
 

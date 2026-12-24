@@ -175,7 +175,7 @@ const NOT_DATA_ACTIONS_ = {
   onlineUserHeartbeat: true, getProductDefaults: true, listUsers: true, signIn: true, createUser: true, updateUser: true,
   changePassword: true, deleteUser: true, upsertEmployeeMachineStatus: true, clearEmployeeMachineStatus: true,
   createRoleNotification: true, syncDieMaintenance: true, backupDieMaintenance: true, customerComplaints: true,
-  setEmployeeHidden: true,
+  setEmployeeHidden: true, createPartTags: true, updatePartTag: true, savePartTagTemplate: true, importPartTagTemplates: true,
 };
 
 function bumpDataCacheVersion_() {

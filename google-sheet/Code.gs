@@ -693,6 +693,18 @@ function doGet(e) {
     if (action === "spareParts") {
       return jsonResponse(Object.assign({ ok: true }, getSpareParts_(e.parameter || {})));
     }
+    if (action === "partTagTemplates") {
+      return jsonResponse({ ok: true, templates: getPartTagTemplates_() });
+    }
+    if (action === "partTagPhoto") {
+      return jsonResponse({ ok: true, photo: getPartTagPhoto_(e.parameter || {}) });
+    }
+    if (action === "partTag") {
+      return jsonResponse({ ok: true, tag: getPartTag_(e.parameter || {}) });
+    }
+    if (action === "partTags") {
+      return jsonResponse({ ok: true, tags: getPartTags_(e.parameter || {}) });
+    }
     if (action === "stopPhotos") {
       return jsonResponse({ ok: true, photos: getStopPhotos_(e.parameter || {}), driveReady: !repairDriveNeedsAuthorization_() });
     }
@@ -871,6 +883,10 @@ function doPost(e) {
     if (body.action === "importSpareParts") return jsonResponse(Object.assign({ ok: true }, importSpareParts_(body.payload || {})));
     if (body.action === "setEmployeeHidden") return jsonResponse({ ok: true, hidden: setEmployeeHidden_(body.payload || {}) });
     if (body.action === "saveStopPhoto") return jsonResponse({ ok: true, photo: saveStopPhoto_(body.payload || {}) });
+    if (body.action === "createPartTags") return jsonResponse({ ok: true, tags: createPartTags_(body.payload || {}) });
+    if (body.action === "updatePartTag") return jsonResponse({ ok: true, tag: updatePartTag_(body.payload || {}) });
+    if (body.action === "savePartTagTemplate") return jsonResponse({ ok: true, template: savePartTagTemplate_(body.payload || {}) });
+    if (body.action === "importPartTagTemplates") return jsonResponse(Object.assign({ ok: true }, importPartTagTemplates_(body.payload || {})));
     if (body.action === "saveRepairRecord") return jsonResponse({ ok: true, record: saveRepairRecord_(body.payload || {}) });
     if (body.action === "appendLog") {
       const log = appendLog(body.payload || {});
