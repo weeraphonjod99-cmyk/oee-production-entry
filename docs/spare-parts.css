@@ -372,3 +372,13 @@ body.sp-is-app .sp-back { display: none; }
   .sp-tk-bar { grid-column: 2 / -1; grid-row: 2; }
   .sp-tk-n:nth-of-type(n+5) { display: none; }
 }
+
+/* Issue area (GPS) */
+.sp-geo-on { background: #fff; color: #1f6f2b; border-radius: 999px; padding: 0 6px; font-weight: 800; }
+.sp-geo { margin: 0 0 10px; padding: 10px 14px; border-radius: 12px; background: #fff; border: 1px solid #dfe6d8; font-size: 15px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sp-geo.sp-ok { border-color: #9fd3a6; background: #f0faf1; }
+.sp-geo.sp-bad { border-color: #f0b4ad; background: #fff4f2; }
+.sp-geo-trust { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 6px; }
+.sp-geo-trust li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e3e8df; border-radius: 10px; }
+.sp-dform .sp-geo-switch { grid-column: 1 / -1; font-weight: 800; padding: 6px 0; }
+.sp-dform .sp-geo-switch input { width: 20px; height: 20px; }
