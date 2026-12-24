@@ -381,3 +381,24 @@ test("a request scanned in time cannot be handed out after the 10 extra minutes"
   assert.throws(() => app.fulfilSpareRequest_({ id: r.id, by: "Store", inTime: true, photo: { data: "data:image/jpeg;base64,AAAA" } }), /passed its 30 minutes/);
   assert.equal(app.getSpareParts_({ days: 3660 }).parts[0].stock, 3);
 });
+
+test("self-service catalog and own requests show no stock, moves or other people", () => {
+  const app = backend();
+  const oil = app.saveSparePart_({ part: { code: "ST-669", name: "WD40", category: "lube", stock: 5, unitCost: 120, supplier: "ACME", issueLimit: 3, limitPeriod: "day" }, by: "A" });
+  app.saveSparePart_({ part: { code: "OLD-1", name: "Old", category: "other", stock: 1, active: false }, by: "A" });
+  const today = app.Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd").slice(0, 10);
+  app.moveSparePart_({ move: { type: "out", partId: oil.id, qty: 1, by: "Somchai (10001)", date: today } });
+  app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 1 }], by: "Somchai (10001)", date: today });
+  app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 1 }], by: "Malee (10002)", date: today });
+  const cat = JSON.parse(JSON.stringify(app.getSpareCatalog_()));
+  assert.deepEqual(Object.keys(cat).sort(), ["geo", "often", "parts"]);
+  const p = cat.parts.find((x) => x.code === "ST-669");
+  assert.equal(p.free, 2); // 4 in stock, 2 held by requests
+  for (const k of ["stock", "unitCost", "supplier", "minStock", "note", "updatedBy"]) assert.ok(!(k in p), k);
+  assert.ok(!cat.parts.some((x) => x.code === "OLD-1"));
+  assert.deepEqual(cat.often, [oil.id]);
+  const mine = JSON.parse(JSON.stringify(app.getSpareMine_({ emp: "10001" })));
+  assert.equal(mine.requests.length, 1); assert.match(mine.requests[0].by, /10001/);
+  assert.deepEqual(mine.used, { [oil.id]: 2 });
+  assert.throws(() => app.getSpareMine_({ emp: "" }), /not valid/);
+});

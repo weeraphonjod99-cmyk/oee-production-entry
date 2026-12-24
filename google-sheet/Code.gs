@@ -703,7 +703,15 @@ function doGet(e) {
       return jsonResponse(Object.assign({ ok: true }, getSpareStaff_()));
     }
     if (action === "spareParts") {
+      // The whole store is for administrators only (stock, moves, purchase orders, everyone's requests).
+      spareAdmin_({ token: (e.parameter || {}).token });
       return jsonResponse(Object.assign({ ok: true }, getSpareParts_(e.parameter || {})));
+    }
+    if (action === "spareCatalog") {
+      return jsonResponse(Object.assign({ ok: true }, getSpareCatalog_()));
+    }
+    if (action === "spareMine") {
+      return jsonResponse(Object.assign({ ok: true }, getSpareMine_(e.parameter || {})));
     }
     if (action === "partTagTemplates") {
       return jsonResponse({ ok: true, templates: getPartTagTemplates_() });
