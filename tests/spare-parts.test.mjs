@@ -24,12 +24,12 @@ function fakeSheet() {
 }
 
 function backend() {
-  const sheets = {}, props = {};
+  const sheets = {}, props = {}, clock = { skip: 0 }; // clock.skip: minutes passed since now
   let n = 0;
   const context = vm.createContext({
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); } }) },
-    Utilities: { formatDate: (d) => new Date(d).toISOString().slice(0, 19), getUuid: () => `id-${String(++n).padStart(4, "0")}-xxxxxxxx`,
+    Utilities: { formatDate: (d) => new Date(new Date(d).getTime() + clock.skip * 60000).toISOString().slice(0, 19), getUuid: () => `id-${String(++n).padStart(4, "0")}-xxxxxxxx`,
       DigestAlgorithm: { SHA_256: "sha256" }, computeDigest: (_, text) => [...createHash("sha256").update(text).digest()].map((b) => (b > 127 ? b - 256 : b)) },
     ensureSheetSize() {},
     // As in Code.gs: the token names the account, an unknown one is refused.
@@ -40,7 +40,7 @@ function backend() {
     }),
   });
   vm.runInContext(readFileSync(new URL("../google-sheet/SpareParts.gs", import.meta.url), "utf8"), context);
-  context.sheets = sheets;
+  context.sheets = sheets; context.clock = clock;
   return context;
 }
 
@@ -316,7 +316,7 @@ test("issue area: moves only from inside the radius or a trusted device, only ad
   assert.equal(out({}).part.stock, 46);
 });
 
-test("issue requests: QR request reserves nothing until the store hands out with a photo", () => {
+test("issue requests: a QR request deducts nothing until the store hands out with a photo", () => {
   const app = backend();
   app.repairDriveNeedsAuthorization_ = () => true; // photos go to the sheet tab
   const oil = app.saveSparePart_({ part: { code: "ST-669", name: "WD40", category: "lube", stock: 5, issueLimit: 3, limitPeriod: "day" }, by: "A" });
@@ -344,4 +344,40 @@ test("issue requests: QR request reserves nothing until the store hands out with
   assert.equal(app.cancelSpareRequest_({ id: r2.id, by: "Malee (10002)" }).request.status, "cancelled");
   assert.throws(() => app.fulfilSpareRequest_({ id: r2.id, by: "Store", photo }), /cancelled/);
   assert.deepEqual([...app.getSpareParts_({ days: 3660 }).requests.map((x) => x.status)], ["done", "cancelled"]);
+});
+
+test("a request holds its parts for 30 minutes: others cannot book or take them, then it cancels itself", () => {
+  const app = backend();
+  app.repairDriveNeedsAuthorization_ = () => true;
+  const part = app.saveSparePart_({ part: { code: "ST-1", name: "Gloves", category: "consumable", stock: 3 }, by: "A" });
+  const photo = { name: "x.jpg", data: "data:image/jpeg;base64,AAAA", thumb: "data:image/jpeg;base64,AA==" };
+  const ask = (id, qty) => app.createSpareRequest_({ lines: [{ partId: part.id, qty }], by: `P (${id})` }).request;
+  const take = (qty) => app.moveSparePart_({ move: { type: "out", partId: part.id, qty, by: "Q (10002)" } });
+  const status = (r) => app.getSpareRequest_({ id: r.id }).request.status;
+  const a = ask("10001", 2);
+  assert.ok(a.leftSec > 1790 && a.leftSec <= 1800);
+  assert.throws(() => ask("10002", 2), /1 free/);
+  assert.throws(() => take(2), /2 reserved, 1 free/);
+  assert.equal(take(1).part.stock, 2); // what nobody booked can still be taken
+  app.clock.skip = 29; assert.equal(status(a), "open"); assert.throws(() => take(1), /reserved/);
+  app.clock.skip = 31; assert.equal(status(a), "expired");
+  assert.equal(app.getSpareParts_({ days: 3660 }).requests[0].status, "expired");
+  assert.throws(() => app.fulfilSpareRequest_({ id: a.id, by: "Store", photo }), /passed its 30 minutes/);
+  const b = ask("10002", 2); // free again for others
+  assert.throws(() => app.cancelSpareRequest_({ id: a.id, by: "x" }), /already closed/);
+  // a was scanned in time but b now holds the parts: they stay with b
+  assert.throws(() => app.fulfilSpareRequest_({ id: a.id, by: "Store", photo, inTime: true }), /2 reserved, 0 free/);
+  app.clock.skip = 31 + 35; // b was scanned in time and the photo took a while: still allowed, up to 40 minutes
+  assert.equal(app.fulfilSpareRequest_({ id: b.id, by: "Store", photo, inTime: true }).parts[0].stock, 0);
+  assert.equal(status(b), "done");
+});
+
+test("a request scanned in time cannot be handed out after the 10 extra minutes", () => {
+  const app = backend();
+  app.repairDriveNeedsAuthorization_ = () => true;
+  const part = app.saveSparePart_({ part: { code: "ST-1", name: "Gloves", category: "consumable", stock: 3 }, by: "A" });
+  const r = app.createSpareRequest_({ lines: [{ partId: part.id, qty: 1 }], by: "P (10001)" }).request;
+  app.clock.skip = 41;
+  assert.throws(() => app.fulfilSpareRequest_({ id: r.id, by: "Store", inTime: true, photo: { data: "data:image/jpeg;base64,AAAA" } }), /passed its 30 minutes/);
+  assert.equal(app.getSpareParts_({ days: 3660 }).parts[0].stock, 3);
 });

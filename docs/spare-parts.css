@@ -407,3 +407,10 @@ body.sp-is-app .sp-back { display: none; }
 .sp-req-give { width: 90px; text-align: right; }
 .sp-req-photo { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
 .sp-req-prev img { height: 90px; border-radius: 10px; border: 1px solid #e3e8df; }
+
+/* Booking time (30 minutes) and parts held by other requests. */
+.sp-hold { white-space: nowrap; color: #166534; font-size: 14px; } .sp-hold b { font-variant-numeric: tabular-nums; font-size: 1.15em; }
+.sp-hold.soon { color: #b42318; }
+.sp-hold-big { text-align: center; margin: 6px 0; } .sp-hold-big .sp-hold { font-size: 20px; } .sp-hold-big small { color: #64748b; }
+.sp-held { color: #9a3412; }
+@media (max-width: 640px) { .sp-dialog .sp-dbtns { flex-wrap: wrap; } .sp-dialog .sp-dbtns .sp-btn { flex: 1 1 auto; } .sp-dialog .sp-req-photo .sp-btn { white-space: normal; height: auto; text-align: center; } }

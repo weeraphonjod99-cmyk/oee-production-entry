@@ -125,7 +125,7 @@
     try {
       const ans = await call("GET", null, { action: "spareParts", days: 400 });
       if (!Array.isArray(ans.parts)) { S.notReady = true; throw new Error("ระบบหลังบ้านยังไม่เปิดใช้ (รอ deploy Apps Script) / The backend is not deployed yet"); }
-      S.notReady = false; S.parts = ans.parts; S.moves = ans.moves || []; S.pos = ans.pos || []; S.requests = ans.requests || []; S.geo = ans.geo || { on: false }; S.loaded = true; writeCache(); geoButton();
+      S.notReady = false; S.parts = ans.parts; S.moves = ans.moves || []; S.pos = ans.pos || []; S.requests = (ans.requests || []).map(stampReq); S.geo = ans.geo || { on: false }; S.loaded = true; writeCache(); geoButton();
     } catch (e) { S.error = e.message; }
     S.loading = false; render();
     if (!S.error && !selfMode()) maybeAlarm();
@@ -168,7 +168,7 @@
           <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
           <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="scan">📷 สแกนเบิก / Scan to issue</button><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
           <button type="button" class="sp-alarm" data-act="alarm" hidden></button>
-          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}<a class="sp-btn sp-light" href="${BASE}spare-parts-self.html" target="_blank" rel="noopener">🧑‍🔧 หน้าเบิกด้วยตนเอง / Self-service page</a><button type="button" class="sp-btn sp-light" data-act="self-poster">🖨 ป้าย QR หน้าเบิก / Counter QR poster</button><a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png?v=qr" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a><button type="button" class="sp-btn sp-light" data-act="geo" hidden>📍 พื้นที่เบิก GPS / Issue area</button></div>
+          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}<a class="sp-btn sp-light" href="${BASE}spare-parts-self.html" target="_blank" rel="noopener">🧑‍🔧 หน้าเบิกด้วยตนเอง / Self-service page</a><button type="button" class="sp-btn sp-light" data-act="self-poster">🖨 ป้าย QR หน้าเบิก / Counter QR poster</button><a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png?v=hold" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a><button type="button" class="sp-btn sp-light" data-act="geo" hidden>📍 พื้นที่เบิก GPS / Issue area</button></div>
         </div>
       </div>
       <div class="sp-status" role="status"></div>
@@ -349,7 +349,20 @@
     const [a, b] = limitWindow(date, p.limitPeriod);
     return S.moves.reduce((n, m) => n + (m.type === "out" && m.partId === p.id && m.date >= a && m.date <= b && personOf(m.by) === String(person).toUpperCase() ? m.qty : 0), 0) + heldBy(p.id, person);
   }
-  // Open requests hold their parts until the store hands them out.
+  // Open requests hold their parts for 30 minutes (the backend decides); then they cancel themselves.
+  const HOLD_MIN = 30;
+  // When the hold ends on this device's own clock, from the seconds the backend says are left.
+  function stampReq(r) { if (r.status === "open") r.until = Date.now() + (r.leftSec == null ? HOLD_MIN * 60 : r.leftSec) * 1000; return r; }
+  const leftClock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const holdLeft = (r) => `<span class="sp-hold">⏱ เหลือเวลา / Time left <b data-until="${r.until || 0}" data-no-lang>${leftClock((r.until || 0) - Date.now())}</b></span>`;
+  const heldText = (p) => { const n = heldAll(p.id); return n > 0 ? ` · <span class="sp-held">🔒 จองอยู่ / reserved <b>${fmt(n, 3)}</b></span>` : ""; };
+  setInterval(() => {
+    document.querySelectorAll("[data-until]").forEach((el) => { const ms = Number(el.dataset.until) - Date.now(), t = leftClock(ms); if (el.textContent !== t) el.textContent = t; el.parentElement.classList.toggle("soon", ms < 300000); });
+    const late = (S.requests || []).filter((r) => r.status === "open" && r.until && r.until <= Date.now());
+    if (!late.length || !root) return;
+    late.forEach((r) => { r.status = "expired"; r.doneAt = ""; r.doneBy = "อัตโนมัติ / Automatic"; });
+    writeCache(); render();
+  }, 1000);
   const openReqs = () => (S.requests || []).filter((r) => r.status === "open");
   const lineQty = (r, pid) => r.lines.reduce((n, l) => n + (l.partId === pid ? Number(l.qty) || 0 : 0), 0);
   const heldAll = (pid) => openReqs().reduce((n, r) => n + lineQty(r, pid), 0);
@@ -801,7 +814,7 @@
     const form = dlg().querySelector("form");
     const info = () => {
       const part = findPart(f(form, "part")), el = form.querySelector(".sp-pinfo");
-      el.innerHTML = part ? `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.name)}</b> · ${esc(part.spec)} · คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}` : "";
+      el.innerHTML = part ? `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.name)}</b> · ${esc(part.spec)} · คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${heldText(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}` : "";
       const ref = form.elements.refNo;
       if (part && ref && type === "out") setRefNeed(ref, needsRef(part));
       if (part && ref && type === "out" && !ref.value && part.usedFor) ref.placeholder = part.usedFor.split(/[,;]/)[0].trim();
@@ -819,7 +832,7 @@
     const p = partById(id);
     const list = S.moves.filter((m) => m.partId === id).slice().reverse();
     openDialog(`<h3>${esc(p.code)} · ${esc(p.name)}</h3>
-      <p class="sp-pinfo">${catLabel(p.category)} · ${esc(p.spec)} · 📍 ${esc(p.location) || "–"} · คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)} ${chip(p)}<br>ผู้ขาย / Supplier: ${esc(p.supplier) || "–"} · ใช้กับ / Used for: ${esc(p.usedFor) || "–"}<br><small>แก้ไขล่าสุด / Last change ${esc(String(p.updatedAt).replace("T", " ").slice(0, 16))} · ${esc(p.updatedBy)}</small></p>
+      <p class="sp-pinfo">${catLabel(p.category)} · ${esc(p.spec)} · 📍 ${esc(p.location) || "–"} · คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)} ${chip(p)}${heldText(p)}<br>ผู้ขาย / Supplier: ${esc(p.supplier) || "–"} · ใช้กับ / Used for: ${esc(p.usedFor) || "–"}<br><small>แก้ไขล่าสุด / Last change ${esc(String(p.updatedAt).replace("T", " ").slice(0, 16))} · ${esc(p.updatedBy)}</small></p>
       ${photoStrip(p)}${movesTable(list)}<div class="sp-dbtns"><button type="button" class="sp-btn" data-act="labels" data-id="${esc(p.id)}">🏷 ป้าย QR / QR label</button><button type="button" class="sp-btn" data-photos-for="${esc(p.id)}">📷 รูป / Photos</button><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button></div>`, async () => {});
   }
   function photoStrip(p) {
@@ -1344,10 +1357,10 @@
     return `<div class="sp-filters"><button type="button" class="sp-btn sp-primary" data-act="scan">📷 สแกน QR คำขอ / Scan a request QR</button>
         <span class="sp-note">พนักงานขอเบิกจากหน้าเบิกด้วยตนเอง ได้ QR มาให้สแกน ถ่ายรูปตอนจ่ายของ แล้วระบบตัดสต็อก / Employees ask on the self-service page and bring a QR: scan it, take a photo of the hand-over, and stock is deducted</span></div>
       <section class="sp-card"><h3>รอจ่ายของ / Waiting to hand out <small>${fmt(open.length)} คำขอ / requests</small></h3>
-      ${open.length ? `<ul class="sp-req-list">${open.map((r) => `<li><span class="sp-req-no">${esc(r.no)}</span><span>${who(r)}<small>${esc(String(r.at).replace("T", " ").slice(0, 16))}${r.refNo ? ` · ใช้กับ / For ${esc(r.refNo)}` : ""}</small></span><span class="sp-req-items">${items(r)}</span><button type="button" class="sp-btn sp-good" data-act="req-open" data-id="${esc(r.id)}">📦 จ่ายของ / Hand out</button></li>`).join("")}</ul>` : `<p class="sp-empty">ไม่มีคำขอที่รอจ่าย / No requests waiting</p>`}</section>
+      ${open.length ? `<ul class="sp-req-list">${open.map((r) => `<li><span class="sp-req-no">${esc(r.no)}</span><span>${who(r)}<small>${esc(String(r.at).replace("T", " ").slice(0, 16))}${r.refNo ? ` · ใช้กับ / For ${esc(r.refNo)}` : ""}</small></span>${holdLeft(r)}<span class="sp-req-items">${items(r)}</span><button type="button" class="sp-btn sp-good" data-act="req-open" data-id="${esc(r.id)}">📦 จ่ายของ / Hand out</button></li>`).join("")}</ul>` : `<p class="sp-empty">ไม่มีคำขอที่รอจ่าย / No requests waiting</p>`}</section>
       ${shut.length ? `<section class="sp-card"><h3>จ่ายแล้ว / ยกเลิก · Handed out / cancelled</h3><div class="sp-scroll"><table class="sp-table"><thead><tr><th>เลขที่ / No.</th><th>ผู้ขอ / Requested by</th><th>อะไหล่ / Parts</th><th>สถานะ / Status</th><th>จ่ายโดย / By</th><th>รูป / Photo</th></tr></thead><tbody>
         ${shut.map((r) => `<tr><td data-l="เลขที่ / No."><b>${esc(r.no)}</b><br><small>${esc(String(r.at).replace("T", " ").slice(0, 16))}</small></td><td data-l="ผู้ขอ / Requested by">${who(r)}</td><td data-l="อะไหล่ / Parts">${items(r, true)}${r.result ? `<br><small class="sp-bad">${esc(r.result)}</small>` : ""}</td>
-          <td data-l="สถานะ / Status">${r.status === "done" ? `<span class="sp-chip ok">จ่ายแล้ว / Handed out</span>` : r.status === "cancelled" ? `<span class="sp-chip">ยกเลิก / Cancelled</span>` : `<span class="sp-chip low">กำลังจ่าย / In progress</span>`}<br><small>${esc(String(r.doneAt || "").replace("T", " ").slice(0, 16))}</small></td>
+          <td data-l="สถานะ / Status">${r.status === "done" ? `<span class="sp-chip ok">จ่ายแล้ว / Handed out</span>` : r.status === "cancelled" ? `<span class="sp-chip">ยกเลิก / Cancelled</span>` : r.status === "expired" ? `<span class="sp-chip out">หมดเวลา 30 นาที / Time ran out</span>` : `<span class="sp-chip low">กำลังจ่าย / In progress</span>`}<br><small>${esc(String(r.doneAt || "").replace("T", " ").slice(0, 16))}</small></td>
           <td data-l="จ่ายโดย / By">${esc(r.doneBy || "")}</td><td data-l="รูป / Photo">${r.photoId ? `<a href="#" data-sp-full="${esc(r.photoId)}"><img class="sp-thumb" ${imgAttr(r.photoId, 120)} alt="รูปตอนจ่ายของ / Hand-over photo"></a>` : "–"}</td></tr>`).join("")}
       </tbody></table></div></section>` : ""}`;
   }
@@ -1357,7 +1370,7 @@
     catch (e) { if (!r) { toast(e.message); return; } }
     const t = takerOf(r.by);
     if (r.status !== "open") {
-      openDialog(`<h3>🧾 ${esc(r.no)}</h3><p class="sp-pinfo">${esc(t.name)} ${esc(t.id)} · ${r.status === "done" ? `จ่ายแล้วเมื่อ / Handed out ${esc(String(r.doneAt).replace("T", " ").slice(0, 16))} · ${esc(r.doneBy)}` : "ยกเลิกแล้ว / Cancelled"}</p>
+      openDialog(`<h3>🧾 ${esc(r.no)}</h3><p class="sp-pinfo">${esc(t.name)} ${esc(t.id)} · ${r.status === "done" ? `จ่ายแล้วเมื่อ / Handed out ${esc(String(r.doneAt).replace("T", " ").slice(0, 16))} · ${esc(r.doneBy)}` : r.status === "expired" ? "⌛ หมดเวลา 30 นาที ยกเลิกอัตโนมัติ ให้พนักงานขอใหม่ / The 30 minutes ran out and it was cancelled: ask again" : "ยกเลิกแล้ว / Cancelled"}</p>
         ${r.photoId ? `<p><a href="#" data-sp-full="${esc(r.photoId)}"><img class="sp-thumb lg" ${imgAttr(r.photoId, 300)} alt="รูปตอนจ่ายของ / Hand-over photo"></a></p>` : ""}
         <ul>${r.lines.map((l) => `<li><b>${esc(l.code)}</b> ${esc(l.name)} × ${fmt(l.given != null ? l.given : l.qty, 3)}</li>`).join("")}</ul>
         <div class="sp-dbtns"><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button></div>`, async () => {});
@@ -1365,10 +1378,10 @@
     }
     let photo = null;
     openDialog(`<h3 class="t-out">📦 จ่ายของตามคำขอ / Hand out request <b>${esc(r.no)}</b></h3>
-      <p class="sp-scan-who"><span class="sp-who"><b>${esc(t.name)}</b> <small>${esc(t.id)}</small></span> <small>${esc(String(r.at).replace("T", " ").slice(0, 16))}${r.refNo ? ` · ใช้กับ / For ${esc(r.refNo)}` : ""}${r.reason ? ` · ${esc(r.reason)}` : ""}</small></p>
+      <p class="sp-scan-who"><span class="sp-who"><b>${esc(t.name)}</b> <small>${esc(t.id)}</small></span> <small>${esc(String(r.at).replace("T", " ").slice(0, 16))}${r.refNo ? ` · ใช้กับ / For ${esc(r.refNo)}` : ""}${r.reason ? ` · ${esc(r.reason)}` : ""}</small> ${holdLeft(r)}</p>
       <div class="sp-scroll"><table class="sp-table"><thead><tr><th>อะไหล่ / Part</th><th>ที่เก็บ / Location</th><th class="n">คงเหลือ / Stock</th><th class="n">ขอ / Asked</th><th class="n">จ่ายจริง / Give</th></tr></thead><tbody>
-      ${r.lines.map((l) => { const p = partById(l.partId); return `<tr><td><b>${esc(l.code)}</b><br><small>${esc(l.name)}</small></td><td>${esc(p?.location || l.location || "–")}</td><td class="n">${p ? fmt(p.stock, 3) : "–"} <small>${esc(l.unit || "")}</small></td><td class="n">${fmt(l.qty, 3)}</td>
-        <td class="n"><input class="sp-input sp-req-give" type="number" min="0" max="${l.qty}" step="any" inputmode="decimal" name="give-${esc(l.partId)}" value="${l.qty}"></td></tr>`; }).join("")}
+      ${r.lines.map((l) => { const p = partById(l.partId); return `<tr><td data-l="อะไหล่ / Part"><b>${esc(l.code)}</b><br><small>${esc(l.name)}</small></td><td data-l="ที่เก็บ / Location">${esc(p?.location || l.location || "–")}</td><td class="n" data-l="คงเหลือ / Stock">${p ? fmt(p.stock, 3) : "–"} <small>${esc(l.unit || "")}</small></td><td class="n" data-l="ขอ / Asked">${fmt(l.qty, 3)}</td>
+        <td class="n" data-l="จ่ายจริง / Give"><input class="sp-input sp-req-give" type="number" min="0" max="${l.qty}" step="any" inputmode="decimal" name="give-${esc(l.partId)}" value="${l.qty}"></td></tr>`; }).join("")}
       </tbody></table></div>
       <div class="sp-req-photo"><label class="sp-btn sp-good sp-file">📷 ถ่ายรูปตอนจ่ายของ (บังคับ) / Take a hand-over photo (required)<input type="file" accept="image/*" capture="environment" data-req-photo></label><div class="sp-req-prev"></div></div>
       <div class="sp-dbtns"><button type="button" class="sp-btn" data-req-cancel>✕ ยกเลิกคำขอ / Cancel request</button><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button><button type="submit" value="ok" class="sp-btn sp-primary">✓ จ่ายของ ตัดสต็อก / Hand out, deduct stock</button></div>`, async (form) => {
@@ -1376,7 +1389,7 @@
       const qty = {};
       r.lines.forEach((l) => { const v = form.elements[`give-${l.partId}`]?.value; qty[l.partId] = v === "" ? 0 : num(v); });
       if (!Object.values(qty).some((v) => v > 0)) throw new Error("ไม่มีรายการที่จะจ่าย / Nothing to hand out");
-      const ans = await call("POST", { action: "fulfilSpareRequest", payload: { id: r.id, by: by(), photo, qty } });
+      const ans = await call("POST", { action: "fulfilSpareRequest", payload: { id: r.id, by: by(), photo, qty, inTime: true } });
       ans.parts.forEach((p) => { const i = S.parts.findIndex((x) => x.id === p.id); if (i >= 0) S.parts[i] = p; });
       S.moves.push(...ans.moves); putRequest(ans.request);
       toast(`จ่ายของแล้ว / Handed out ${ans.request.no} · ${ans.moves.length} รายการ / items${ans.request.result ? ` ⚠ ${ans.request.result}` : ""}`);
@@ -1470,7 +1483,7 @@
       if (!part) { box.innerHTML = ""; return; }
       el("code").value = part.code;
       setRefNeed(el("refNo"), needsRef(part));
-      box.innerHTML = `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.code)}</b> · ${esc(part.name)}<br>คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}${limitChip(part)}`;
+      box.innerHTML = `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.code)}</b> · ${esc(part.name)}<br>คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${heldText(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}${limitChip(part)}`;
       form.querySelector(".sp-approve").hidden = true; el("approvedBy").value = "";
       if (!el("refNo").value && part.usedFor) el("refNo").value = part.usedFor.split(/[,;]/)[0].trim();
       if (part.stock <= 0) err.textContent = "อะไหล่นี้หมดสต็อก เบิกไม่ได้ / This part is out of stock";
@@ -1596,7 +1609,7 @@
   }
   function selfHtml() {
     const user = root.querySelector(".sp-self-user");
-    const guide = `<a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png?v=qr" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a>`;
+    const guide = `<a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png?v=hold" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a>`;
     user.innerHTML = guide + (SF.who ? `<span class="sp-who">${SF.who.photo ? `<img src="${esc(SF.who.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(SF.who.name)}</b> <small>${esc(SF.who.id)}</small></span><button type="button" class="sp-btn sp-light" data-sf="out">⎋ ออกจากระบบ / Sign out</button>` : "");
     if (!SF.who) return `<section class="sp-card sp-self-login"><h3>1 · ใส่รหัสพนักงาน / Enter your employee ID</h3>
         <div class="sp-cam"><video muted playsinline></video><span class="sp-cam-frame"></span></div>
@@ -1608,9 +1621,10 @@
   function selfMain() {
     if (SF.done) {
       const r = (S.requests || []).find((x) => x.id === SF.done.id) || SF.done;
-      const shut = r.status === "done" ? `<p class="sp-ok sp-big">✓ รับของแล้ว / Handed out ${esc(String(r.doneAt).replace("T", " ").slice(11, 16))}</p>` : r.status === "cancelled" ? `<p class="sp-bad">ยกเลิกแล้ว / Cancelled</p>` : "";
+      const shut = r.status === "done" ? `<p class="sp-ok sp-big">✓ รับของแล้ว / Handed out ${esc(String(r.doneAt).replace("T", " ").slice(11, 16))}</p>` : r.status === "expired" ? `<p class="sp-bad sp-big">⌛ หมดเวลา 30 นาที การจองถูกยกเลิก กดขอเบิกใหม่ / The 30 minutes ran out and the booking was cancelled. Ask again</p>` : r.status === "cancelled" ? `<p class="sp-bad">ยกเลิกแล้ว / Cancelled</p>` : "";
       return `<section class="sp-card sp-self-done sp-req-ticket"><h3>🧾 ใบขอเบิก / Issue request <b class="sp-req-no">${esc(r.no)}</b></h3>
         ${shut || `<p class="sp-req-say"><b>นำ QR นี้ไปให้เจ้าหน้าที่คลังสแกน เพื่อรับของ</b><br>Show this QR to the store staff to collect your parts. Stock is deducted when they hand them out.</p>
+        <p class="sp-hold-big">${holdLeft(r)}<br><small>จองของไว้ให้ 30 นาที ถ้าไม่มารับ ระบบยกเลิกเอง / Held for you for 30 minutes, then cancelled by itself</small></p>
         <div class="sp-req-qr" data-qr="${esc(reqUrl(r.id))}"></div>`}
         <ul>${r.lines.map((l) => `<li><b>${esc(l.code)}</b> ${esc(l.name)} × <b>${fmt(l.qty, 3)}</b> ${esc(l.unit || "")}${l.location ? ` <small>📍 ${esc(l.location)}</small>` : ""}</li>`).join("")}</ul>
         <p class="sp-note">ผู้ขอเบิก / Requested by: ${esc(SF.who.name)} (${esc(SF.who.id)}) · ${esc(String(r.at).replace("T", " ").slice(0, 16))}${r.refNo ? ` · ใช้กับ / For ${esc(r.refNo)}` : ""}</p>
@@ -1618,7 +1632,7 @@
     }
     const mine = openReqs().filter((r) => personOf(r.by) === String(SF.who.id).toUpperCase());
     const mineHtml = mine.length ? `<section class="sp-card sp-req-mine"><h3>🧾 คำขอที่รอรับของ / Waiting to collect <small>${fmt(mine.length)}</small></h3>
-      <ul>${mine.map((r) => `<li><span><b>${esc(r.no)}</b> <small>${esc(String(r.at).replace("T", " ").slice(5, 16))}</small> · ${r.lines.map((l) => `${esc(l.code)} × ${fmt(l.qty, 3)}`).join(", ")}</span><button type="button" class="sp-btn sp-primary" data-sf="show-req" data-id="${esc(r.id)}">แสดง QR / Show QR</button></li>`).join("")}</ul></section>` : "";
+      <ul>${mine.map((r) => `<li><span><b>${esc(r.no)}</b> <small>${esc(String(r.at).replace("T", " ").slice(5, 16))}</small> · ${r.lines.map((l) => `${esc(l.code)} × ${fmt(l.qty, 3)}`).join(", ")}</span>${holdLeft(r)}<button type="button" class="sp-btn sp-primary" data-sf="show-req" data-id="${esc(r.id)}">แสดง QR / Show QR</button></li>`).join("")}</ul></section>` : "";
     return mineHtml + selfShop();
   }
   function selfShop() {
@@ -1629,12 +1643,13 @@
     const inBasket = (id) => SF.basket.get(id)?.qty || 0;
     const takeBtn = (p) => {
       if (p.stock <= 0) return `<span class="sp-chip out">หมด / Out</span>`;
+      if (p.stock - heldAll(p.id) <= 0) return `<span class="sp-chip low">🔒 มีคนจองอยู่ / Reserved</span>`;
       if (selfCap(p) <= 0 && !inBasket(p.id)) return `<span class="sp-chip out" title="${esc(limitText(p))}">ครบขีดจำกัด / Limit reached</span>`;
       return `<button type="button" class="sp-btn sp-primary" data-sf="add" data-id="${esc(p.id)}" ${inBasket(p.id) >= selfCap(p) ? "disabled" : ""}>${inBasket(p.id) ? `✓ ${fmt(inBasket(p.id), 3)} · +1` : "+ เบิก / Take"}</button>`;
     };
     const leftText = (p) => (hasLimit(p) ? `<small class="sp-limit">⛔ ${limitText(p)} · เบิกได้อีก / left <b>${fmt(Math.max(0, limitLeft(p, SF.who.id)), 3)}</b></small>` : "");
     const card = (p) => `<article class="sp-self-item${p.stock <= 0 ? " empty" : ""}">${photosOf(p).length ? `<img class="sp-self-ph" ${imgAttr(photosOf(p)[0], 240)} alt="">` : `<span class="sp-self-ph none">⚙</span>`}
-        <div><b>${esc(p.code)}</b><span>${esc(p.name)}</span><small>${esc(p.spec)}${p.location ? ` · 📍 ${esc(p.location)}` : ""}</small><small>คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)}</small>${leftText(p)}</div>
+        <div><b>${esc(p.code)}</b><span>${esc(p.name)}</span><small>${esc(p.spec)}${p.location ? ` · 📍 ${esc(p.location)}` : ""}</small><small>คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)}${heldText(p)}</small>${leftText(p)}</div>
         ${takeBtn(p)}</article>`;
     const lines = [...SF.basket.entries()].map(([id, l]) => ({ p: partById(id), ...l })).filter((l) => l.p);
     return `<section class="sp-card"><h3>2 · ค้นหาอะไหล่ที่ต้องการ / Find the parts you need</h3>
@@ -1664,6 +1679,18 @@
     SF.done = null; selfTouch(); render();
     root.querySelector("#sf-q")?.focus();
     selfGeoCheck();
+    refreshHolds();
+  }
+  // Stock and bookings made on other phones since this page was opened, without moving the cursor.
+  async function refreshHolds() {
+    try {
+      const ans = await rawCall("GET", null, { action: "spareParts", days: 400 });
+      if (!Array.isArray(ans.parts)) return;
+      S.parts = ans.parts; S.moves = ans.moves || []; S.requests = (ans.requests || []).map(stampReq); S.geo = ans.geo || S.geo; writeCache();
+      const at = document.activeElement, id = root.contains(at) ? at.id : "", pos = id ? at.selectionStart : null;
+      render();
+      const el = id && document.getElementById(id); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
+    } catch {}
   }
   // Tells the person at sign-in whether they can take parts from where they are, before they fill a basket.
   async function selfGeoCheck() {
@@ -1698,7 +1725,7 @@
     SF.busy = true; render();
     try {
       const ans = await call("POST", { action: "createSpareRequest", payload: { lines: lines.map((l) => ({ partId: l.p.id, qty: l.qty })), date: today(), refType: SF.refType, refNo: SF.refNo, reason: SF.reason, note: "เบิกด้วยตนเอง / Self-service", by: `${SF.who.name} (${SF.who.id})` } });
-      S.requests.push(ans.request); writeCache();
+      putRequest(ans.request);
       SF.basket.clear(); SF.done = ans.request; watchRequest();
     } catch (e) { SF.err = e.message; }
     SF.busy = false; render();
@@ -1720,6 +1747,7 @@
     reqTimer = setTimeout(tick, 5000);
   }
   function putRequest(r) {
+    stampReq(r);
     const i = S.requests.findIndex((x) => x.id === r.id);
     if (i >= 0) S.requests[i] = r; else S.requests.push(r);
     writeCache();
