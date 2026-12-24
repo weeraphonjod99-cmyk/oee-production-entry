@@ -127,3 +127,24 @@ body>header h1{color:#123e69;font-size:24px;font-weight:800}body>header small{co
 .side-nav .brand-mark>div{min-width:0;display:grid;gap:3px}
 .side-nav .brand-mark strong{font-size:17px;line-height:1.1;letter-spacing:.015em;color:#113b66}
 .side-nav .brand-mark span{font-size:10px;line-height:1.35;color:#56748f}
+
+/* Large brand card: navy with white lettering, so the system name stands out from the menu below it */
+.side-nav .brand-mark{
+  box-sizing:border-box;flex:none;width:100%;min-height:104px;margin:0;padding:14px 12px;gap:12px;
+  border:0;border-radius:18px;
+  background:linear-gradient(135deg,#0f2f57 0%,#1c5a9c 100%);
+  box-shadow:0 10px 24px rgba(15,47,87,.32);
+}
+.side-nav .brand-logo{flex:0 0 74px;width:74px;height:74px;padding:6px;border:0;border-radius:16px;box-shadow:0 3px 10px rgba(0,0,0,.22)}
+.side-nav .brand-mark>div{gap:5px}
+.side-nav .brand-mark strong{font-size:25px;font-weight:800;line-height:1.05;letter-spacing:0;white-space:nowrap;color:#fff}
+.side-nav .brand-mark span{font-size:13px;font-weight:600;line-height:1.3;color:#dbeafb}
+@media (max-width:1180px){
+  .side-nav .brand-mark{width:max-content;max-width:100%;padding-right:20px}
+  .side-nav .jrtl-lang{align-self:center}
+}
+@media (max-width:620px){
+  .side-nav .brand-mark{min-height:74px;padding:8px 14px 8px 8px}
+  .side-nav .brand-logo{flex-basis:58px;width:58px;height:58px;border-radius:13px}
+  .side-nav .brand-mark strong{font-size:23px}
+}
