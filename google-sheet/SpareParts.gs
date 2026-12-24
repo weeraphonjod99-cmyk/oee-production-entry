@@ -32,6 +32,7 @@ const SPARE_MOVE_HEADERS_ = [
 const SPARE_CATEGORIES_ = ["die", "machine", "electrical", "fluid", "lube", "consumable", "tool", "safety", "other"];
 const SPARE_MOVE_TYPES_ = ["in", "out", "count"];
 const SPARE_REF_TYPES_ = ["die", "machine", "other", ""];
+const SPARE_REF_REQUIRED_ = ["die", "machine"];
 
 function spareSheet_(name, headers) {
   const book = getWorkbook();
@@ -332,13 +333,15 @@ function moveSparePart_(payload) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(m.date || "")) ? String(m.date) : "";
   const refType = SPARE_REF_TYPES_.indexOf(String(m.refType || "")) >= 0 ? String(m.refType || "") : "other";
   const refNo = spareText_(m.refNo, 120);
-  if (type === "out" && !refNo) throw new Error("กรุณาระบุแม่พิมพ์/เครื่องที่ใช้ / Say which die or machine it is for");
+
   return spareWithLock_(function() {
     const sheet = sparePartSheet_();
     const rows = spareRows_(sheet, SPARE_PART_HEADERS_);
     const part = rows.filter(function(r) { return r.id === String(m.partId || ""); })[0];
     if (!part) throw new Error("ไม่พบอะไหล่นี้ / Part not found");
     if (part.active === "false") throw new Error("อะไหล่นี้ถูกปิดใช้งาน / This part is inactive");
+    // Die and machine parts must say what they are for; consumables, oil, PPE, tools and the rest need not.
+    if (type === "out" && !refNo && SPARE_REF_REQUIRED_.indexOf(part.category) >= 0) throw new Error("กรุณาระบุแม่พิมพ์/เครื่องที่ใช้ / Say which die or machine it is for");
     const before = Number(part.stock || 0);
     let after = before;
     if (type === "in") after = before + qty;
@@ -370,7 +373,7 @@ function moveSparePart_(payload) {
     const move = {
       id: spareId_(), at: now, date: date || now.slice(0, 10), type: type, partId: part.id, code: part.code, name: part.name,
       qty: type === "count" ? Math.round((after - before) * 1000) / 1000 : qty, stockBefore: before, stockAfter: after,
-      refType: type === "out" ? refType : "", refNo: type === "out" ? refNo : spareText_(m.refNo, 120),
+      refType: type === "out" ? (refNo ? refType : "other") : "", refNo: type === "out" ? refNo : spareText_(m.refNo, 120),
       reason: spareText_(m.reason, 200), by: by, note: note, unitCost: unitCost,
     };
     spareAppendMove_(spareMoveSheet_(), move);
