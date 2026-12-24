@@ -2217,4 +2217,11 @@ Take a photo of the hand-over first => 请先拍摄交付照片
 Waiting to collect => 待领取
 Waiting to hand out => 待发放
 requests => 份申请
+Enter your employee ID and name, confirm => 输入工号和姓名，然后确认
+ID not in the staff list: type your name => 名单中没有此工号：请输入姓名
+Name * => 姓名 *
+Show the QR at the store to collect => 到仓库出示二维码领取
+The employee ID is not valid => 工号无效
+Who is asking => 申请人
+Your name fills in from the ID; if not, type it => 输入工号后自动显示姓名；若未显示请手动输入
 `;

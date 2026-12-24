@@ -129,6 +129,7 @@
     } catch (e) { S.error = e.message; }
     S.loading = false; render();
     if (!S.error && !selfMode()) maybeAlarm();
+    if (selfMode() && !SF.geoChecked && S.geo?.on) { SF.geoChecked = true; selfGeoCheck(); }
     if (!S.dies.length) loadLists();
   }
   async function loadLists() {
@@ -168,7 +169,7 @@
           <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
           <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="scan">📷 สแกนเบิก / Scan to issue</button><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
           <button type="button" class="sp-alarm" data-act="alarm" hidden></button>
-          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}<a class="sp-btn sp-light" href="${BASE}spare-parts-self.html" target="_blank" rel="noopener">🧑‍🔧 หน้าเบิกด้วยตนเอง / Self-service page</a><button type="button" class="sp-btn sp-light" data-act="self-poster">🖨 ป้าย QR หน้าเบิก / Counter QR poster</button><a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png?v=hold" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a><button type="button" class="sp-btn sp-light" data-act="geo" hidden>📍 พื้นที่เบิก GPS / Issue area</button></div>
+          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}<a class="sp-btn sp-light" href="${BASE}spare-parts-self.html" target="_blank" rel="noopener">🧑‍🔧 หน้าเบิกด้วยตนเอง / Self-service page</a><button type="button" class="sp-btn sp-light" data-act="self-poster">🖨 ป้าย QR หน้าเบิก / Counter QR poster</button><a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png?v=nologin" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a><button type="button" class="sp-btn sp-light" data-act="geo" hidden>📍 พื้นที่เบิก GPS / Issue area</button></div>
         </div>
       </div>
       <div class="sp-status" role="status"></div>
@@ -1586,11 +1587,11 @@
   // themselves (search, or scan a shelf label), puts them in a basket and confirms. Every line is a normal
   // issue move by "name (ID)", so stock is deducted at once. Signs out after 3 minutes without a touch.
   const SELF_IDLE = 180000;
-  const SF = { who: null, q: "", basket: new Map(), refType: "die", refNo: "", reason: REASONS.out[0], busy: false, done: null, err: "" };
+  const SF = { who: null, emp: "", name: "", found: "", q: "", basket: new Map(), refType: "die", refNo: "", reason: REASONS.out[0], busy: false, done: null, err: "" };
   let selfIdle = 0;
   const selfMode = () => root?.classList.contains("sp-self");
-  function selfTouch() { clearTimeout(selfIdle); if (SF.who) selfIdle = setTimeout(() => selfSignOut(), SELF_IDLE); }
-  function selfSignOut() { stopCamera(); Object.assign(SF, { who: null, q: "", basket: new Map(), refNo: "", done: null, err: "" }); render(); }
+  function selfTouch() { clearTimeout(selfIdle); if (SF.who || SF.emp || SF.basket.size || SF.done) selfIdle = setTimeout(() => selfSignOut(), SELF_IDLE); }
+  function selfSignOut() { stopCamera(); Object.assign(SF, { who: null, emp: "", name: "", found: "", q: "", basket: new Map(), refNo: "", done: null, err: "" }); render(); }
   function mountSelf(host) {
     root = document.createElement("div");
     root.className = "sp sp-standalone sp-self";
@@ -1602,19 +1603,15 @@
     root.addEventListener("click", onSelfClick);
     root.addEventListener("input", onSelfInput);
     root.addEventListener("change", onSelfInput);
-    root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "sf-emp") { e.preventDefault(); selfSignIn(); } });
+    root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "sf-emp") { e.preventDefault(); selfLookup(e.target.value); } });
     ["pointerdown", "keydown"].forEach((t) => root.addEventListener(t, selfTouch, { passive: true }));
     staff().then((st) => st?.load?.()); loadStoreStaff();
     readCache(); render(); load();
   }
   function selfHtml() {
     const user = root.querySelector(".sp-self-user");
-    const guide = `<a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png?v=hold" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a>`;
+    const guide = `<a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png?v=nologin" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a>`;
     user.innerHTML = guide + (SF.who ? `<span class="sp-who">${SF.who.photo ? `<img src="${esc(SF.who.photo)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(SF.who.name)}</b> <small>${esc(SF.who.id)}</small></span><button type="button" class="sp-btn sp-light" data-sf="out">⎋ ออกจากระบบ / Sign out</button>` : "");
-    if (!SF.who) return `<section class="sp-card sp-self-login"><h3>1 · ใส่รหัสพนักงาน / Enter your employee ID</h3>
-        <div class="sp-cam"><video muted playsinline></video><span class="sp-cam-frame"></span></div>
-        <div class="sp-row"><input id="sf-emp" class="sp-input sp-grow sp-big" inputmode="numeric" autocomplete="off" placeholder="รหัสพนักงาน / Employee ID" autofocus><button type="button" class="sp-btn" data-sf="scan-emp">📷 สแกนบัตร / Scan card</button><button type="button" class="sp-btn sp-primary sp-big" data-sf="in">เข้าสู่ระบบ / Sign in</button></div>
-        <p class="sp-bad">${esc(SF.err)}</p></section>`;
     const geo = SF.geo ? `<p class="sp-geo ${SF.geo.cls}">${esc(SF.geo.text)}${SF.geo.retry ? ` <button type="button" class="sp-btn sm" data-sf="geo">ลองใหม่ / Try again</button>` : ""}</p>` : "";
     return geo + selfMain();
   }
@@ -1627,13 +1624,16 @@
         <p class="sp-hold-big">${holdLeft(r)}<br><small>จองของไว้ให้ 30 นาที ถ้าไม่มารับ ระบบยกเลิกเอง / Held for you for 30 minutes, then cancelled by itself</small></p>
         <div class="sp-req-qr" data-qr="${esc(reqUrl(r.id))}"></div>`}
         <ul>${r.lines.map((l) => `<li><b>${esc(l.code)}</b> ${esc(l.name)} × <b>${fmt(l.qty, 3)}</b> ${esc(l.unit || "")}${l.location ? ` <small>📍 ${esc(l.location)}</small>` : ""}</li>`).join("")}</ul>
-        <p class="sp-note">ผู้ขอเบิก / Requested by: ${esc(SF.who.name)} (${esc(SF.who.id)}) · ${esc(String(r.at).replace("T", " ").slice(0, 16))}${r.refNo ? ` · ใช้กับ / For ${esc(r.refNo)}` : ""}</p>
+        <p class="sp-note">ผู้ขอเบิก / Requested by: ${esc(r.by)} · ${esc(String(r.at).replace("T", " ").slice(0, 16))}${r.refNo ? ` · ใช้กับ / For ${esc(r.refNo)}` : ""}</p>
         <div class="sp-row">${r.status === "open" ? `<button type="button" class="sp-btn" data-sf="cancel-req" data-id="${esc(r.id)}">✕ ยกเลิกคำขอ / Cancel request</button>` : ""}<button type="button" class="sp-btn sp-good sp-big" data-sf="more">+ ขอเบิกเพิ่ม / New request</button><button type="button" class="sp-btn sp-big" data-sf="out">⎋ เสร็จ ออกจากระบบ / Done, sign out</button></div></section>`;
     }
-    const mine = openReqs().filter((r) => personOf(r.by) === String(SF.who.id).toUpperCase());
-    const mineHtml = mine.length ? `<section class="sp-card sp-req-mine"><h3>🧾 คำขอที่รอรับของ / Waiting to collect <small>${fmt(mine.length)}</small></h3>
+    return `<div class="sp-req-mine-slot">${mineHtml()}</div>` + selfShop();
+  }
+  function mineHtml() {
+    const me = clean(SF.who?.id || SF.emp).toUpperCase();
+    const mine = me ? openReqs().filter((r) => personOf(r.by) === me) : [];
+    return mine.length ? `<section class="sp-card sp-req-mine"><h3>🧾 คำขอที่รอรับของ / Waiting to collect <small>${fmt(mine.length)}</small></h3>
       <ul>${mine.map((r) => `<li><span><b>${esc(r.no)}</b> <small>${esc(String(r.at).replace("T", " ").slice(5, 16))}</small> · ${r.lines.map((l) => `${esc(l.code)} × ${fmt(l.qty, 3)}`).join(", ")}</span>${holdLeft(r)}<button type="button" class="sp-btn sp-primary" data-sf="show-req" data-id="${esc(r.id)}">แสดง QR / Show QR</button></li>`).join("")}</ul></section>` : "";
-    return mineHtml + selfShop();
   }
   function selfShop() {
     const q = clean(SF.q).toUpperCase(), use = usage();
@@ -1647,39 +1647,55 @@
       if (selfCap(p) <= 0 && !inBasket(p.id)) return `<span class="sp-chip out" title="${esc(limitText(p))}">ครบขีดจำกัด / Limit reached</span>`;
       return `<button type="button" class="sp-btn sp-primary" data-sf="add" data-id="${esc(p.id)}" ${inBasket(p.id) >= selfCap(p) ? "disabled" : ""}>${inBasket(p.id) ? `✓ ${fmt(inBasket(p.id), 3)} · +1` : "+ เบิก / Take"}</button>`;
     };
-    const leftText = (p) => (hasLimit(p) ? `<small class="sp-limit">⛔ ${limitText(p)} · เบิกได้อีก / left <b>${fmt(Math.max(0, limitLeft(p, SF.who.id)), 3)}</b></small>` : "");
+    const leftText = (p) => (hasLimit(p) ? `<small class="sp-limit">⛔ ${limitText(p)}${SF.who ? ` · เบิกได้อีก / left <b>${fmt(Math.max(0, limitLeft(p, SF.who.id)), 3)}</b>` : ""}</small>` : "");
     const card = (p) => `<article class="sp-self-item${p.stock <= 0 ? " empty" : ""}">${photosOf(p).length ? `<img class="sp-self-ph" ${imgAttr(photosOf(p)[0], 240)} alt="">` : `<span class="sp-self-ph none">⚙</span>`}
         <div><b>${esc(p.code)}</b><span>${esc(p.name)}</span><small>${esc(p.spec)}${p.location ? ` · 📍 ${esc(p.location)}` : ""}</small><small>คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)}${heldText(p)}</small>${leftText(p)}</div>
         ${takeBtn(p)}</article>`;
     const lines = [...SF.basket.entries()].map(([id, l]) => ({ p: partById(id), ...l })).filter((l) => l.p);
-    return `<section class="sp-card"><h3>2 · ค้นหาอะไหล่ที่ต้องการ / Find the parts you need</h3>
+    return `<section class="sp-card"><h3>1 · ค้นหาอะไหล่ที่ต้องการ / Find the parts you need</h3>
         <div class="sp-cam"><video muted playsinline></video><span class="sp-cam-frame"></span></div>
         <div class="sp-row"><input id="sf-q" class="sp-input sp-grow sp-big" type="search" value="${esc(SF.q)}" placeholder="รหัส ชื่อ แม่พิมพ์ ที่เก็บ / Code, name, die, location" autocomplete="off"><button type="button" class="sp-btn" data-sf="scan-part">📷 สแกนป้าย / Scan label</button></div>
         <p class="sp-note">${q ? `พบ / Found ${fmt(list.length)}${list.length === 60 ? "+" : ""}` : "ที่เบิกบ่อย / Often taken"}</p>
         ${list.length ? `<div class="sp-self-grid">${list.map(card).join("")}</div>` : `<p class="sp-empty">${q ? "ไม่พบ ลองคำอื่น / Nothing found: try another word" : "พิมพ์เพื่อค้นหา / Type to search"}</p>`}</section>
-      <section class="sp-card sp-self-basket"><h3>3 · รายการที่จะเบิก / Your basket <small>${fmt(lines.length)} รายการ / items</small></h3>
+      <section class="sp-card sp-self-basket"><h3>2 · รายการที่จะเบิก / Your basket <small>${fmt(lines.length)} รายการ / items</small></h3>
         ${lines.length ? `<ul>${lines.map((l) => `<li><span><b>${esc(l.p.code)}</b> ${esc(l.p.name)}<small>มี / in stock ${fmt(l.p.stock, 3)} ${esc(l.p.unit)}</small>${leftText(l.p)}</span><span class="sp-qtybox"><button type="button" class="sp-btn" data-sf="minus" data-id="${esc(l.p.id)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-sf-qty="${esc(l.p.id)}" value="${l.qty}"><button type="button" class="sp-btn" data-sf="plus" data-id="${esc(l.p.id)}">+</button></span><button type="button" class="sp-btn sm" data-sf="del" data-id="${esc(l.p.id)}" title="เอาออก / Remove">✕</button></li>`).join("")}</ul>
         <div class="sp-fgrid">
           ${field("ใช้กับ / For", `<select id="sf-reftype">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}" ${k === SF.refType ? "selected" : ""}>${a} / ${b}</option>`).join("")}</select>`)}
           ${field(refLabel(lines.some((l) => needsRef(l.p))), `<input id="sf-refno" list="${SF.refType === "machine" ? "sp-dl-machine" : "sp-dl-die"}" maxlength="120" value="${esc(SF.refNo)}">`)}
           ${field("เหตุผล / Reason", `<select id="sf-reason">${REASONS.out.map((r) => `<option ${r === SF.reason ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>`)}
         </div>
+        <div class="sp-self-id"><h4>3 · ผู้ขอเบิก / Who is asking</h4>
+          <div class="sp-fgrid">
+            ${field("รหัสพนักงาน / Employee ID *", `<span class="sp-row"><input id="sf-emp" class="sp-input sp-grow sp-big" inputmode="numeric" autocomplete="off" value="${esc(SF.emp)}" placeholder="รหัสพนักงาน / Employee ID"><button type="button" class="sp-btn" data-sf="scan-emp" title="สแกนบัตรพนักงาน / Scan employee card">📷</button></span>`)}
+            ${field("ชื่อ-นามสกุล / Name *", `<input id="sf-name" class="sp-input sp-big" autocomplete="off" value="${esc(SF.name)}" placeholder="ชื่อ-นามสกุล / Full name">`)}
+          </div>
+          <p class="sp-note sp-self-found">${SF.found ? `✓ ${esc(SF.found)}` : SF.emp ? "ไม่พบรหัสในรายชื่อ พิมพ์ชื่อของคุณ / ID not in the staff list: type your name" : "ใส่รหัสแล้วชื่อขึ้นเอง ถ้าไม่ขึ้นให้พิมพ์ชื่อ / Your name fills in from the ID; if not, type it"}</p>
+        </div>
         <p class="sp-bad">${esc(SF.err)}</p>
         <button type="button" class="sp-btn sp-primary sp-big sp-wide" data-sf="confirm" ${SF.busy ? "disabled" : ""}>${SF.busy ? "กำลังบันทึก… / Saving…" : `🧾 ยืนยันขอเบิก ${lines.length} รายการ รับ QR / Confirm ${lines.length} items, get the QR`}</button>`
         : `<p class="sp-empty">กด “+ เบิก” ที่อะไหล่ / Press “+ Take” on a part</p>`}</section>`;
   }
-  async function selfSignIn(idText) {
-    const id = clean(idText ?? root.querySelector("#sf-emp")?.value);
-    SF.err = "";
-    if (!id) { SF.err = "กรุณาใส่รหัสพนักงาน / Enter your employee ID"; render(); return; }
+  // The employee ID typed or scanned at the basket: the name comes from the staff lists when the ID is there.
+  async function selfLookup(idText) {
+    const id = clean(idText ?? SF.emp);
+    SF.emp = id; SF.found = "";
+    const show = () => {
+      const emp = root.querySelector("#sf-emp"), name = root.querySelector("#sf-name"), hint = root.querySelector(".sp-self-found");
+      if (emp && emp.value !== SF.emp) emp.value = SF.emp;
+      if (name && SF.found) name.value = SF.name;
+      if (hint) hint.textContent = SF.found ? `✓ ${SF.found}` : id ? "ไม่พบรหัสในรายชื่อ พิมพ์ชื่อของคุณ / ID not in the staff list: type your name" : "ใส่รหัสแล้วชื่อขึ้นเอง ถ้าไม่ขึ้นให้พิมพ์ชื่อ / Your name fills in from the ID; if not, type it";
+      mineBox();
+    };
+    if (!id) { show(); return; }
     const found = await findEmp(id), p = found.person;
-    if (!p) { SF.err = found.ready ? "ไม่พบรหัสพนักงานนี้ / Employee ID not found" : "โหลดรายชื่อพนักงานไม่ได้ ลองใหม่ / The employee list could not load: try again"; render(); return; }
-    stopCamera();
-    SF.who = { id: p.id, name: p.name, photo: p.photo };
-    SF.done = null; selfTouch(); render();
-    root.querySelector("#sf-q")?.focus();
-    selfGeoCheck();
-    refreshHolds();
+    if (clean(SF.emp) !== id) return;
+    if (p) { SF.name = p.name; SF.found = `${p.name}${p.section ? ` · ${p.section}` : ""}`; SF.photo = p.photo; }
+    show();
+  }
+  // The person's open requests, shown once the ID is known, without redrawing what they are typing.
+  function mineBox() {
+    const box = root.querySelector(".sp-req-mine-slot");
+    if (box) box.innerHTML = mineHtml();
   }
   // Stock and bookings made on other phones since this page was opened, without moving the cursor.
   async function refreshHolds() {
@@ -1718,6 +1734,13 @@
     SF.err = "";
     if (!lines.length) return;
     if (!clean(SF.refNo) && lines.some((l) => needsRef(l.p))) { SF.err = "กรุณาใส่เลขแม่พิมพ์หรือเครื่อง / Enter the die or machine number"; render(); root.querySelector("#sf-refno")?.focus(); return; }
+    SF.emp = clean(root.querySelector("#sf-emp")?.value ?? SF.emp); SF.name = clean(root.querySelector("#sf-name")?.value ?? SF.name);
+    if (!SF.emp) { SF.err = "กรุณาใส่รหัสพนักงาน / Enter your employee ID"; render(); root.querySelector("#sf-emp")?.focus(); return; }
+    if (!/^[0-9A-Za-z-]{2,20}$/.test(SF.emp)) { SF.err = "รหัสพนักงานไม่ถูกต้อง / The employee ID is not valid"; render(); root.querySelector("#sf-emp")?.focus(); return; }
+    const found = (await findEmp(SF.emp)).person;
+    if (found) SF.name = found.name;
+    if (!SF.name) { SF.err = "กรุณาใส่ชื่อ-นามสกุล / Enter your name"; render(); root.querySelector("#sf-name")?.focus(); return; }
+    SF.who = { id: found?.id || SF.emp, name: SF.name, photo: found?.photo || "" };
     const over = lines.find((l) => l.qty > l.p.stock - heldAll(l.p.id));
     if (over) { const free = Math.max(0, over.p.stock - heldAll(over.p.id)); SF.err = `สต็อกไม่พอ ${over.p.code} เหลือให้เบิก ${fmt(free, 3)} / Not enough stock: ${over.p.code} (${fmt(free, 3)} free)`; render(); return; }
     const capped = lines.find((l) => l.qty > selfCap(l.p));
@@ -1736,7 +1759,7 @@
     clearTimeout(reqTimer);
     const tick = async () => {
       const r = SF.done;
-      if (!r || !SF.who || r.status !== "open") return;
+      if (!r || r.status !== "open") return;
       try {
         const ans = await rawCall("GET", null, { action: "spareRequest", id: r.id });
         putRequest(ans.request);
@@ -1764,14 +1787,13 @@
     if (!b) return;
     const id = b.dataset.id, p = id ? partById(id) : null;
     switch (b.dataset.sf) {
-      case "in": selfSignIn(); break;
       case "geo": selfGeoCheck(); break;
       case "out": selfSignOut(); break;
       case "more": SF.done = null; SF.q = ""; render(); break;
       case "show-req": SF.done = (S.requests || []).find((r) => r.id === id) || null; render(); watchRequest(); break;
       case "cancel-req": (async () => {
         if (!confirm("ยกเลิกคำขอเบิกนี้? / Cancel this request?")) return;
-        try { const ans = await call("POST", { action: "cancelSpareRequest", payload: { id, by: `${SF.who.name} (${SF.who.id})` } }); putRequest(ans.request); SF.done = null; render(); }
+        try { const ans = await call("POST", { action: "cancelSpareRequest", payload: { id, by: SF.who ? `${SF.who.name} (${SF.who.id})` : (S.requests.find((r) => r.id === id)?.by || SF.emp) } }); putRequest(ans.request); SF.done = null; render(); }
         catch (ex) { SF.err = ex.message; render(); }
       })(); break;
       case "add": selfAdd(p); render(); break;
@@ -1783,7 +1805,7 @@
         const cam = root.querySelector(".sp-cam"), video = cam.querySelector("video");
         cam.classList.add("on");
         startCamera(video, (text) => {
-          if (b.dataset.sf === "scan-emp") { const v = (/\(([^()]+)\)\s*$/.exec(text) || [])[1] || (() => { try { return new URL(text).searchParams.get("id"); } catch { return ""; } })() || text; selfSignIn(v); return true; }
+          if (b.dataset.sf === "scan-emp") { const v = (/\(([^()]+)\)\s*$/.exec(text) || [])[1] || (() => { try { return new URL(text).searchParams.get("id"); } catch { return ""; } })() || text; stopCamera(); cam.classList.remove("on"); selfLookup(v); return true; }
           const part = partFromScan(text);
           if (!part) return false;
           navigator.vibrate?.(80); stopCamera(); selfAdd(part); SF.q = part.code; render(); return true;
@@ -1797,6 +1819,8 @@
     if (t.id === "sf-q") { if (SF.q === t.value) return; SF.q = t.value; const pos = t.selectionStart; render(); const el = root.querySelector("#sf-q"); el?.focus(); try { el?.setSelectionRange(pos, pos); } catch {} return; }
     if (t.id === "sf-reftype") { SF.refType = t.value; root.querySelector("#sf-refno")?.setAttribute("list", t.value === "machine" ? "sp-dl-machine" : "sp-dl-die"); return; }
     if (t.id === "sf-refno") { SF.refNo = t.value; return; }
+    if (t.id === "sf-emp") { SF.emp = t.value; if (SF.who && clean(t.value) !== SF.who.id) SF.who = null; if (e.type === "change") selfLookup(t.value); return; }
+    if (t.id === "sf-name") { SF.name = t.value; return; }
     if (t.id === "sf-reason") { SF.reason = t.value; return; }
     if (t.dataset.sfQty && e.type === "change") { const p = partById(t.dataset.sfQty); const v = Math.max(0, Math.min(p ? selfCap(p) : 0, num(t.value))); if (v > 0) SF.basket.set(t.dataset.sfQty, { qty: v }); else SF.basket.delete(t.dataset.sfQty); render(); }
   }
@@ -1805,7 +1829,7 @@
     try { await loadScript("vendor/qrcode-generator-1.4.4.js"); } catch (e) { toast(e.message); return; }
     const url = `${BASE}spare-parts-self.html`, q = window.qrcode(0, "M"); q.addData(url, "Byte"); q.make();
     printHtml(`<section class="sp-pdoc sp-poster"><img src="${LOGO}" alt="JRTL" class="logo"><h1>เบิกอะไหล่ด้วยตนเอง<br><small>Self-service parts issue</small></h1>${q.createSvgTag({ cellSize: 8, margin: 0, scalable: true })}
-      <ol><li>สแกน QR นี้ด้วยมือถือ / Scan this QR with your phone</li><li>ใส่รหัสพนักงาน / Enter your employee ID</li><li>ค้นหาอะไหล่ แล้วกด “+ เบิก” / Find the part, press “+ Take”</li><li>กดยืนยัน ระบบตัดสต็อกให้เอง / Confirm: stock is deducted for you</li></ol><p class="url">${esc(url)}</p></section>`);
+      <ol><li>สแกน QR นี้ด้วยมือถือ / Scan this QR with your phone</li><li>ค้นหาอะไหล่ แล้วกด “+ เบิก” / Find the part, press “+ Take”</li><li>ใส่รหัสพนักงานและชื่อ แล้วกดยืนยันขอเบิก / Enter your employee ID and name, confirm</li><li>นำ QR ไปให้เจ้าหน้าที่คลังสแกนจ่ายของ / Show the QR at the store to collect</li></ol><p class="url">${esc(url)}</p></section>`);
   }
 
   // ---------- start ----------
