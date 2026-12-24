@@ -276,7 +276,7 @@ test("issue limit: per employee and period, over-limit needs an approver, bulk s
   assert.equal(app.getSpareParts_({}).parts[0].issueLimit, 0);
 });
 
-test("only die and machine parts need a die or machine number when issued", () => {
+test("only die parts need a die number; other parts say what they are for", () => {
   const app = backend();
   const glove = app.saveSparePart_({ part: { code: "ST-130", name: "Gloves", category: "consumable", stock: 10 }, by: "A" });
   const r = app.moveSparePart_({ move: { type: "out", partId: glove.id, qty: 1, by: "Somchai (10001)", refType: "die" } });
@@ -284,7 +284,12 @@ test("only die and machine parts need a die or machine number when issued", () =
   const die = app.saveSparePart_({ part: { code: "PN-1", name: "Punch", category: "die", stock: 5 }, by: "A" });
   assert.throws(() => app.moveSparePart_({ move: { type: "out", partId: die.id, qty: 1, by: "B" } }), /die or machine/);
   const press = app.saveSparePart_({ part: { code: "MC-1", name: "Belt", category: "machine", stock: 5 }, by: "A" });
-  assert.throws(() => app.moveSparePart_({ move: { type: "out", partId: press.id, qty: 1, by: "B" } }), /die or machine/);
+  assert.equal(app.moveSparePart_({ move: { type: "out", partId: press.id, qty: 1, by: "B" } }).part.stock, 4); // machine parts: no number needed
+  // self-service: other parts must say what they are for, die parts must name the die
+  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: glove.id, qty: 1 }], by: "S (10001)" }), /what it is for/);
+  assert.equal(app.createSpareRequest_({ lines: [{ partId: glove.id, qty: 1 }], by: "S (10001)", reason: "ทำความสะอาด" }).request.reason, "ทำความสะอาด");
+  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: die.id, qty: 1 }], by: "S (10001)", reason: "x" }), /die or machine/);
+  assert.equal(app.createSpareRequest_({ lines: [{ partId: die.id, qty: 1 }], by: "S (10001)", refNo: "D25.TL.072" }).request.refNo, "D25.TL.072");
 });
 
 test("issue area: moves only from inside the radius or a trusted device, only administrators change settings", () => {
@@ -321,14 +326,14 @@ test("issue requests: a QR request deducts nothing until the store hands out wit
   app.repairDriveNeedsAuthorization_ = () => true; // photos go to the sheet tab
   const oil = app.saveSparePart_({ part: { code: "ST-669", name: "WD40", category: "lube", stock: 5, issueLimit: 3, limitPeriod: "day" }, by: "A" });
   const glove = app.saveSparePart_({ part: { code: "ST-130", name: "Gloves", category: "consumable", stock: 10 }, by: "A" });
-  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 1 }], by: "Somchai" }), /employee ID/);
-  const r = app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 2 }, { partId: glove.id, qty: 4 }], by: "Somchai (10001)", date: "2026-12-24", reason: "Other" }).request;
+  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 1 }], reason: "ใช้งาน / use", by: "Somchai" }), /employee ID/);
+  const r = app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 2 }, { partId: glove.id, qty: 4 }], reason: "ใช้งาน / use", by: "Somchai (10001)", date: "2026-12-24", reason: "Other" }).request;
   assert.equal(r.no, "R261224-001"); assert.equal(r.status, "open"); assert.equal(r.lines.length, 2);
   assert.equal(app.getSpareParts_({ days: 3660 }).parts.find((p) => p.id === oil.id).stock, 5); // nothing deducted yet
   // the open request counts against the limit and the free stock
-  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 2 }], by: "Somchai (10001)", date: "2026-12-24" }), /issue limit/);
-  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 4 }], by: "Malee (10002)", date: "2026-12-24" }), /3 free/);
-  const r2 = app.createSpareRequest_({ lines: [{ partId: glove.id, qty: 1 }], by: "Malee (10002)", date: "2026-12-24" }).request;
+  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 2 }], reason: "ใช้งาน / use", by: "Somchai (10001)", date: "2026-12-24" }), /issue limit/);
+  assert.throws(() => app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 4 }], reason: "ใช้งาน / use", by: "Malee (10002)", date: "2026-12-24" }), /3 free/);
+  const r2 = app.createSpareRequest_({ lines: [{ partId: glove.id, qty: 1 }], reason: "ใช้งาน / use", by: "Malee (10002)", date: "2026-12-24" }).request;
   assert.equal(r2.no, "R261224-002");
   assert.equal(app.getSpareRequest_({ id: "r261224-002" }).request.id, r2.id);
   // hand out: photo required, less than asked is allowed
@@ -351,7 +356,7 @@ test("a request holds its parts for 30 minutes: others cannot book or take them,
   app.repairDriveNeedsAuthorization_ = () => true;
   const part = app.saveSparePart_({ part: { code: "ST-1", name: "Gloves", category: "consumable", stock: 3 }, by: "A" });
   const photo = { name: "x.jpg", data: "data:image/jpeg;base64,AAAA", thumb: "data:image/jpeg;base64,AA==" };
-  const ask = (id, qty) => app.createSpareRequest_({ lines: [{ partId: part.id, qty }], by: `P (${id})` }).request;
+  const ask = (id, qty) => app.createSpareRequest_({ lines: [{ partId: part.id, qty }], reason: "ใช้งาน / use", by: `P (${id})` }).request;
   const take = (qty) => app.moveSparePart_({ move: { type: "out", partId: part.id, qty, by: "Q (10002)" } });
   const status = (r) => app.getSpareRequest_({ id: r.id }).request.status;
   const a = ask("10001", 2);
@@ -376,7 +381,7 @@ test("a request scanned in time cannot be handed out after the 10 extra minutes"
   const app = backend();
   app.repairDriveNeedsAuthorization_ = () => true;
   const part = app.saveSparePart_({ part: { code: "ST-1", name: "Gloves", category: "consumable", stock: 3 }, by: "A" });
-  const r = app.createSpareRequest_({ lines: [{ partId: part.id, qty: 1 }], by: "P (10001)" }).request;
+  const r = app.createSpareRequest_({ lines: [{ partId: part.id, qty: 1 }], reason: "ใช้งาน / use", by: "P (10001)" }).request;
   app.clock.skip = 41;
   assert.throws(() => app.fulfilSpareRequest_({ id: r.id, by: "Store", inTime: true, photo: { data: "data:image/jpeg;base64,AAAA" } }), /passed its 30 minutes/);
   assert.equal(app.getSpareParts_({ days: 3660 }).parts[0].stock, 3);
@@ -388,8 +393,8 @@ test("self-service catalog and own requests show no stock, moves or other people
   app.saveSparePart_({ part: { code: "OLD-1", name: "Old", category: "other", stock: 1, active: false }, by: "A" });
   const today = app.Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd").slice(0, 10);
   app.moveSparePart_({ move: { type: "out", partId: oil.id, qty: 1, by: "Somchai (10001)", date: today } });
-  app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 1 }], by: "Somchai (10001)", date: today });
-  app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 1 }], by: "Malee (10002)", date: today });
+  app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 1 }], reason: "ใช้งาน / use", by: "Somchai (10001)", date: today });
+  app.createSpareRequest_({ lines: [{ partId: oil.id, qty: 1 }], reason: "ใช้งาน / use", by: "Malee (10002)", date: today });
   const cat = JSON.parse(JSON.stringify(app.getSpareCatalog_()));
   assert.deepEqual(Object.keys(cat).sort(), ["geo", "often", "parts"]);
   const p = cat.parts.find((x) => x.code === "ST-669");

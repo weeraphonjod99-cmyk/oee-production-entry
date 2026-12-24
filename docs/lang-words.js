@@ -2227,4 +2227,9 @@ Your name fills in from the ID; if not, type it => 输入工号后自动显示�
 Administrators only => 仅限管理员
 Available => 有货
 The whole store (stock, history, orders, requests) is for administrators only. Sign in with your JRTL-PS admin account. => 整个仓库（库存、记录、采购、领用申请）仅限管理员查看。请用 JRTL-PS 管理员账号登录。
+Die no. * => 模具编号 *
+Die parts need the die number => 模具零件必须填写模具编号
+Say what it is for => 请说明领用用途
+What is it for * => 领用用途 *
+die parts => 模具零件
 `;
