@@ -27,7 +27,7 @@ const SPARE_PART_HEADERS_ = [
 const SPARE_LIMIT_PERIODS_ = ["day", "week", "month"];
 const SPARE_MOVE_HEADERS_ = [
   "id", "at", "date", "type", "partId", "code", "name", "qty", "stockBefore", "stockAfter",
-  "refType", "refNo", "reason", "by", "note", "unitCost",
+  "refType", "refNo", "reason", "by", "note", "unitCost", "location",
 ];
 const SPARE_CATEGORIES_ = ["die", "machine", "electrical", "fluid", "lube", "consumable", "tool", "safety", "other"];
 const SPARE_MOVE_TYPES_ = ["in", "out", "count"];
@@ -94,6 +94,7 @@ function spareMoveOut_(r) {
     id: r.id, at: r.at, date: r.date, type: r.type, partId: r.partId, code: r.code, name: r.name,
     qty: Number(r.qty || 0), stockBefore: Number(r.stockBefore || 0), stockAfter: Number(r.stockAfter || 0),
     refType: r.refType, refNo: r.refNo, reason: r.reason, by: r.by, note: r.note, unitCost: Number(r.unitCost || 0),
+    location: r.location || "",
   };
 }
 
@@ -104,7 +105,7 @@ function getSpareParts_(params) {
   const moves = spareRows_(spareMoveSheet_(), SPARE_MOVE_HEADERS_)
     .filter(function(m) { return String(m.date) >= from; })
     .map(spareMoveOut_);
-  return { parts: parts, moves: moves, pos: getSparePOs_(from), categories: SPARE_CATEGORIES_, from: from };
+  return { parts: parts, moves: moves, pos: getSparePOs_(from), categories: SPARE_CATEGORIES_, from: from, geo: spareGeoPublic_() };
 }
 
 // Cleans a part sent by the page. `old` is the stored part when updating.
@@ -334,6 +335,7 @@ function moveSparePart_(payload) {
   const refType = SPARE_REF_TYPES_.indexOf(String(m.refType || "")) >= 0 ? String(m.refType || "") : "other";
   const refNo = spareText_(m.refNo, 120);
 
+  const location = spareGeoGate_(m);
   return spareWithLock_(function() {
     const sheet = sparePartSheet_();
     const rows = spareRows_(sheet, SPARE_PART_HEADERS_);
@@ -374,7 +376,7 @@ function moveSparePart_(payload) {
       id: spareId_(), at: now, date: date || now.slice(0, 10), type: type, partId: part.id, code: part.code, name: part.name,
       qty: type === "count" ? Math.round((after - before) * 1000) / 1000 : qty, stockBefore: before, stockAfter: after,
       refType: type === "out" ? (refNo ? refType : "other") : "", refNo: type === "out" ? refNo : spareText_(m.refNo, 120),
-      reason: spareText_(m.reason, 200), by: by, note: note, unitCost: unitCost,
+      reason: spareText_(m.reason, 200), by: by, note: note, unitCost: unitCost, location: location,
     };
     spareAppendMove_(spareMoveSheet_(), move);
     return { part: sparePartOut_(part), move: spareMoveOut_(move) };
@@ -719,4 +721,107 @@ function setSpareLimits_(payload) {
     if (rows.length) sheet.getRange(2, 1, rows.length, SPARE_PART_HEADERS_.length).setValues(spareRowsOf_(rows, SPARE_PART_HEADERS_));
     return { changed: changed, parts: rows.filter(function(r) { return want[r.id]; }).map(sparePartOut_) };
   });
+}
+
+// ---------- issue area (GPS) ----------
+// When on, stock can only be changed (issue, receive, count) from inside a circle around the factory, so a part's
+// QR label taken home cannot be used to empty the stock. The page sends the phone's position (lat, lng, accuracy);
+// computers at the store without GPS can be trusted once with the admin PIN. The settings, the centre and the PIN
+// are kept in script properties: the centre is never sent to pages, and changing anything needs the PIN.
+const SPARE_GEO_PROP_ = "SPARE_GEOFENCE";
+function spareGeo_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(SPARE_GEO_PROP_) || "{}") || {}; } catch (e) { return {}; }
+}
+function spareGeoSave_(g) { PropertiesService.getScriptProperties().setProperty(SPARE_GEO_PROP_, JSON.stringify(g)); }
+function spareGeoPublic_() {
+  const g = spareGeo_();
+  return { on: !!g.on && isFinite(g.lat) && isFinite(g.lng), radius: Number(g.radius || 0), hasPin: !!g.pinHash, updatedAt: g.updatedAt || "", updatedBy: g.updatedBy || "" };
+}
+function spareHash_(text) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, "jrtl-spare|" + String(text));
+  return bytes.map(function(b) { return ((b < 0 ? b + 256 : b).toString(16)).padStart(2, "0"); }).join("");
+}
+function spareGeoPinOk_(g, pin) { return !!g.pinHash && spareHash_(pin) === g.pinHash; }
+// Metres between two points.
+function spareDistance_(lat1, lng1, lat2, lng2) {
+  const r = 6371000, rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * r * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+// Checks a position against the area. Accuracy (metres) up to 150 is allowed for, so a weak GPS fix at the gate passes.
+function spareGeoWhere_(g, lat, lng, acc) {
+  lat = Number(lat); lng = Number(lng); acc = Math.max(0, Number(acc) || 0);
+  if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) return { known: false };
+  const distance = Math.round(spareDistance_(Number(g.lat), Number(g.lng), lat, lng));
+  return { known: true, distance: distance, accuracy: Math.round(acc), inside: distance - Math.min(acc, 150) <= Number(g.radius || 0) };
+}
+// Throws when the move may not be made from where it was sent; else returns what to keep in the move's location column.
+function spareGeoGate_(m) {
+  const g = spareGeo_();
+  if (!g.on || !isFinite(g.lat) || !isFinite(g.lng)) return "";
+  const token = String(m.device || "");
+  if (token) {
+    const t = (g.trusted || []).filter(function(x) { return x.hash === spareHash_(token); })[0];
+    if (t) return "เครื่องที่อนุญาต / Trusted device: " + t.label;
+  }
+  const w = spareGeoWhere_(g, m.lat, m.lng, m.acc);
+  if (!w.known) throw new Error("ต้องเปิดตำแหน่ง (GPS) และอนุญาตให้เว็บนี้ใช้ตำแหน่ง จึงจะเบิกได้ / Turn on location (GPS) and allow this site to use it to take parts");
+  if (!w.inside) throw new Error("อยู่นอกพื้นที่โรงงาน ห่าง " + w.distance + " ม. (ให้ห่างได้ไม่เกิน " + g.radius + " ม.) / Outside the factory area: " + w.distance + " m away (limit " + g.radius + " m)");
+  return Number(m.lat).toFixed(6) + "," + Number(m.lng).toFixed(6) + " ±" + w.accuracy + "m · " + w.distance + "m";
+}
+// GET ?action=spareGeoCheck&lat&lng&acc: is this position inside? (distance only; the centre is not given)
+function spareGeoCheck_(params) {
+  const g = spareGeo_();
+  if (!g.on) return { on: false, inside: true };
+  const w = spareGeoWhere_(g, params && params.lat, params && params.lng, params && params.acc);
+  return { on: true, radius: Number(g.radius || 0), known: w.known, inside: !!w.inside, distance: w.known ? w.distance : null };
+}
+// POST setSpareGeofence { pin, newPin, on, lat, lng, radius, by }. The first save sets the PIN (newPin); after that
+// every change needs the PIN. Returns the settings, with the centre, for the admin who gave the PIN.
+function setSpareGeofence_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const g = spareGeo_();
+    if (g.pinHash && !spareGeoPinOk_(g, payload.pin)) throw new Error("รหัส PIN ไม่ถูกต้อง / Wrong PIN");
+    const newPin = String(payload.newPin == null ? "" : payload.newPin).trim();
+    if (!g.pinHash && !newPin) throw new Error("ตั้งรหัส PIN ผู้ดูแลก่อน / Set an admin PIN first");
+    if (newPin) { if (!/^\d{4,12}$/.test(newPin)) throw new Error("PIN ต้องเป็นตัวเลข 4–12 หลัก / The PIN must be 4 to 12 digits"); g.pinHash = spareHash_(newPin); }
+    if (payload.readOnly) return spareGeoAdmin_(g);
+    const lat = Number(payload.lat), lng = Number(payload.lng), radius = Number(payload.radius);
+    const on = payload.on === true || payload.on === "true";
+    if (on || String(payload.lat || "") !== "") {
+      if (!(lat >= -90 && lat <= 90) || !(lng >= -180 && lng <= 180) || (lat === 0 && lng === 0)) throw new Error("พิกัดไม่ถูกต้อง / The position is not valid");
+      g.lat = lat; g.lng = lng;
+    }
+    if (!(radius >= 30 && radius <= 5000)) throw new Error("รัศมีต้องอยู่ระหว่าง 30–5000 เมตร / The radius must be 30 to 5000 m");
+    g.radius = Math.round(radius); g.on = on; g.updatedAt = spareNow_(); g.updatedBy = by;
+    spareGeoSave_(g);
+    return spareGeoAdmin_(g);
+  } finally { lock.releaseLock(); }
+}
+function spareGeoAdmin_(g) {
+  return { on: !!g.on, lat: g.lat, lng: g.lng, radius: Number(g.radius || 0), hasPin: !!g.pinHash, updatedAt: g.updatedAt || "", updatedBy: g.updatedBy || "",
+    trusted: (g.trusted || []).map(function(t) { return { id: t.id, label: t.label, at: t.at, by: t.by }; }) };
+}
+// POST trustSpareDevice { pin, label, by } → { token }: this computer may change stock without GPS. remove: id drops one.
+function trustSpareDevice_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const g = spareGeo_();
+    if (!spareGeoPinOk_(g, payload.pin)) throw new Error("รหัส PIN ไม่ถูกต้อง / Wrong PIN");
+    g.trusted = g.trusted || [];
+    if (payload.remove) { g.trusted = g.trusted.filter(function(t) { return t.id !== String(payload.remove); }); spareGeoSave_(g); return { removed: true, settings: spareGeoAdmin_(g) }; }
+    if (g.trusted.length >= 50) throw new Error("อนุญาตได้ไม่เกิน 50 เครื่อง / At most 50 trusted devices");
+    const token = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "");
+    g.trusted.push({ id: spareId_(), hash: spareHash_(token), label: spareText_(payload.label, 60) || "PC", at: spareNow_(), by: by });
+    spareGeoSave_(g);
+    return { token: token, settings: spareGeoAdmin_(g) };
+  } finally { lock.releaseLock(); }
 }
