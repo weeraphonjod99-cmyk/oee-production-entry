@@ -335,6 +335,7 @@ window.__JRTL_LANG_PAIRS__ = {p:[
 ["คุณภาพ","Quality = FG ÷ (FG + NG)","Quality","Q %","Q"],
 ["คุณภาพการผลิต","PRODUCTION QUALITY"],
 ["คุณภาพและงานเสีย","Quality & Defects"],
+["คู่มือเบิก","Issue guide"],
 ["ค่า","Value"],
 ["ค่ากลาง","Median"],
 ["ค่าประมาณ","Estimate"],
