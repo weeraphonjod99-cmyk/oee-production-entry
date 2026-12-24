@@ -2224,4 +2224,7 @@ Show the QR at the store to collect => 到仓库出示二维码领取
 The employee ID is not valid => 工号无效
 Who is asking => 申请人
 Your name fills in from the ID; if not, type it => 输入工号后自动显示姓名；若未显示请手动输入
+Administrators only => 仅限管理员
+Available => 有货
+The whole store (stock, history, orders, requests) is for administrators only. Sign in with your JRTL-PS admin account. => 整个仓库（库存、记录、采购、领用申请）仅限管理员查看。请用 JRTL-PS 管理员账号登录。
 `;

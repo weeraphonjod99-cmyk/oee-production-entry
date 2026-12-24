@@ -1000,3 +1000,41 @@ function fulfilSpareRequest_(payload) {
     return { request: spareReqOut_(r), parts: parts, moves: moves };
   });
 }
+
+// ---------- what the self-service page may see ----------
+// The full store (stock, moves, purchase orders, everyone's requests) is for administrators only: Code.gs checks the
+// admin token before getSpareParts_. The self-service page reads only this catalog and the asking person's own requests.
+// GET spareCatalog → { parts:[{id, code, name, spec, category, unit, location, photoIds, issueLimit, limitPeriod, free}], often:[partId], geo }
+// `free` is what can still be asked for (stock less what requests hold); the page shows only whether it is there.
+function getSpareCatalog_() {
+  const reqs = spareRows_(spareReqSheet_(), SPARE_REQ_HEADERS_), held = spareReserved_(reqs);
+  const from = Utilities.formatDate(new Date(Date.now() - 90 * 86400000), "Asia/Bangkok", "yyyy-MM-dd").slice(0, 10);
+  const times = {};
+  spareRows_(spareMoveSheet_(), SPARE_MOVE_HEADERS_).forEach(function(m) { if (m.type === "out" && String(m.date) >= from) times[m.partId] = (times[m.partId] || 0) + 1; });
+  const parts = spareRows_(sparePartSheet_(), SPARE_PART_HEADERS_).filter(function(r) { return r.active !== "false"; }).map(function(r) {
+    const p = sparePartOut_(r);
+    return { id: p.id, code: p.code, name: p.name, spec: p.spec, category: p.category, unit: p.unit, location: p.location, photoIds: p.photoIds,
+      issueLimit: p.issueLimit, limitPeriod: p.limitPeriod, usedFor: p.usedFor, active: true, free: Math.max(0, Math.round((p.stock - (held.all[p.id] || 0)) * 1000) / 1000) };
+  });
+  const often = Object.keys(times).sort(function(a, b) { return times[b] - times[a]; }).slice(0, 24);
+  return { parts: parts, often: often, geo: spareGeoPublic_() };
+}
+// GET spareMine&emp=ID → { requests: this person's open requests, used: { partId: taken + held in the limit's period } }
+function getSpareMine_(params) {
+  const emp = spareText_(params && params.emp, 20).toUpperCase();
+  if (!/^[0-9A-Z-]{2,20}$/.test(emp)) throw new Error("รหัสพนักงานไม่ถูกต้อง / The employee ID is not valid");
+  const reqs = spareRows_(spareReqSheet_(), SPARE_REQ_HEADERS_), held = spareReserved_(reqs);
+  const requests = reqs.map(spareReqOut_).filter(function(r) { return r.status === "open" && spareLimitPerson_(r.by) === emp; });
+  const today = Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd").slice(0, 10), used = {};
+  const limited = spareRows_(sparePartSheet_(), SPARE_PART_HEADERS_).filter(function(r) { return Number(r.issueLimit || 0) > 0; });
+  if (limited.length) {
+    const moves = spareRows_(spareMoveSheet_(), SPARE_MOVE_HEADERS_).filter(function(m) { return m.type === "out" && spareLimitPerson_(m.by) === emp; });
+    limited.forEach(function(part) {
+      const period = SPARE_LIMIT_PERIODS_.indexOf(String(part.limitPeriod)) >= 0 ? String(part.limitPeriod) : "day", win = spareLimitWindow_(today, period);
+      let n = held.mine[emp + "|" + part.id] || 0;
+      moves.forEach(function(m) { if (m.partId === part.id && m.date >= win[0] && m.date <= win[1]) n += Number(m.qty || 0); });
+      if (n) used[part.id] = Math.round(n * 1000) / 1000;
+    });
+  }
+  return { requests: requests, used: used };
+}

@@ -118,19 +118,28 @@
       throw new Error(e.name === "AbortError" ? "เชื่อมต่อนานเกินไป / Request timed out" : e.message || String(e));
     } finally { clearTimeout(t); }
   }
-  function readCache() { try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); if (c && Array.isArray(c.parts)) { S.parts = c.parts; S.moves = c.moves || []; S.pos = c.pos || []; S.requests = c.requests || []; S.savedAt = c.savedAt || ""; S.loaded = true; } } catch {} }
-  function writeCache() { S.savedAt = new Date().toISOString(); try { localStorage.setItem(CACHE, JSON.stringify({ parts: S.parts, moves: S.moves, pos: S.pos, requests: S.requests, savedAt: S.savedAt })); } catch {} }
+  function readCache() { if (selfMode() || !isAdmin()) return; try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); if (c && Array.isArray(c.parts)) { S.parts = c.parts; S.moves = c.moves || []; S.pos = c.pos || []; S.requests = c.requests || []; S.savedAt = c.savedAt || ""; S.loaded = true; } } catch {} }
+  function writeCache() { S.savedAt = new Date().toISOString(); if (selfMode()) return; try { localStorage.setItem(CACHE, JSON.stringify({ parts: S.parts, moves: S.moves, pos: S.pos, requests: S.requests, savedAt: S.savedAt })); } catch {} }
   async function load() {
     S.loading = true; S.error = ""; render();
     try {
-      const ans = await call("GET", null, { action: "spareParts", days: 400 });
-      if (!Array.isArray(ans.parts)) { S.notReady = true; throw new Error("ระบบหลังบ้านยังไม่เปิดใช้ (รอ deploy Apps Script) / The backend is not deployed yet"); }
-      S.notReady = false; S.parts = ans.parts; S.moves = ans.moves || []; S.pos = ans.pos || []; S.requests = (ans.requests || []).map(stampReq); S.geo = ans.geo || { on: false }; S.loaded = true; writeCache(); geoButton();
-    } catch (e) { S.error = e.message; }
+      if (selfMode()) {
+        const ans = await call("GET", null, { action: "spareCatalog" });
+        if (!Array.isArray(ans.parts)) { S.notReady = true; throw new Error("ระบบหลังบ้านยังไม่เปิดใช้ (รอ deploy Apps Script) / The backend is not deployed yet"); }
+        S.notReady = false; S.parts = ans.parts.map((p) => ({ ...p, stock: p.free })); S.often = ans.often || []; S.geo = ans.geo || { on: false }; S.loaded = true; S.savedAt = new Date().toISOString();
+      } else {
+        const ans = await call("GET", null, { action: "spareParts", days: 400, token: adminLive() });
+        if (!Array.isArray(ans.parts)) { S.notReady = true; throw new Error("ระบบหลังบ้านยังไม่เปิดใช้ (รอ deploy Apps Script) / The backend is not deployed yet"); }
+        S.notReady = false; S.needAdmin = false; S.parts = ans.parts; S.moves = ans.moves || []; S.pos = ans.pos || []; S.requests = (ans.requests || []).map(stampReq); S.geo = ans.geo || { on: false }; S.loaded = true; writeCache(); geoButton();
+      }
+    } catch (e) {
+      if (!selfMode() && /SYNC_LOGIN_REQUIRED|Administrators only/.test(e.message)) { S.needAdmin = true; S.loaded = false; S.parts = []; S.moves = []; S.pos = []; S.requests = []; try { localStorage.removeItem(CACHE); } catch {} }
+      else S.error = e.message;
+    }
     S.loading = false; render();
-    if (!S.error && !selfMode()) maybeAlarm();
+    if (!S.error && !S.needAdmin && !selfMode()) maybeAlarm();
     if (selfMode() && !SF.geoChecked && S.geo?.on) { SF.geoChecked = true; selfGeoCheck(); }
-    if (!S.dies.length) loadLists();
+    if (!S.dies.length && !S.needAdmin) loadLists();
   }
   async function loadLists() {
     try { const a = await call("GET", null, { action: "toolingRegistry" }); S.dies = (a.tooling || []).map((t) => ({ no: t.toolingNo, label: [t.partNo, t.partName].filter(Boolean).join(" · ") })); } catch {}
@@ -218,7 +227,7 @@
     let text = "", kind = "";
     if (S.loading) text = "กำลังโหลดข้อมูล… / Loading…";
     else if (S.error) { text = `${S.error}${S.loaded && S.savedAt ? ` · แสดงข้อมูลที่บันทึกไว้ ${new Date(S.savedAt).toLocaleString("en-GB")} / Showing saved copy` : ""}`; kind = "bad"; }
-    else if (S.savedAt) text = `อัปเดต / Updated ${new Date(S.savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · ${active().length} รายการ / items`;
+    else if (S.savedAt && !selfMode()) text = `อัปเดต / Updated ${new Date(S.savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · ${active().length} รายการ / items`;
     el.textContent = text; el.className = `sp-status ${kind}`;
   }
 
@@ -229,6 +238,8 @@
     root.querySelectorAll(".sp-tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === S.tab)));
     const body = root.querySelector(".sp-body");
     const keep = document.activeElement && body.contains(document.activeElement) ? { id: document.activeElement.id, pos: document.activeElement.selectionStart } : null;
+    root.classList.toggle("sp-locked", !!S.needAdmin);
+    if (S.needAdmin) { body.innerHTML = viewAdminLogin(); fillLists(); return; }
     if (!S.loaded && !S.error) body.innerHTML = `<p class="sp-empty">กำลังโหลด… / Loading…</p>`;
     else body.innerHTML = { overview: viewOverview, stock: viewStock, po: viewPO, history: viewHistory, req: viewReq, stat: viewStat, import: viewImport }[S.tab]();
     const nOpen = openReqs().length, badge = root.querySelector(".sp-tabn");
@@ -347,6 +358,7 @@
   const hasLimit = (p) => p && p.issueLimit > 0;
   function limitUsed(p, person, date = today()) {
     if (!hasLimit(p) || !person) return 0;
+    if (selfMode()) return clean(person).toUpperCase() === S.mineFor ? Number(S.mineUsed?.[p.id] || 0) : 0;
     const [a, b] = limitWindow(date, p.limitPeriod);
     return S.moves.reduce((n, m) => n + (m.type === "out" && m.partId === p.id && m.date >= a && m.date <= b && personOf(m.by) === String(person).toUpperCase() ? m.qty : 0), 0) + heldBy(p.id, person);
   }
@@ -366,7 +378,7 @@
   }, 1000);
   const openReqs = () => (S.requests || []).filter((r) => r.status === "open");
   const lineQty = (r, pid) => r.lines.reduce((n, l) => n + (l.partId === pid ? Number(l.qty) || 0 : 0), 0);
-  const heldAll = (pid) => openReqs().reduce((n, r) => n + lineQty(r, pid), 0);
+  const heldAll = (pid) => (selfMode() ? 0 : openReqs().reduce((n, r) => n + lineQty(r, pid), 0));
   const heldBy = (pid, person) => (person ? openReqs().filter((r) => personOf(r.by) === String(person).toUpperCase()).reduce((n, r) => n + lineQty(r, pid), 0) : 0);
   const limitLeft = (p, person, date) => (hasLimit(p) && person ? Math.max(0, Math.round((p.issueLimit - limitUsed(p, person, date)) * 1000) / 1000) : Infinity);
   const limitTh = (p) => `${fmt(p.issueLimit, 3)} ต่อ${PERIODS[p.limitPeriod]?.[0] || "วัน"}`, limitEn = (p) => `${fmt(p.issueLimit, 3)} per ${PERIODS[p.limitPeriod]?.[1] || "day"}`;
@@ -643,6 +655,30 @@
   // Only administrators set the area: the button shows for an admin session, and the backend checks the account.
   const session = () => { try { return JSON.parse(localStorage.getItem("oee-production-session-v1") || "null"); } catch { return null; } };
   const isAdmin = () => session()?.role === "admin";
+  // The admin's sign-in token while it is still valid (7 days), else "".
+  const adminLive = () => {
+    const t = session()?.dieSyncToken;
+    if (!t || !isAdmin()) return "";
+    try { return JSON.parse(atob(t.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"))).e > Date.now() ? t : ""; } catch { return ""; }
+  };
+  async function adminSignIn(user, pass) {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pass));
+    const ans = await rawCall("POST", { action: "signIn", payload: { username: clean(user).toLowerCase(), passwordHash: [...new Uint8Array(bytes)].map((x) => x.toString(16).padStart(2, "0")).join("") } });
+    if (ans.session?.role !== "admin" || !ans.session?.dieSyncToken) throw new Error("บัญชีนี้ไม่มีสิทธิ์ผู้ดูแล / Not an administrator account");
+    try { localStorage.setItem("oee-production-session-v1", JSON.stringify(ans.session)); } catch {}
+    return ans.session;
+  }
+  function viewAdminLogin() {
+    return `<section class="sp-card sp-admin-login"><h3>🔒 เฉพาะผู้ดูแลระบบ / Administrators only</h3>
+      <p class="sp-note">ข้อมูลคลังอะไหล่ทั้งหมด (สต็อก ประวัติ สั่งซื้อ คำขอเบิก) ดูได้เฉพาะ Admin เข้าสู่ระบบด้วยบัญชี Admin ของ JRTL-PS / The whole store (stock, history, orders, requests) is for administrators only. Sign in with your JRTL-PS admin account.</p>
+      <p class="sp-note">พนักงานที่จะเบิกของ ใช้ <a href="${BASE}spare-parts-self.html">หน้าเบิกด้วยตนเอง / Self-service page</a></p>
+      <div class="sp-fgrid">
+        ${field("ชื่อผู้ใช้ / Username", `<input id="sp-au" class="sp-input" autocomplete="username" value="${esc(session()?.username || "")}">`)}
+        ${field("รหัสผ่าน / Password", `<input id="sp-ap" class="sp-input" type="password" autocomplete="current-password">`)}
+      </div>
+      <p class="sp-bad sp-admin-err"></p>
+      <button type="button" class="sp-btn sp-primary sp-big" data-act="admin-in">เข้าสู่ระบบ / Sign in</button></section>`;
+  }
   let adminToken = ""; // from signing in again inside the dialog; kept in memory only
   function geoButton() {
     const b = root?.querySelector('[data-act="geo"]');
@@ -1004,6 +1040,11 @@
       case "stat-today": S.stat.anchor = today(); render(); break;
       case "stat-csv": statCsv(); break;
       case "req-open": reqDialog(b.dataset.id); break;
+      case "admin-in": (async () => {
+        const err = root.querySelector(".sp-admin-err"); err.textContent = ""; b.disabled = true;
+        try { await adminSignIn(root.querySelector("#sp-au").value, root.querySelector("#sp-ap").value); await load(); }
+        catch (ex) { err.textContent = ex.message; } finally { b.disabled = false; }
+      })(); break;
       case "stat-day": S.stat.period = "day"; S.stat.anchor = b.dataset.date; render(); root.querySelector(".sp-stat-nav")?.scrollIntoView({ block: "start", behavior: "smooth" }); break;
       case "labels": printLabels(b.dataset.id ? [partById(b.dataset.id)].filter(Boolean) : stockRows()); break;
       case "po-view": S.po.view = b.dataset.view; render(); break;
@@ -1591,7 +1632,7 @@
   let selfIdle = 0;
   const selfMode = () => root?.classList.contains("sp-self");
   function selfTouch() { clearTimeout(selfIdle); if (SF.who || SF.emp || SF.basket.size || SF.done) selfIdle = setTimeout(() => selfSignOut(), SELF_IDLE); }
-  function selfSignOut() { stopCamera(); Object.assign(SF, { who: null, emp: "", name: "", found: "", q: "", basket: new Map(), refNo: "", done: null, err: "" }); render(); }
+  function selfSignOut() { stopCamera(); S.requests = []; S.mineUsed = {}; S.mineFor = ""; Object.assign(SF, { who: null, emp: "", name: "", found: "", q: "", basket: new Map(), refNo: "", done: null, err: "" }); render(); }
   function mountSelf(host) {
     root = document.createElement("div");
     root.className = "sp sp-standalone sp-self";
@@ -1606,7 +1647,7 @@
     root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "sf-emp") { e.preventDefault(); selfLookup(e.target.value); } });
     ["pointerdown", "keydown"].forEach((t) => root.addEventListener(t, selfTouch, { passive: true }));
     staff().then((st) => st?.load?.()); loadStoreStaff();
-    readCache(); render(); load();
+    render(); load();
   }
   function selfHtml() {
     const user = root.querySelector(".sp-self-user");
@@ -1636,20 +1677,19 @@
       <ul>${mine.map((r) => `<li><span><b>${esc(r.no)}</b> <small>${esc(String(r.at).replace("T", " ").slice(5, 16))}</small> · ${r.lines.map((l) => `${esc(l.code)} × ${fmt(l.qty, 3)}`).join(", ")}</span>${holdLeft(r)}<button type="button" class="sp-btn sp-primary" data-sf="show-req" data-id="${esc(r.id)}">แสดง QR / Show QR</button></li>`).join("")}</ul></section>` : "";
   }
   function selfShop() {
-    const q = clean(SF.q).toUpperCase(), use = usage();
+    const q = clean(SF.q).toUpperCase();
     let list;
     if (q) list = active().filter((p) => `${p.code} ${p.name} ${p.spec} ${p.usedFor} ${p.location}`.toUpperCase().includes(q)).slice(0, 60);
-    else list = [...use.entries()].sort((a, b) => b[1].times - a[1].times).map(([id]) => partById(id)).filter((p) => p?.active).slice(0, 24);
+    else list = (S.often || []).map((id) => partById(id)).filter((p) => p?.active).slice(0, 24);
     const inBasket = (id) => SF.basket.get(id)?.qty || 0;
     const takeBtn = (p) => {
       if (p.stock <= 0) return `<span class="sp-chip out">หมด / Out</span>`;
-      if (p.stock - heldAll(p.id) <= 0) return `<span class="sp-chip low">🔒 มีคนจองอยู่ / Reserved</span>`;
       if (selfCap(p) <= 0 && !inBasket(p.id)) return `<span class="sp-chip out" title="${esc(limitText(p))}">ครบขีดจำกัด / Limit reached</span>`;
       return `<button type="button" class="sp-btn sp-primary" data-sf="add" data-id="${esc(p.id)}" ${inBasket(p.id) >= selfCap(p) ? "disabled" : ""}>${inBasket(p.id) ? `✓ ${fmt(inBasket(p.id), 3)} · +1` : "+ เบิก / Take"}</button>`;
     };
     const leftText = (p) => (hasLimit(p) ? `<small class="sp-limit">⛔ ${limitText(p)}${SF.who ? ` · เบิกได้อีก / left <b>${fmt(Math.max(0, limitLeft(p, SF.who.id)), 3)}</b>` : ""}</small>` : "");
     const card = (p) => `<article class="sp-self-item${p.stock <= 0 ? " empty" : ""}">${photosOf(p).length ? `<img class="sp-self-ph" ${imgAttr(photosOf(p)[0], 240)} alt="">` : `<span class="sp-self-ph none">⚙</span>`}
-        <div><b>${esc(p.code)}</b><span>${esc(p.name)}</span><small>${esc(p.spec)}${p.location ? ` · 📍 ${esc(p.location)}` : ""}</small><small>คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)}${heldText(p)}</small>${leftText(p)}</div>
+        <div><b>${esc(p.code)}</b><span>${esc(p.name)}</span><small>${esc(p.spec)}${p.location ? ` · 📍 ${esc(p.location)}` : ""}</small><small>${p.stock > 0 ? `<span class="sp-ok">✓ มีของ / Available</span>` : ""}</small>${leftText(p)}</div>
         ${takeBtn(p)}</article>`;
     const lines = [...SF.basket.entries()].map(([id, l]) => ({ p: partById(id), ...l })).filter((l) => l.p);
     return `<section class="sp-card"><h3>1 · ค้นหาอะไหล่ที่ต้องการ / Find the parts you need</h3>
@@ -1658,7 +1698,7 @@
         <p class="sp-note">${q ? `พบ / Found ${fmt(list.length)}${list.length === 60 ? "+" : ""}` : "ที่เบิกบ่อย / Often taken"}</p>
         ${list.length ? `<div class="sp-self-grid">${list.map(card).join("")}</div>` : `<p class="sp-empty">${q ? "ไม่พบ ลองคำอื่น / Nothing found: try another word" : "พิมพ์เพื่อค้นหา / Type to search"}</p>`}</section>
       <section class="sp-card sp-self-basket"><h3>2 · รายการที่จะเบิก / Your basket <small>${fmt(lines.length)} รายการ / items</small></h3>
-        ${lines.length ? `<ul>${lines.map((l) => `<li><span><b>${esc(l.p.code)}</b> ${esc(l.p.name)}<small>มี / in stock ${fmt(l.p.stock, 3)} ${esc(l.p.unit)}</small>${leftText(l.p)}</span><span class="sp-qtybox"><button type="button" class="sp-btn" data-sf="minus" data-id="${esc(l.p.id)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-sf-qty="${esc(l.p.id)}" value="${l.qty}"><button type="button" class="sp-btn" data-sf="plus" data-id="${esc(l.p.id)}">+</button></span><button type="button" class="sp-btn sm" data-sf="del" data-id="${esc(l.p.id)}" title="เอาออก / Remove">✕</button></li>`).join("")}</ul>
+        ${lines.length ? `<ul>${lines.map((l) => `<li><span><b>${esc(l.p.code)}</b> ${esc(l.p.name)}<small>${esc(l.p.unit)}</small>${leftText(l.p)}</span><span class="sp-qtybox"><button type="button" class="sp-btn" data-sf="minus" data-id="${esc(l.p.id)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-sf-qty="${esc(l.p.id)}" value="${l.qty}"><button type="button" class="sp-btn" data-sf="plus" data-id="${esc(l.p.id)}">+</button></span><button type="button" class="sp-btn sm" data-sf="del" data-id="${esc(l.p.id)}" title="เอาออก / Remove">✕</button></li>`).join("")}</ul>
         <div class="sp-fgrid">
           ${field("ใช้กับ / For", `<select id="sf-reftype">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}" ${k === SF.refType ? "selected" : ""}>${a} / ${b}</option>`).join("")}</select>`)}
           ${field(refLabel(lines.some((l) => needsRef(l.p))), `<input id="sf-refno" list="${SF.refType === "machine" ? "sp-dl-machine" : "sp-dl-die"}" maxlength="120" value="${esc(SF.refNo)}">`)}
@@ -1691,6 +1731,13 @@
     if (clean(SF.emp) !== id) return;
     if (p) { SF.name = p.name; SF.found = `${p.name}${p.section ? ` · ${p.section}` : ""}`; SF.photo = p.photo; }
     show();
+    await loadMine(id); if (clean(SF.emp) === id) mineBox();
+  }
+  // This person's own open requests and what their issue limits have used (nobody else's).
+  async function loadMine(id) {
+    id = clean(id).toUpperCase();
+    if (!/^[0-9A-Z-]{2,20}$/.test(id)) return;
+    try { const a = await rawCall("GET", null, { action: "spareMine", emp: id }); S.requests = (a.requests || []).map(stampReq); S.mineUsed = a.used || {}; S.mineFor = id; } catch {}
   }
   // The person's open requests, shown once the ID is known, without redrawing what they are typing.
   function mineBox() {
@@ -1700,9 +1747,9 @@
   // Stock and bookings made on other phones since this page was opened, without moving the cursor.
   async function refreshHolds() {
     try {
-      const ans = await rawCall("GET", null, { action: "spareParts", days: 400 });
+      const ans = await rawCall("GET", null, { action: "spareCatalog" });
       if (!Array.isArray(ans.parts)) return;
-      S.parts = ans.parts; S.moves = ans.moves || []; S.requests = (ans.requests || []).map(stampReq); S.geo = ans.geo || S.geo; writeCache();
+      S.parts = ans.parts.map((p) => ({ ...p, stock: p.free })); S.often = ans.often || S.often; S.geo = ans.geo || S.geo;
       const at = document.activeElement, id = root.contains(at) ? at.id : "", pos = id ? at.selectionStart : null;
       render();
       const el = id && document.getElementById(id); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch {} }
@@ -1739,6 +1786,7 @@
     if (!/^[0-9A-Za-z-]{2,20}$/.test(SF.emp)) { SF.err = "รหัสพนักงานไม่ถูกต้อง / The employee ID is not valid"; render(); root.querySelector("#sf-emp")?.focus(); return; }
     const found = (await findEmp(SF.emp)).person;
     if (found) SF.name = found.name;
+    if (S.mineFor !== SF.emp.toUpperCase()) await loadMine(SF.emp);
     if (!SF.name) { SF.err = "กรุณาใส่ชื่อ-นามสกุล / Enter your name"; render(); root.querySelector("#sf-name")?.focus(); return; }
     SF.who = { id: found?.id || SF.emp, name: SF.name, photo: found?.photo || "" };
     const over = lines.find((l) => l.qty > l.p.stock - heldAll(l.p.id));
