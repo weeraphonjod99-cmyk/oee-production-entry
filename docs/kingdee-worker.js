@@ -43,6 +43,14 @@ function compact(issue, exec, onhand) {
   return { at, orders: list.sort((a, b) => a.mo < b.mo ? 1 : -1), whs, stock, items };
 }
 
+// Only what choosing an order needs (mo-orders.js): the orders that are not closed, without stock and materials.
+const light = (d) => ({ at: d.at, orders: d.orders.filter((o) => o.task !== "Complete").map(({ mo, day, doc, dept, code, name, spec, qty, rep }) => ({ mo, day, doc, dept, code, name, spec, qty, rep })) });
+async function loadLight(known) {
+  const files = await Promise.all(["ProductionMaterialIssueSeed.js", "ProductionExecutionSeed.js"].map(file));
+  const mark = files.map(stamp).join("|"); if (mark === known) return { same: true };
+  return { data: { ...light(compact(...files.map(parse), { inventory: [] })), mark } };
+}
+
 async function file(name) {
   let last;
   for (const base of SOURCES) {
@@ -63,4 +71,4 @@ async function load(known) {
   const data = compact(...files.map(parse)); data.mark = seen = mark;
   return { data };
 }
-if (typeof self !== "undefined") self.onmessage = (e) => load(e.data.known).then((r) => self.postMessage(r), (x) => self.postMessage({ error: String(x?.message || x) }));
+if (typeof self !== "undefined") self.onmessage = (e) => (e.data.light ? loadLight : load)(e.data.known).then((r) => self.postMessage(r), (x) => self.postMessage({ error: String(x?.message || x) }));

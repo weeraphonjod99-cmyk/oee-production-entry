@@ -147,6 +147,18 @@
     const { main } = moldOptions(part, step);
     return main.length === 1 ? main[0].no : "";
   }
+  // ---------- production order (MO) of a row ----------
+  // The order this output is made for, chosen by the employee (mo-orders.js). It carries on to the next rows of the
+  // same part in the shift, and is never guessed from the order list. Always optional.
+  const MO = window.JRTL_MO;
+  function moOf(r) {
+    if (r.mo !== undefined) return clean(r.mo);
+    const part = clean(r.partNo); if (!part) return "";
+    const step = stepOf(r), same = (p, st) => pKey(p) === pKey(part) && sameStep(st, step), at = toShift(r.start) ?? 0;
+    const known = [...(sent || []).filter((x) => clean(x.moNo) && same(x.partNo, x.step)).map((x) => ({ from: toShift(x.startTime) ?? 0, mo: clean(x.moNo) })),
+      ...(blocks || []).flatMap((b) => b.rows).filter((x) => x !== r && clean(x.mo) && same(x.partNo, stepOf(x))).map((x) => ({ from: toShift(x.start) ?? 0, mo: clean(x.mo) }))].sort((a, b) => a.from - b.from);
+    return known.filter((x) => x.from <= at).pop()?.mo || "";
+  }
   const lastJob = () => {
     const draft = (blocks || []).flatMap((b) => b.rows).filter((r) => r.code === "A" && clean(r.partNo) && (r.good !== "" || r.ng !== "" || r.test !== "")).pop();
     if (draft) return { partNo: clean(draft.partNo), step: stepOf(draft), speed: clean(draft.speed), cavity: clean(draft.cavity) };
@@ -301,6 +313,8 @@
     if (blk.editing) {
       const molds = new Set(blk.rows.filter((r) => r.code === "A" && jobKey(r.partNo) === jobKey(blk.editing.partNo)).map((r) => pKey(moldOf(r))).filter(Boolean));
       if (molds.size > 1) errors.push("รอบที่แก้ไขใช้ได้แม่พิมพ์เดียว ให้บันทึกรอบนี้ก่อน แล้วเพิ่มอีกแม่พิมพ์เป็นรอบใหม่ / An edited round can have one mold only: save it first, then add the other mold as a new round");
+      const orders = new Set(blk.rows.filter((r) => r.code === "A" && jobKey(r.partNo) === jobKey(blk.editing.partNo)).map(moOf));
+      if (orders.size > 1) errors.push("รอบที่แก้ไขใช้ได้ใบสั่งผลิตเดียว ให้บันทึกรอบนี้ก่อน แล้วเพิ่มอีกใบเป็นรอบใหม่ / An edited round can have one order (MO) only: save it first, then add the other order as a new round");
     }
     // Do not overlap activities that were already sent for this block (unless we are editing that submission).
     spans.push(...sentSpans(i, blk.editing?.id));
@@ -373,14 +387,14 @@
   function groupsFor(blk) {
     const h = header();
     const fallback = clean(blk.editing?.partNo) || h.partNo || lastJob().partNo;
-    const rows = blk.rows.map((r) => { const partNo = clean(r.partNo) || fallback; return { ...r, partNo, step: stepOf({ ...r, partNo }), speed: num(r.speed) || num(productForPart(partNo)?.machineSpeed), cavity: cavOf({ ...r, partNo }), tooling: moldOf({ ...r, partNo }) }; });
+    const rows = blk.rows.map((r) => { const partNo = clean(r.partNo) || fallback; return { ...r, partNo, step: stepOf({ ...r, partNo }), speed: num(r.speed) || num(productForPart(partNo)?.machineSpeed), cavity: cavOf({ ...r, partNo }), tooling: moldOf({ ...r, partNo }), mo: moOf({ ...r, partNo }) }; });
     const groups = [];
-    const keyOf = (r) => `${r.partNo.toLowerCase()}|${r.step}|${r.speed}|${pKey(r.tooling)}`;
-    rows.filter((r) => r.code === "A").forEach((r) => { let g = groups.find((x) => x.key === keyOf(r)); if (!g) groups.push(g = { key: keyOf(r), partNo: r.partNo, step: r.step, speed: r.speed, cavity: r.cavity, tooling: r.tooling, rows: [] }); g.rows.push(r); });
+    const keyOf = (r) => `${r.partNo.toLowerCase()}|${r.step}|${r.speed}|${pKey(r.tooling)}|${r.mo}`;
+    rows.filter((r) => r.code === "A").forEach((r) => { let g = groups.find((x) => x.key === keyOf(r)); if (!g) groups.push(g = { key: keyOf(r), partNo: r.partNo, step: r.step, speed: r.speed, cavity: r.cavity, tooling: r.tooling, mo: r.mo, rows: [] }); g.rows.push(r); });
     rows.filter((r) => r.code !== "A").forEach((r) => {
       const same = groups.filter((x) => x.partNo.toLowerCase() === r.partNo.toLowerCase() && x.step === r.step);
-      const g = same.find((x) => pKey(x.tooling) === pKey(r.tooling)) || same[0];
-      if (g) g.rows.push(r); else groups.push({ key: keyOf(r), partNo: r.partNo, step: r.step, speed: r.speed, cavity: r.cavity, tooling: r.tooling, rows: [r] });
+      const g = same.find((x) => pKey(x.tooling) === pKey(r.tooling) && x.mo === r.mo) || same.find((x) => pKey(x.tooling) === pKey(r.tooling)) || same[0];
+      if (g) g.rows.push(r); else groups.push({ key: keyOf(r), partNo: r.partNo, step: r.step, speed: r.speed, cavity: r.cavity, tooling: r.tooling, mo: r.mo, rows: [r] });
     });
     return groups;
   }
@@ -391,7 +405,7 @@
     const ed = blk.editing && blk.editing.id === id && pk(blk.editing.partNo) === pk(g.partNo) ? blk.editing : null;
     const spec = { ...jobSpec(g.partNo), ...(ed ? { step: ed.step || "-", ...(ed.cavity ? { cavity: ed.cavity } : {}), ...(realName(ed.productName, g.partNo) ? { productName: ed.productName } : {}) } : {}) };
     const { productName } = spec, toolingNo = clean(g.tooling), toolingCleared = !!ed && !!ed.toolingNo && !toolingNo;
-    const step = clean(g.step) || spec.step || "-";
+    const step = clean(g.step) || spec.step || "-", moNo = clean(g.mo);
     const rows = [...g.rows].sort((a, b) => toShift(a.start) - toShift(b.start));
     const mins = (r) => toShiftEnd(r.end) - toShift(r.start);
     const qmap = computeQty(), q = (r, k) => qtyOf(r, k, qmap);
@@ -403,11 +417,11 @@
       id, recordDate: t.date, recordTime: t.time, entryUser: h.employee, submittedAt: `${t.date} ${t.time}`,
       timeIntervals: rows.map((r) => ({ start: r.start, end: r.end, code: r.code, minutes: mins(r), detail: clean(r.detail).replace(/\s+/g, " "), productName, partNo: g.partNo, machineSpeed: r.speed || g.speed })),
       blockRows: rows.map((r) => ({ block: blk.label, start: r.start, end: r.end, code: r.code, minutes: mins(r), productName, partNo: g.partNo, machineSpeed: r.speed || g.speed, goodQty: q(r, "good"), ngQty: q(r, "ng"), testQty: q(r, "test"), detail: clean(r.detail).replace(/\s+/g, " ") })),
-      buttonDetails: [`ตารางเวลา 2 ชม. / Time Sheet | ${h.date} | ${h.shift} | ช่วง ${blk.label} | ผู้กรอก ${h.employee}${step && step !== "-" ? ` | Step ${step}` : ""}${toolingNo ? ` | แม่พิมพ์ / Tooling ${toolingNo}` : ""}`,
+      buttonDetails: [`ตารางเวลา 2 ชม. / Time Sheet | ${h.date} | ${h.shift} | ช่วง ${blk.label} | ผู้กรอก ${h.employee}${step && step !== "-" ? ` | Step ${step}` : ""}${toolingNo ? ` | แม่พิมพ์ / Tooling ${toolingNo}` : ""}${moNo ? ` | ใบสั่งผลิต / Order ${moNo}` : ""}`,
         ...rows.map((r) => `${r.start}–${r.end} | ${r.code} ${LABEL[r.code]} | ${mins(r)} นาที | ${productName} / ${g.partNo} · ${r.speed || g.speed} ชิ้น/นาที | ดี ${q(r, "good")} · NG ${q(r, "ng")}${qmap.get(r.id)?.cum && r.good !== "" ? ` (สะสม / total ${num(r.good)})` : ""}${clean(r.detail) ? ` | ${clean(r.detail)}` : ""}`),
         `รวม ${total} นาที · A ${totals.A} นาที · หยุด ${total - totals.A} นาที`].join("\n"),
       date: h.date, shift: h.shift, shiftStartAt: `${h.date}T${h.shift === "night" ? "20:00" : "08:00"}:00+07:00`, shiftEndAt: h.shift === "night" ? `${nextDate}T08:00:00+07:00` : `${h.date}T20:00:00+07:00`,
-      machineId, machineName, productName, partNo: g.partNo, step, toolingNo, ...(toolingCleared ? { toolingCleared } : {}), materialOfProduction: h.material,
+      machineId, machineName, productName, partNo: g.partNo, step, toolingNo, moNo, ...(toolingCleared ? { toolingCleared } : {}), materialOfProduction: h.material,
       workMinutes: total, timeSlots: Math.round(total / 5), minutesPerSlot: 5, normalMinutes: totals.A, machineSpeed: g.speed, cavityQty: num(g.cavity) || spec.cavity,
       goodQty: rows.reduce((a, r) => a + q(r, "good"), 0), ngQty: rows.reduce((a, r) => a + q(r, "ng"), 0), testQty: rows.reduce((a, r) => a + q(r, "test"), 0),
       note: "", createdAt: now.toISOString(), updatedAt: now.toISOString(), source: "google-sheet",
@@ -441,7 +455,7 @@
     if (ev.errors.length) {
       setStatus(`ช่วง ${blk.label}: ${ev.errors[0]}`, "error"); blk.open = true; renderBlocks();
       const row = /รายการ (\d+)/.exec(ev.errors[0]);
-      const field = /แม่พิมพ์/.test(ev.errors[0]) ? "tooling" : /Part No\./.test(ev.errors[0]) ? "partNo" : /ความเร็ว/.test(ev.errors[0]) ? "speed" : /ยอด/.test(ev.errors[0]) ? "good" : /เวลา/.test(ev.errors[0]) ? "start" : "";
+      const field = /ใบสั่งผลิต/.test(ev.errors[0]) ? "mo" : /แม่พิมพ์/.test(ev.errors[0]) ? "tooling" : /Part No\./.test(ev.errors[0]) ? "partNo" : /ความเร็ว/.test(ev.errors[0]) ? "speed" : /ยอด/.test(ev.errors[0]) ? "good" : /เวลา/.test(ev.errors[0]) ? "start" : "";
       popup("error", `ช่วง ${blk.label} / Slot ${blk.label}\n${ev.errors[0]}`, () => (row && document.querySelector(`#block-${i} [data-row="${+row[1] - 1}"]`)) || $(`block-${i}`), field === "start" ? '[data-tp="start"] select' : field ? `[data-k="${field}"]` : "");
       return false;
     }
@@ -462,14 +476,14 @@
       // A changed Part No. (or Step) moves the sent round to that part: the first job of the slot takes its place.
       if (!hits.length && groups.length) hits.push(groups[0]);
       const partNo = same(hits[0].partNo) ? blk.editing.partNo || hits[0].partNo : hits[0].partNo;
-      edit = { ...hits[0], partNo, tooling: hits.map((g) => clean(g.tooling)).find(Boolean) || "", rows: hits.flatMap((g) => g.rows).map((r) => ({ ...r, partNo })) };
+      edit = { ...hits[0], partNo, tooling: hits.map((g) => clean(g.tooling)).find(Boolean) || "", mo: hits.map((g) => clean(g.mo)).find(Boolean) || "", rows: hits.flatMap((g) => g.rows).map((r) => ({ ...r, partNo })) };
       fresh = groups.filter((g) => !hits.includes(g));
     }
     // Keep the same submission IDs across retries so a resend is never counted twice.
     if (blk.pending.length !== fresh.length) blk.pending = fresh.map(() => uid());
     saveDraft();
     sendingBlock = true; blk.sending = true; $("send-all").disabled = true; renderBlocks(); if (!quiet) setStatus(`กำลังส่งช่วง ${blk.label} …`);
-    const remember = (payload) => { try { const list = JSON.parse(localStorage.getItem(localKey()) || "[]").filter((r) => r.submissionId !== payload.id); payload.blockRows.forEach((r) => list.push({ submissionId: payload.id, block: r.block, startTime: r.start, endTime: r.end, activityCode: r.code, minutes: r.minutes, productName: r.productName, partNo: r.partNo, step: payload.step, toolingNo: payload.toolingNo, machineSpeed: r.machineSpeed, goodQty: r.goodQty, ngQty: r.ngQty, testQty: r.testQty, detail: r.detail, entryUser: payload.entryUser, submittedAt: payload.submittedAt, version: payload.submittedAt })); localStorage.setItem(localKey(), JSON.stringify(list.slice(-300))); } catch {} };
+    const remember = (payload) => { try { const list = JSON.parse(localStorage.getItem(localKey()) || "[]").filter((r) => r.submissionId !== payload.id); payload.blockRows.forEach((r) => list.push({ submissionId: payload.id, block: r.block, startTime: r.start, endTime: r.end, activityCode: r.code, minutes: r.minutes, productName: r.productName, partNo: r.partNo, step: payload.step, toolingNo: payload.toolingNo, moNo: payload.moNo, machineSpeed: r.machineSpeed, goodQty: r.goodQty, ngQty: r.ngQty, testQty: r.testQty, detail: r.detail, entryUser: payload.entryUser, submittedAt: payload.submittedAt, version: payload.submittedAt })); localStorage.setItem(localKey(), JSON.stringify(list.slice(-300))); } catch {} };
     // A phone often loses the answer (screen locked, app switched, weak signal: Safari says "Load failed")
     // while Google Sheet still saves. Before calling it a failure, look in the sheet for these submission
     // IDs; then resend only what is missing (the server ignores a repeated ID, so nothing is counted twice).
@@ -560,7 +574,7 @@
     if (!rows.length) return;
     if (isDirty(blk) && !blk.editing && !confirm("ช่วงนี้มีร่างที่ยังไม่ส่ง ต้องการแทนที่ด้วยรายการที่จะแก้ไขหรือไม่?")) return;
     const legacy = sentSource === "legacy";
-    blk.rows = rows.map((r, n) => ({ id: uid(), start: r.startTime, end: r.endTime, code: r.activityCode, partNo: r.partNo, step: clean(r.step) || "-", tooling: clean(r.toolingNo), speed: clean(r.machineSpeed), cavity: num(r.cavityQty) > 0 ? String(num(r.cavityQty)) : "",
+    blk.rows = rows.map((r, n) => ({ id: uid(), start: r.startTime, end: r.endTime, code: r.activityCode, partNo: r.partNo, step: clean(r.step) || "-", tooling: clean(r.toolingNo), mo: clean(r.moNo), speed: clean(r.machineSpeed), cavity: num(r.cavityQty) > 0 ? String(num(r.cavityQty)) : "",
       good: legacy && n > 0 ? "" : clean(r.goodQty) === "" ? "" : String(strokesOf({ partNo: r.partNo, cavity: num(r.cavityQty) > 0 ? String(num(r.cavityQty)) : "" }, "good", num(r.goodQty))), ng: legacy && n > 0 ? "" : clean(r.ngQty), test: legacy && n > 0 ? "" : clean(r.testQty), detail: r.detail || "" }));
     const a = rows.find((r) => r.activityCode === "A") || rows[0];
     blk.editing = { id: submissionId, version: rows[0].version || rows[0].submittedAt || "", partNo: a.partNo || rows[0].partNo || "", step: clean(a.step) || "-", toolingNo: clean(a.toolingNo), cavity: num(a.cavityQty) || 0, productName: clean(a.productName) };
@@ -634,6 +648,26 @@
   const paintMold = (rowEl, r, off) => { const el = rowEl?.querySelector(".f-mold"); if (el && r) el.outerHTML = moldHtml(r, off ? " disabled" : ""); };
   // The machine's molds arrived (or changed): redraw the lists, except one being used.
   const refreshMolds = () => document.querySelectorAll("#blocks [data-row]").forEach((rowEl) => { const b = blocks[+rowEl.closest("[data-block]").dataset.block], r = b?.rows[+rowEl.dataset.row]; if (!rowEl.querySelector(".f-mold")?.contains(document.activeElement)) paintMold(rowEl, r, b?.sending); });
+  // The order field: a button that opens the list of open orders.
+  function moHtml(r, disabled) {
+    const mo = moOf(r), o = MO.get(mo), other = o && clean(r.partNo) && !MO.partKeys(r.partNo).some((p) => o.parts.includes(p));
+    return `<div class="f f-mo"><span>ใบสั่งผลิต MO (ถ้ามี) / Order MO (if any)</span><button type="button" class="mo-btn${mo ? " on" : ""}" data-act="mo" data-k="mo"${disabled}>${mo ? `<b data-no-lang>${esc(mo)}</b>${o ? `<small>${other ? `<i data-no-lang>${esc(o.spec)}</i> · ` : ""}${MO.brief(mo)}</small>` : ""}` : "เลือกใบสั่งผลิต / Choose order"}</button></div>`;
+  }
+  const refreshMos = () => document.querySelectorAll("#blocks [data-row]").forEach((rowEl) => { const b = blocks[+rowEl.closest("[data-block]").dataset.block], r = b?.rows[+rowEl.dataset.row], el = rowEl.querySelector(".f-mo"); if (el && r) el.outerHTML = moHtml(r, b.sending || sendingBlock || busy ? " disabled" : ""); });
+  async function chooseMo(blk, r) {
+    const picked = await MO.choose({ part: clean(r.partNo), machine: machineName, parts: products.map((p) => p.partNo), value: moOf(r) });
+    if (!picked || !blk.rows.includes(r) || blk.sending) return;
+    // An edited round has one order: its other rows of the same part follow.
+    for (const x of blk.editing ? blk.rows.filter((x) => jobKey(x.partNo) === jobKey(r.partNo)) : [r]) x.mo = picked.mo;
+    blk.touched = true;
+    const i = blocks.indexOf(blk), rowEl = $(`block-${i}`)?.querySelector(`[data-row="${blk.rows.indexOf(r)}"]`);
+    // A row without a part takes the part of the order, spelled as this machine's history has it.
+    if (picked.order?.spec && !clean(r.partNo) && rowEl) {
+      const known = products.find((p) => MO.partKeys(p.partNo).some((k) => picked.order.parts.includes(k))), input = rowEl.querySelector('[data-k="partNo"]');
+      input.value = known?.partNo || picked.order.spec; input.dispatchEvent(new Event("change", { bubbles: true })); r.mo = picked.mo;
+    }
+    saveDraft(); refreshMos(); refreshBlockMeta(i); renderSummary();
+  }
   function rowHtml(r, n, disabled, blk, qmap = computeQty()) {
     const isA = r.code === "A", tot = qtyMode() === "total", par = overlapsJob(blk, r);
     return `<div class="row${isA ? "" : " is-stop"}${par ? " is-together" : ""}" data-row="${n}">${par ? `<span class="together-chip">งานพร้อมกัน / Parallel job</span>` : ""}
@@ -641,6 +675,7 @@
       <div class="f f-time"><span>ถึง / End</span>${timePicker("end", r.end, blk, disabled)}</div>
       <label class="f f-code"><span>รหัส / ทำอะไร</span><select data-k="code" class="code-${r.code}"${disabled}>${codeOptions(r.code)}</select></label>
       <label class="f f-part"><span>Part No.</span><input data-k="partNo" list="part-list" value="${esc(r.partNo)}" placeholder="Part No."${disabled}><small class="part-name">${partNameHtml(r.partNo)}</small></label>
+      ${moHtml(r, disabled)}
       ${moldHtml(r, disabled)}
       <label class="f f-step"><span>Step</span><input data-k="step" value="${esc(stepOf(r))}" placeholder="เช่น 1/3" maxlength="30"${disabled}></label>
       <label class="f f-num" title="ครั้งต่อนาที / strokes per minute"><span>ความเร็ว / Speed</span><input data-k="speed" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(r.speed)}"${disabled}></label>
@@ -722,7 +757,7 @@
     if (r.activityCode !== "A" || !clean(r.partNo) || num(r.goodQty) <= 0 || sentSource === "legacy") return "";
     const job = (x) => `${clean(x.partNo).toUpperCase()}|${clean(x.step)}`;
     const all = sum(sent.filter((x) => x.activityCode === "A" && job(x) === job(r)), "goodQty");
-    const q = new URLSearchParams({ part: clean(r.partNo), name: clean(r.productName), step: clean(r.step), machine: machineName, date: $("date").value, shift: $("shift").value, qty: num(r.goodQty), all, by: clean(r.entryUser), sub: r.submissionId || "" });
+    const q = new URLSearchParams({ part: clean(r.partNo), name: clean(r.productName), step: clean(r.step), machine: machineName, date: $("date").value, shift: $("shift").value, qty: num(r.goodQty), all, by: clean(r.entryUser), sub: r.submissionId || "", ...(clean(r.moNo) ? { order: clean(r.moNo) } : {}) });
     return `<a class="link-btn tag-link" href="./part-tags.html?${esc(q)}">🏷 ใบแท็ก / Tag</a> `;
   }
   function sentTable(rows) {
@@ -732,7 +767,7 @@
     return `<table class="sent"><thead><tr><th>เวลา</th><th>รหัส</th><th>Part No.</th><th>Step</th><th class="n">นาที</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">ทดลอง / Trial</th><th class="n">คาวิตี้ / Cav.</th><th>ผู้กรอก / หมายเหตุ</th><th></th></tr></thead><tbody>${rows.map((r) => {
       const first = rows.find((x) => x.submissionId === r.submissionId) === r;
       const showQty = !legacy || first;
-      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td><i class="lb">Part No.</i>${esc(r.partNo || "—")}</td><td><i class="lb">Step</i>${esc(clean(r.step) || "-")}</td><td class="n"><i class="lb">นาที / min</i>${fmt(num(r.minutes))}</td><td class="n">${(showQty) ? `<i class="lb">งานดี / Good</i>` : ""}${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${(showQty) ? `<i class="lb">NG</i>` : ""}${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${(showQty && num(r.testQty)) ? `<i class="lb">ทดลอง / Trial</i>` : ""}${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${(r.activityCode === "A" && num(r.cavityQty) > 0) ? `<i class="lb">คาวิตี้ / Cavity</i>` : ""}${r.activityCode === "A" && num(r.cavityQty) > 0 ? fmt(num(r.cavityQty)) : ""}</td><td class="muted">${clean(r.toolingNo) ? `<span class="sent-mold">แม่พิมพ์ / Mold <b>${esc(r.toolingNo)}</b></span> · ` : ""}${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${tagLink(r)}${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>${first ? ` <button type="button" class="link-btn danger-link" data-act="delete-sent" data-id="${esc(r.submissionId)}">ลบ / Delete</button>` : ""}` : ""}</td></tr><tr class="photo-row"><td colspan="11"><div class="stop-photos" data-sent-photos="${sent.indexOf(r)}">${sentPhotosHtml(r)}</div></td></tr>`;
+      return `<tr><td>${esc(r.startTime)}–${esc(r.endTime)}</td><td><span class="code-chip code-${esc(r.activityCode)}">${esc(r.activityCode)}</span> ${esc(LABEL[r.activityCode] || "")}</td><td><i class="lb">Part No.</i>${esc(r.partNo || "—")}</td><td><i class="lb">Step</i>${esc(clean(r.step) || "-")}</td><td class="n"><i class="lb">นาที / min</i>${fmt(num(r.minutes))}</td><td class="n">${(showQty) ? `<i class="lb">งานดี / Good</i>` : ""}${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${(showQty) ? `<i class="lb">NG</i>` : ""}${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${(showQty && num(r.testQty)) ? `<i class="lb">ทดลอง / Trial</i>` : ""}${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${(r.activityCode === "A" && num(r.cavityQty) > 0) ? `<i class="lb">คาวิตี้ / Cavity</i>` : ""}${r.activityCode === "A" && num(r.cavityQty) > 0 ? fmt(num(r.cavityQty)) : ""}</td><td class="muted">${clean(r.moNo) ? `<span class="sent-mold">ใบสั่งผลิต / Order <b data-no-lang>${esc(r.moNo)}</b></span> · ` : ""}${clean(r.toolingNo) ? `<span class="sent-mold">แม่พิมพ์ / Mold <b>${esc(r.toolingNo)}</b></span> · ` : ""}${esc(r.entryUser || "—")}${r.detail ? ` · ${esc(r.detail)}` : ""}</td><td>${tagLink(r)}${sentSource !== "local" ? `<button type="button" class="link-btn" data-act="edit" data-id="${esc(r.submissionId)}">แก้ไข / Edit</button>${first ? ` <button type="button" class="link-btn danger-link" data-act="delete-sent" data-id="${esc(r.submissionId)}">ลบ / Delete</button>` : ""}` : ""}</td></tr><tr class="photo-row"><td colspan="11"><div class="stop-photos" data-sent-photos="${sent.indexOf(r)}">${sentPhotosHtml(r)}</div></td></tr>`;
     }).join("")}</tbody></table>${legacy && ids.length ? `<p class="hint">ยอดแสดงรวมต่อรอบส่ง (อัปเดต Apps Script แล้วจะแยกยอดทุกรายการ)</p>` : ""}`;
   }
   // ---------- overtime slot ----------
@@ -854,11 +889,12 @@
       return list.map((r, n) => {
         const showQty = !legacy || rows.find((x) => x.submissionId === r.submissionId) === r;
         const t = target(r);
-        return `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${b.label}</td>` : ""}<td>${esc(r.startTime)}–${esc(r.endTime)}</td><td class="c"><b>${esc(r.activityCode)}</b> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "")}${clean(r.toolingNo) ? `<br><small>แม่พิมพ์ / Mold ${esc(r.toolingNo)}</small>` : ""}</td><td>${esc(clean(r.step) || "-")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${t ? fmt(t) : ""}</td><td class="n">${t && showQty && !legacy ? fmt((num(r.goodQty) + num(r.ngQty)) / t * 100, 0) + "%" : ""}</td><td>${esc(r.entryUser || "")}</td><td>${esc(r.detail || "")}</td></tr>`;
+        return `<tr>${n === 0 ? `<td class="blk" rowspan="${list.length}">${b.label}</td>` : ""}<td>${esc(r.startTime)}–${esc(r.endTime)}</td><td class="c"><b>${esc(r.activityCode)}</b> ${esc(LABEL[r.activityCode] || "")}</td><td>${esc(r.partNo || "")}${clean(r.toolingNo) ? `<br><small>แม่พิมพ์ / Mold ${esc(r.toolingNo)}</small>` : ""}${clean(r.moNo) ? `<br><small>${esc(r.moNo)}</small>` : ""}</td><td>${esc(clean(r.step) || "-")}</td><td class="n">${fmt(num(r.minutes))}</td><td class="n">${showQty ? fmt(num(r.goodQty)) : ""}</td><td class="n">${showQty ? fmt(num(r.ngQty)) : ""}</td><td class="n">${showQty && num(r.testQty) ? fmt(num(r.testQty)) : ""}</td><td class="n">${t ? fmt(t) : ""}</td><td class="n">${t && showQty && !legacy ? fmt((num(r.goodQty) + num(r.ngQty)) / t * 100, 0) + "%" : ""}</td><td>${esc(r.entryUser || "")}</td><td>${esc(r.detail || "")}</td></tr>`;
       }).join("");
     }).join("");
     const stops = CODES.filter(([c]) => c !== "A").map(([c, th]) => [c, th, sum(rows.filter((r) => r.activityCode === c), "minutes")]).filter((x) => x[2] > 0);
     const parts = [...new Set(aRows.map((r) => JSON.stringify([r.partNo, clean(r.step) || "-"])))].map((key) => { const [p, step] = JSON.parse(key); const l = rows.filter((r) => r.partNo === p && (clean(r.step) || "-") === step); return [p, step, l.find((r) => r.productName)?.productName || "", sum(l, "goodQty"), sum(l, "ngQty"), sum(l.filter((r) => r.activityCode === "A"), "minutes")]; });
+    const orders = [...new Set(rows.map((r) => clean(r.moNo)).filter(Boolean))].map((mo) => { const l = rows.filter((r) => clean(r.moNo) === mo); return [mo, [...new Set(l.map((r) => r.partNo))].join(", "), sum(l, "goodQty"), sum(l, "ngQty")]; });
     const issued = bkk();
     const doc = `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบรายงานกะ-${esc(machineName)}-${h.date}-${h.shift === "night" ? "กลางคืน" : "กลางวัน"}</title><style>
       @page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;color:#0f2a44;font-size:10.5px;margin:0}
@@ -876,6 +912,7 @@
       <tfoot><tr><td colspan="5">รวมทั้งกะ</td><td class="n">${fmt(allMin)}</td><td class="n">${fmt(good)}</td><td class="n">${fmt(ng)}</td><td class="n">${fmt(test)}</td><td class="n">${tgt ? fmt(tgt) : ""}</td><td class="n">${tgt ? fmt((good + ng) / tgt * 100, 0) + "%" : ""}</td><td colspan="2"></td></tr></tfoot></table>
       <div class="two"><div><h2>สรุปตามรุ่นงาน</h2><table><thead><tr><th>Part No.</th><th>Step</th><th>รุ่น</th><th class="n">งานดี</th><th class="n">NG</th><th class="n">เวลาผลิต</th></tr></thead><tbody>${parts.map(([p, step, n, g, x, m]) => `<tr><td>${esc(p)}</td><td>${esc(step)}</td><td>${esc(n)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td><td class="n">${dur(m)}</td></tr>`).join("") || `<tr class="empty"><td colspan="6">—</td></tr>`}</tbody></table></div>
       <div><h2>เวลาหยุด / กิจกรรมอื่น</h2><table><thead><tr><th>รหัส</th><th>กิจกรรม</th><th class="n">นาที</th></tr></thead><tbody>${stops.map(([c, th, m]) => `<tr><td><b>${c}</b></td><td>${th}</td><td class="n">${fmt(m)}</td></tr>`).join("") || `<tr class="empty"><td colspan="3">ไม่มีเวลาหยุด</td></tr>`}</tbody></table></div></div>
+      ${orders.length ? `<h2>ยอดตามใบสั่งผลิต / Output by order (MO)</h2><table><thead><tr><th>MO</th><th>Part No.</th><th class="n">งานดี / Good</th><th class="n">NG</th></tr></thead><tbody>${orders.map(([mo, p, g, x]) => `<tr><td>${esc(mo)}</td><td>${esc(p)}</td><td class="n">${fmt(g)}</td><td class="n">${fmt(x)}</td></tr>`).join("")}</tbody></table>` : ""}
       ${repairSection(repairs)}
       <div class="sign"><div>ผู้กรอก / Operator</div><div>หัวหน้างาน / Leader</div><div>QC / ผู้ตรวจสอบ</div></div>
       <p class="ft">รหัส: ${CODES.map(([c, th]) => `${c} ${th}`).join(" · ")} · ยอดตามความเร็ว = ความเร็ว × นาทีผลิต (A) × คาวิตี้</p>
@@ -993,6 +1030,7 @@
       $("part-list").innerHTML = products.map((p) => `<option value="${esc(p.partNo)}">${esc(p.productName)}</option>`).join("");
     } catch {}
     void loadPartSpecs().then(() => loadCapNames());
+    MO.onChange(refreshMos); void MO.load().catch(() => {});
   }
   // Latest speed / cavity per Part No. straight from this machine's Google Sheet tab
   // (the CSV above holds a snapshot; the live values win when Apps Script answers).
@@ -1159,7 +1197,7 @@
       if (sp) { row.cavity = String(num(sp.cavityQty) || 1); const c = rowEl.querySelector('[data-k="cavity"]'); if (c) { c.value = row.cavity; c.classList.remove("auto-filled"); void c.offsetWidth; c.classList.add("auto-filled"); } }
       if (sp && num(sp.machineSpeed) > 0) { row.speed = sp.machineSpeed; const q = rowEl.querySelector('[data-k="speed"]'); if (q) { q.value = sp.machineSpeed; q.title = specText(sp); q.classList.remove("auto-filled"); void q.offsetWidth; q.classList.add("auto-filled"); } }
     }
-    if (["partNo", "step"].includes(el.dataset.k) && e.type === "change") { delete row.tooling; delete row.moldTyped; paintMold(rowEl, row); }
+    if (["partNo", "step"].includes(el.dataset.k) && e.type === "change") { delete row.tooling; delete row.moldTyped; delete row.mo; paintMold(rowEl, row); refreshMos(); }
     if (el.dataset.k === "code") paintMold(rowEl, row);
     if (el.dataset.k === "code") {
       const isA = el.value === "A";
@@ -1179,6 +1217,7 @@
       try { if (act === "add-ot") localStorage.setItem(otKey(), "1"); else localStorage.removeItem(otKey()); } catch {}
       renderAll(); if (act === "add-ot") $(`block-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); return;
     }
+    if (act === "mo") { void chooseMo(blk, blk.rows[+btn.closest("[data-row]").dataset.row]); return; }
     if (act === "send") { void sendBlock(i); return; }
     if (act === "edit") { beginEdit(i, btn.dataset.id); return; }
     if (act === "delete-sent") { void deleteSent(i, btn.dataset.id); return; }
@@ -1189,13 +1228,13 @@
       let cut = lastEnd;
       if (lastEnd >= blk.to) { cut = Math.max(lastStart + 5, Math.round((lastStart + (lastEnd - lastStart) / 2) / 5) * 5); last.end = clockOf(cut); }
       if (cut >= blk.to) { setStatus(`ช่วง ${blk.label} เต็มแล้ว แก้เวลาสิ้นสุดของรายการก่อนหน้าก่อน / The slot is full — shorten the previous row first`, "error"); return; }
-      const r = newRow(blk, cut, blk.to); r.code = "B"; r.partNo = last.partNo; r.step = stepOf(last); r.tooling = last.tooling; r.speed = last.speed; blk.rows.push(r);
+      const r = newRow(blk, cut, blk.to); r.code = "B"; r.partNo = last.partNo; r.step = stepOf(last); r.tooling = last.tooling; r.mo = last.mo; r.speed = last.speed; blk.rows.push(r);
     }
     if (act === "parallel") {
       // Same minutes as the last production row (else the whole slot), for another Part No.
       const a = [...blk.rows].reverse().find((x) => x.code === "A") || blk.rows[blk.rows.length - 1];
       const from = toShift(a?.start) ?? blk.from, to = toShiftEnd(a?.end) ?? blk.to;
-      const r = newRow(blk, from, to); Object.assign(r, { code: "A", partNo: "", step: "-", tooling: undefined, speed: "", cavity: "", good: "", ng: "", test: "", detail: "" }); blk.rows.push(r);
+      const r = newRow(blk, from, to); Object.assign(r, { code: "A", partNo: "", step: "-", tooling: undefined, mo: undefined, speed: "", cavity: "", good: "", ng: "", test: "", detail: "" }); blk.rows.push(r);
       blk.touched = true; saveDraft(); renderBlocks(); renderSummary();
       document.querySelector(`#block-${i} [data-row="${blk.rows.length - 1}"] [data-k="partNo"]`)?.focus();
       return;

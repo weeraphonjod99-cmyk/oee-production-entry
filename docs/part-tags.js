@@ -136,7 +136,7 @@
   const outputs = (id) => `<button type="button" class="rp-btn rp-btn-primary" data-do="print" data-id="${esc(id)}">🖨 พิมพ์ใบแท็ก / Print tags</button><button type="button" class="rp-btn" data-do="excel" data-id="${esc(id)}">ดาวน์โหลด Excel (แก้ไขได้) / Download Excel (editable)</button>`;
 
   // ---------- tab: new tags ----------
-  const asked = Q.get("part") ? { part: clean(Q.get("part")), name: clean(Q.get("name")), step: clean(Q.get("step")), machine: clean(Q.get("machine")), date: Q.get("date") || "", shift: Q.get("shift") || "", qty: Q.get("qty") || "", all: Q.get("all") || "", by: clean(Q.get("by")), sub: Q.get("sub") || "" } : null;
+  const asked = Q.get("part") ? { part: clean(Q.get("part")), name: clean(Q.get("name")), step: clean(Q.get("step")), machine: clean(Q.get("machine")), date: Q.get("date") || "", shift: Q.get("shift") || "", qty: Q.get("qty") || "", all: Q.get("all") || "", by: clean(Q.get("by")), sub: Q.get("sub") || "", order: clean(Q.get("order")) } : null;
   let draft = null; // { form, tag, v, edited }
   const letter = (shift, label) => !/D\s*\/\s*N/i.test(label || "D/N") ? "" : shift === "day" ? "D" : shift === "night" ? "N" : "";
 
@@ -158,7 +158,7 @@
   function startDraft(form, fallback) {
     const a = asked && (fallback || matches(asked.part).includes(form) || key(form.partNo) === "BLANK") ? asked : null, blank = key(form.partNo) === "BLANK";
     const row = guessRow(form, a?.step, a?.machine || "");
-    const v = { date: a?.date || today(), shift: a ? letter(a.shift, form.shiftLabel) : "", machine: a?.machine || (/^[\/-]?$/.test(clean(form.rows[row]?.machine).replace("↑", "")) ? "" : form.rows[row].machine), operator: a?.by || (session.employee ? `${session.displayName} (${session.username})` : ""), inspector: "", order: "", batch: "", row, model: "", sub: a?.sub || "" };
+    const v = { date: a?.date || today(), shift: a ? letter(a.shift, form.shiftLabel) : "", machine: a?.machine || (/^[\/-]?$/.test(clean(form.rows[row]?.machine).replace("↑", "")) ? "" : form.rows[row].machine), operator: a?.by || (session.employee ? `${session.displayName} (${session.username})` : ""), inspector: "", order: a?.order || "", batch: "", row, model: "", sub: a?.sub || "" };
     if (blank) { v.partNo = a?.part || ""; v.productName = a?.name || ""; }
     draft = { form, v, total: a && isQty(a.qty) ? a.qty : "", pack: form.packQty, count: "", by: session.displayName ? clean(session.employee ? `${session.displayName} (${session.username})` : session.displayName) : a?.by || store.get(BY), edited: false, requestId: "" };
     draft.tag = tagFrom(form, v); draftView(a, blank);

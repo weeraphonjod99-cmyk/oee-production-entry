@@ -16,25 +16,14 @@
   const ago = (n) => bkk(Date.now() - n * 864e5).slice(0, 10);
   const say = (t, kind = "") => { $("o-msg").textContent = t; $("o-msg").className = `rp-status-msg ${kind}`; };
 
-  const DEPTS = {
-    "Electrical Stamping Production Line": "ปั๊มงานไฟฟ้า / Electrical stamping", "Automotive Stamping Production Line": "ปั๊มงานรถยนต์ / Automotive stamping",
-    "Welding、Riveting、Tapping Production Line": "เชื่อม รีเวท ต๊าป / Welding, riveting, tapping", "Automotive Welding & Riveting Production Line": "เชื่อมและรีเวทงานรถยนต์ / Automotive welding & riveting", "Automotive welding and riveting production line": "เชื่อมและรีเวทงานรถยนต์ / Automotive welding & riveting", "Welding & Riveting Production Line": "เชื่อมและรีเวท / Welding & riveting",
-    "Electrical Post-Processing Production Line": "งานหลังปั๊มงานไฟฟ้า / Electrical post-processing", "Automotive Post-Processing Production Line": "งานหลังปั๊มงานรถยนต์ / Automotive post-processing",
-    "Painting Production Line": "พ่นสี / Painting", "Powder Coating Production Line": "พ่นสีฝุ่น / Powder coating",
-    "Electrical Packaging Production Line": "แพ็คงานไฟฟ้า / Electrical packaging", "Automotive Packaging Production Line": "แพ็คงานรถยนต์ / Automotive packaging",
-    "Aluminum Die Casting - Die Casting Production Line": "ฉีดอลูมิเนียม / Die casting", "Aluminum Die Casting - CNC Production line": "CNC งานอลูมิเนียม / Die casting CNC", "Aluminum Die Casting - Grinding and Shot Blasting Production Line": "เจียรและยิงทรายงานอลูมิเนียม / Die casting grinding & blasting", "Aluminum Die Casting - Post-Processing Production Line": "งานหลังฉีดอลูมิเนียม / Die casting post-processing", "Aluminum Die Casting - Packaging Production Line": "แพ็คงานอลูมิเนียม / Die casting packaging",
-    "Assembly Production Line": "ประกอบ / Assembly", "H9 Assembly Production Line": "ประกอบ H9 / H9 assembly", "H1 Assembly Production Line": "ประกอบ H1 / H1 assembly", "PIU Assembly Production Line": "ประกอบ PIU / PIU assembly",
-  };
-  const dept = (d) => DEPTS[d] || d || "—";
-  // The machines of this system that do the work of a Kingdee production line. Lines without machines here have none.
-  const kindOfDept = (d) => /cnc/i.test(d) ? /^cnc/i : /stamping/i.test(d) ? /^(?:[1-9]|1[0-3])\s*#|^bending/i : /welding/i.test(d) ? /^sw|^#\s*\d+\s*rw\b|^rv|^riveting|^tapping|^spot/i : null;
+  const { dept, kindOfDept, partKeys } = window.JRTL_MO;
   const STAGES = { draft: "รออนุมัติใบ / Awaiting approval", start: "ยังไม่มียอดรายงาน / Nothing reported", making: "กำลังผลิต / In production", qc: "รอ QC / Awaiting QC", recv: "รอรับเข้าคลัง / Awaiting receipt", close: "ครบแล้ว รอปิดใบ / Complete, not closed", done: "ปิดใบแล้ว / Closed" };
   function stageOf(o) {
     if (o.task === "Complete") return "done"; if (o.doc !== "Approved") return "draft"; if (!(o.rep > 0)) return "start"; if (!o.qty || o.rep < o.qty) return "making";
     return o.qc + o.scrap < o.rep - .001 ? "qc" : o.wh < o.rep - o.scrap - .001 ? "recv" : "close";
   }
 
-  let data = null, orders = [], byCode = new Map(), output = new Map(), chip = "active", limit = STEP, stockLimit = STEP, open = "", fresh = new Set(), tab = "orders", checked = 0;
+  let data = null, orders = [], byCode = new Map(), output = new Map(), forOrder = new Map(), chip = "active", limit = STEP, stockLimit = STEP, open = "", fresh = new Set(), tab = "orders", checked = 0;
   // Stock that production can still use: not sealed, defective or scrapped, and in good condition.
   const usable = (wh, status) => status === "Available" && !/sealed|defective|scrap/i.test(wh);
   function prepare(d) {
@@ -49,8 +38,6 @@
   }
 
   // ---------- output of this system (last 30 days) ----------
-  // Part numbers may be written with a customer prefix or two in one: "NMS/BRU30889", "1185579-AB (1185580-AB)".
-  const partKeys = (part) => [...new Set([part, ...String(part).split(/[\/(),&+]/)].map((x) => bare(key(x))).filter((x) => x.length > 3))];
   function readOutput(p) {
     output = new Map();
     for (const r of p.rows || []) { if (!(r[4] || r[5])) continue; for (const k of partKeys(p.parts[r[3]][0])) { if (!output.has(k)) output.set(k, []); output.get(k).push({ day: r[0], shift: r[1], machine: p.machines[r[2]], good: r[4], ng: r[5] }); } }
@@ -60,6 +47,13 @@
     const re = kindOfDept(o.dept), rows = re ? made(o).filter((r) => re.test(r.machine.trim())) : []; if (!rows.length) return null;
     const day = rows.reduce((d, r) => r.day > d ? r.day : d, ""), at = new Map(); rows.filter((r) => r.day === day).forEach((r) => at.set(r.machine, (at.get(r.machine) || 0) + r.good));
     return { day, now: day === today(), machines: [...at].sort((a, b) => b[1] - a[1]) };
+  }
+  // Output the employees entered for the order itself (the MO chosen in the time sheet).
+  const own = (o) => { const rows = forOrder.get(o.mo); return rows ? { rows, good: rows.reduce((a, r) => a + r[5], 0), ng: rows.reduce((a, r) => a + r[6], 0) } : null; };
+  async function loadForOrder() {
+    const url = new URL(API); url.searchParams.set("action", "orderOutput");
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 90000);
+    try { const a = await (await fetch(url, { cache: "no-store", signal: ctl.signal })).json(); if (a.ok === false || !Array.isArray(a.rows)) return; forOrder = new Map(); for (const r of a.rows) { if (!forOrder.has(r[0])) forOrder.set(r[0], []); forOrder.get(r[0]).push(r); } if (data) render(); } catch {} finally { clearTimeout(t); }
   }
   async function loadOutput() {
     const url = new URL(API); url.searchParams.set("action", "productionDaily"); url.searchParams.set("from", ago(30)); url.searchParams.set("to", ago(-1));
@@ -77,25 +71,26 @@
   const pct = (o) => o.qty ? Math.min(100, Math.floor(o.rep / o.qty * 100)) : 0;
   const lb = (t) => `<i class="lb">${t}</i>`;
   function rowHtml(o) {
-    const m = o.made, short = o.mats.filter((x) => x.short).length;
+    const m = o.made, mine = own(o), short = o.mats.filter((x) => x.short).length;
     return `<tr class="row${open === o.mo ? " on" : ""}${fresh.has(o.mo) ? " new" : ""}" data-mo="${esc(o.mo)}"><td><button type="button" class="po-open" aria-expanded="${open === o.mo}" data-no-lang>${esc(o.mo)}</button><small>${dmy(o.day)}${fresh.has(o.mo) ? " · เพิ่งเปลี่ยน / Just changed" : ""}</small></td>
       <td class="part wide"><b data-no-lang>${esc(o.spec || o.code)}</b><small data-no-lang>${esc(o.name)} · ${esc(o.code)}</small><small>${esc(dept(o.dept))}</small></td>
       <td class="n">${lb("สั่งผลิต / Ordered")}<b>${o.qty ? fmt(o.qty) : "—"}</b></td>
       <td class="wide">${lb("รายงานผลิต / Reported")}<b>${fmt(o.rep)}</b>${o.qty ? ` <span>(${pct(o)}%)</span>` : ""}<span class="po-bar"><i class="${o.qty && o.rep >= o.qty ? "full" : ""}" style="width:${pct(o)}%"></i></span><small>QC ${fmt(o.qc)} · รับเข้าคลัง / Received ${fmt(o.wh)}</small></td>
       <td class="n">${lb("เหลือผลิต / Left")}${o.qty ? fmt(o.left) : "—"}</td>
       <td>${lb("วัตถุดิบ / Materials")}${o.stage === "done" || !o.mats.length ? "—" : o.short ? `<span class="po-bad">ไม่พอ ${short} รายการ / ${short} short</span>` : o.mats.some((x) => x.rest > x.need * .01) ? "ยังเบิกไม่ครบ / Not all issued" : "เบิกครบ / All issued"}</td>
-      <td>${lb("ในระบบเรา / In JRTL-PS")}${m ? `${m.machines.slice(0, 2).map(([a, q]) => `<span${m.now ? ' class="po-now"' : ""}><span data-no-lang>${esc(a)}</span> · ${fmt(q)}</span>`).join("<br>")}<small>${m.now ? "วันนี้ / Today" : dmy(m.day)}</small>` : "—"}</td>
+      <td>${lb("ในระบบเรา / In JRTL-PS")}${mine ? `<span class="po-own">ใบนี้ / This order <b>${fmt(mine.good)}</b>${mine.ng ? ` · NG ${fmt(mine.ng)}` : ""}</span>` : ""}${m ? `${m.machines.slice(0, 2).map(([a, q]) => `<span${m.now ? ' class="po-now"' : ""}><span data-no-lang>${esc(a)}</span> · ${fmt(q)}</span>`).join("<br>")}<small>${m.now ? "วันนี้ / Today" : dmy(m.day)}</small>` : mine ? "" : "—"}</td>
       <td><span class="po-st ${o.stage}">${STAGES[o.stage]}</span></td></tr>${open === o.mo ? `<tr class="more"><td colspan="8">${detail(o)}</td></tr>` : ""}`;
   }
   const table = (heads, rows) => `<div class="po-scroll"><table class="po-in"><thead><tr>${heads.map(([t, n]) => `<th${n ? ' class="n"' : ""}>${t}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
   function detail(o) {
-    const fact = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`, stock = byCode.get(o.code), rows = made(o).slice().sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : a.shift < b.shift ? 1 : -1).slice(0, 14);
+    const mine = own(o), fact = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`, stock = byCode.get(o.code), rows = made(o).slice().sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : a.shift < b.shift ? 1 : -1).slice(0, 14);
     const mats = o.mats.slice().sort((a, b) => b.short - a.short || b.rest / (b.need || 1) - a.rest / (a.need || 1)), siblings = orders.filter((x) => x.mo !== o.mo && x.stage !== "done" && x.stage !== "close" && x.spec && x.spec === o.spec).slice(0, 8);
     return `<div class="po-d"><div class="po-facts">${fact("สั่งผลิต / Ordered", o.qty ? fmt(o.qty) : "—")}${fact("รายงานผลิต / Reported", fmt(o.rep))}${fact("QC ผ่าน / QC passed", fmt(o.qc))}${fact("ของเสีย / Scrap", fmt(o.scrap))}${fact("รับเข้าคลัง / Received", fmt(o.wh))}${fact("เหลือผลิต / Left", o.qty ? fmt(o.left) : "—")}${fact("รหัสนี้คงคลัง / Stock of this code", fmt([...(stock?.wh.values() || [])].reduce((a, b) => a + b, 0)))}</div>
       ${stock ? `<p class="rp-hint">${[...stock.wh].sort((a, b) => b[1] - a[1]).map(([w, q]) => `<span data-no-lang>${esc(data.whs[w])}</span> ${fmt(q)}`).join(" · ")}</p>` : ""}
       ${o.stage === "done" ? "" : `<h3>วัตถุดิบ / Materials</h3>${mats.length ? table([["รหัส / Code"], ["ชื่อ / Name"], ["ต้องใช้ / Needed", 1], ["เบิกแล้ว / Issued", 1], ["ค้างเบิก / To issue", 1], ["มีในคลัง / In stock", 1], [""]], mats.map((m) => { const it = data.items[m.code] || ["", ""]; return `<tr><td data-no-lang>${esc(m.code)}</td><td data-no-lang>${esc([it[0], it[1]].filter(Boolean).join(" · "))}</td><td class="n">${fmt(m.need)} ${esc(m.unit)}</td><td class="n">${fmt(m.got)}</td><td class="n">${fmt(m.rest)}</td><td class="n">${fmt(m.have)}</td><td>${m.short ? `<span class="po-bad">ขาด / Short ${fmt(m.rest - m.have)}</span>` : ""}</td></tr>`; }).join("")) + '<p class="rp-hint">“มีในคลัง” ไม่รวมของเสีย Scrap และคลังปิดผนึก และยังไม่ได้กันไว้ให้ใบใดใบหนึ่ง / “In stock” leaves out defective, scrap and sealed stock, and is not reserved for one order</p>' : '<p class="rp-hint">ไม่มีรายการวัตถุดิบ / No materials listed</p>'}`}
       <h3>รายงานผลิตใน Kingdee / Production reports in Kingdee</h3>${o.lots.length ? table([["เลขรายงาน / Report"], ["Lot"], ["เวลา / Time"], ["รายงาน / Reported", 1], ["QC", 1], ["เสีย / Scrap", 1], ["รับเข้า / Received", 1], ["สถานะ / Status"]], o.lots.slice().sort((a, b) => a[7] < b[7] ? 1 : -1).map((l) => `<tr><td data-no-lang>${esc(l[0])}</td><td data-no-lang>${esc(l[1])}</td><td>${esc(l[7])}</td><td class="n">${fmt(l[3])}</td><td class="n">${fmt(l[4])}</td><td class="n">${fmt(l[5])}</td><td class="n">${fmt(l[6])}</td><td>${l[2] ? "อนุมัติแล้ว / Approved" : "ยังไม่อนุมัติ / Not approved"}</td></tr>`).join("")) : '<p class="rp-hint">ยังไม่มีรายงาน / No reports yet</p>'}
-      <h3>ยอดจากใบลงเวลาในระบบเรา (ทุกเครื่อง 30 วัน) / Output in JRTL-PS (all machines, 30 days)</h3>${rows.length ? table([["วันที่ / Date"], ["กะ / Shift"], ["เครื่อง / Machine"], ["ดี / Good", 1], ["เสีย / NG", 1]], rows.map((r) => `<tr><td>${dmy(r.day)}</td><td>${r.shift === "n" ? "กลางคืน / Night" : "กลางวัน / Day"}</td><td data-no-lang>${esc(r.machine)}</td><td class="n">${fmt(r.good)}</td><td class="n">${fmt(r.ng)}</td></tr>`).join("")) : '<p class="rp-hint">ไม่พบยอดของ Part นี้ / No output of this part</p>'}
+      <h3>ยอดที่พนักงานกรอกให้ใบนี้ / Output entered for this order</h3>${mine ? `<p class="po-own">ดี / Good <b>${fmt(mine.good)}</b> · NG <b>${fmt(mine.ng)}</b></p>${table([["วันที่ / Date"], ["กะ / Shift"], ["เครื่อง / Machine"], ["Part No."], ["ดี / Good", 1], ["เสีย / NG", 1]], mine.rows.slice().sort((a, b) => a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : a[2] < b[2] ? 1 : -1).map((r) => `<tr><td>${dmy(r[1])}</td><td>${r[2] === "n" ? "กลางคืน / Night" : "กลางวัน / Day"}</td><td data-no-lang>${esc(r[3])}</td><td data-no-lang>${esc(r[4])}</td><td class="n">${fmt(r[5])}</td><td class="n">${fmt(r[6])}</td></tr>`).join(""))}` : '<p class="rp-hint">ยังไม่มียอดที่ระบุเลขใบนี้ เลือกใบสั่งผลิตในใบลงเวลาตอนกรอกยอด / No output names this order yet: choose the order in the time sheet when entering output</p>'}
+      <h3>ยอดของ Part นี้จากใบลงเวลาในระบบเรา (ทุกเครื่อง 30 วัน) / Output of this part in JRTL-PS (all machines, 30 days)</h3>${rows.length ? table([["วันที่ / Date"], ["กะ / Shift"], ["เครื่อง / Machine"], ["ดี / Good", 1], ["เสีย / NG", 1]], rows.map((r) => `<tr><td>${dmy(r.day)}</td><td>${r.shift === "n" ? "กลางคืน / Night" : "กลางวัน / Day"}</td><td data-no-lang>${esc(r.machine)}</td><td class="n">${fmt(r.good)}</td><td class="n">${fmt(r.ng)}</td></tr>`).join("")) : '<p class="rp-hint">ไม่พบยอดของ Part นี้ / No output of this part</p>'}
       ${siblings.length ? `<h3>ใบอื่นของ Part เดียวกันที่ยังไม่จบ / Other open orders of this part</h3>${table([["MO"], ["กระบวนการ / Process"], ["สั่งผลิต / Ordered", 1], ["รายงาน / Reported", 1], ["สถานะ / Status"]], siblings.map((x) => `<tr><td><button type="button" class="po-open" data-go="${esc(x.mo)}" data-no-lang>${esc(x.mo)}</button></td><td>${esc(dept(x.dept))}</td><td class="n">${x.qty ? fmt(x.qty) : "—"}</td><td class="n">${fmt(x.rep)}</td><td>${STAGES[x.stage]}</td></tr>`).join(""))}` : ""}</div>`;
   }
   function renderOrders() {
@@ -142,7 +137,7 @@
   function ask(known) {
     if (wait) return wait;
     return (wait = new Promise((ok, no) => {
-      worker ||= new Worker("./kingdee-worker.js?v=orders-20261226");
+      worker ||= new Worker("./kingdee-worker.js?v=mo-20261229");
       worker.onmessage = (e) => e.data.error ? no(new Error(e.data.error)) : ok(e.data);
       worker.onerror = (e) => { worker.terminate(); worker = null; no(new Error(e.message || "worker")); };
       worker.postMessage({ known });
@@ -152,7 +147,7 @@
   function use(d) { prepare(d); options(); age(); render(); }
   async function refresh(byHand) {
     checked = Date.now(); $("o-reload").disabled = true; if (byHand || !data) say("กำลังโหลดข้อมูล Kingdee… / Loading Kingdee data…");
-    void loadOutput();
+    void loadOutput(); void loadForOrder();
     try {
       const r = await ask(data?.mark || "");
       if (r.same) { if (byHand) say("เป็นข้อมูลล่าสุดแล้ว / Already the latest data", "success"); }
@@ -166,9 +161,9 @@
   const asOf = () => `ข้อมูล Kingdee ณ / Kingdee data as of ${dmy(bkk(Date.parse(data.at)))} ${bkk(Date.parse(data.at)).slice(11, 16)}`;
   $("o-excel").onclick = () => {
     if (!data) return; const list = filtered().filter((o) => inChip(o, chip));
-    save(window.JRTL_XLSX({ name: "Orders", head: 3, widths: [22, 13, 22, 16, 40, 38, 11, 11, 11, 11, 11, 11, 26, 34, 34], rows: [["ติดตามออเดอร์ผลิต / Production orders"], [asOf()],
-      ["ใบสั่งผลิต / Order", "วันที่เปิดใบ / Opened", "Part No.", "รหัส / Code", "ชื่องาน / Name", "แผนกผลิต / Line", "สั่งผลิต / Ordered", "รายงานผลิต / Reported", "QC ผ่าน / QC passed", "ของเสีย / Scrap", "รับเข้าคลัง / Received", "เหลือผลิต / Left", "วัตถุดิบที่ไม่พอ / Short materials", "ยอดล่าสุดในระบบเรา / Latest in JRTL-PS", "สถานะ / Status"],
-      ...list.map((o) => [o.mo, dmy(o.day), o.spec, o.code, o.name, dept(o.dept), o.qty || "", o.rep, o.qc, o.scrap, o.wh, o.qty ? o.left : "", o.short ? o.mats.filter((m) => m.short).map((m) => m.code).join(", ") : "", o.made ? `${dmy(o.made.day)}: ${o.made.machines.map(([a, q]) => `${a} ${fmt(q)}`).join(", ")}` : "", STAGES[o.stage]])] }), `JRTL-orders-${today()}.xlsx`);
+    save(window.JRTL_XLSX({ name: "Orders", head: 3, widths: [22, 13, 22, 16, 40, 38, 11, 11, 11, 11, 11, 11, 26, 14, 34, 34], rows: [["ติดตามออเดอร์ผลิต / Production orders"], [asOf()],
+      ["ใบสั่งผลิต / Order", "วันที่เปิดใบ / Opened", "Part No.", "รหัส / Code", "ชื่องาน / Name", "แผนกผลิต / Line", "สั่งผลิต / Ordered", "รายงานผลิต / Reported", "QC ผ่าน / QC passed", "ของเสีย / Scrap", "รับเข้าคลัง / Received", "เหลือผลิต / Left", "วัตถุดิบที่ไม่พอ / Short materials", "ยอดที่กรอกให้ใบนี้ / Entered for this order", "ยอดล่าสุดในระบบเรา / Latest in JRTL-PS", "สถานะ / Status"],
+      ...list.map((o) => [o.mo, dmy(o.day), o.spec, o.code, o.name, dept(o.dept), o.qty || "", o.rep, o.qc, o.scrap, o.wh, o.qty ? o.left : "", o.short ? o.mats.filter((m) => m.short).map((m) => m.code).join(", ") : "", own(o)?.good ?? "", o.made ? `${dmy(o.made.day)}: ${o.made.machines.map(([a, q]) => `${a} ${fmt(q)}`).join(", ")}` : "", STAGES[o.stage]])] }), `JRTL-orders-${today()}.xlsx`);
   };
   $("s-excel").onclick = () => {
     if (!data) return;
