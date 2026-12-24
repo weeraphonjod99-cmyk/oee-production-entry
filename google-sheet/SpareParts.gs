@@ -591,3 +591,48 @@ function setSparePOStatus_(payload) {
     return sparePOOut_(r);
   });
 }
+
+// ---------- store staff ----------
+// People who may take parts from the store but are not in the people system's list (other departments, the
+// general store's own list). The self-service page and the scan form accept an ID from either list. Imported from
+// the store's Excel employee list; one row per employee ID, sending the same ID again updates it.
+const SPARE_STAFF_SHEET_ = "รายชื่อผู้เบิกคลัง / Store staff";
+const SPARE_STAFF_HEADERS_ = ["id", "name", "section", "position", "source", "updatedAt", "updatedBy"];
+function spareStaffSheet_() { return spareSheet_(SPARE_STAFF_SHEET_, SPARE_STAFF_HEADERS_); }
+
+function getSpareStaff_() {
+  const book = getWorkbook();
+  if (!book.getSheetByName(SPARE_STAFF_SHEET_)) return { people: [] };
+  return { people: spareRows_(spareStaffSheet_(), SPARE_STAFF_HEADERS_).filter(function(r) { return r.id; })
+    .map(function(r) { return { id: r.id, name: r.name, section: r.section }; }) };
+}
+
+function importSpareStaff_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const input = Array.isArray(payload.rows) ? payload.rows : [];
+  if (!input.length) throw new Error("ไม่มีรายการให้นำเข้า / Nothing to import");
+  if (input.length > 5000) throw new Error("นำเข้าได้ครั้งละไม่เกิน 5000 รายการ / At most 5000 rows per import");
+  return spareWithLock_(function() {
+    const sheet = spareStaffSheet_();
+    const rows = spareRows_(sheet, SPARE_STAFF_HEADERS_);
+    const byId = {};
+    rows.forEach(function(r) { byId[r.id] = r; });
+    const now = spareNow_();
+    let added = 0, updated = 0, skipped = 0;
+    input.forEach(function(p) {
+      const id = spareText_(p && p.id, 20).replace(/\s+/g, "");
+      const name = spareText_(p && p.name, 120);
+      if (!/^[0-9A-Za-z-]{2,20}$/.test(id) || !name) { skipped++; return; }
+      const row = { id: id, name: name, section: spareText_(p.section, 80), position: spareText_(p.position, 120),
+        source: spareText_(p.source, 80), updatedAt: now, updatedBy: by };
+      if (byId[id]) { Object.assign(byId[id], row); updated++; } else { byId[id] = row; rows.push(row); added++; }
+    });
+    if (rows.length) {
+      ensureSheetSize(sheet, rows.length + 1, SPARE_STAFF_HEADERS_.length);
+      sheet.getRange(2, 1, rows.length, SPARE_STAFF_HEADERS_.length).setValues(spareRowsOf_(rows, SPARE_STAFF_HEADERS_));
+    }
+    return { added: added, updated: updated, skipped: skipped, total: rows.length };
+  });
+}

@@ -230,3 +230,15 @@ test("purchase orders: one per supplier, numbered by month, listed with the part
   assert.equal(data.pos.find((p) => p.id === pos[1].id).status, "cancelled");
   assert.equal(data.parts.find((p) => p.id === a.id).stock, 8);
 });
+
+test("store staff: import adds and updates by ID, skips bad rows, and lists id, name and section", () => {
+  const g = backend();
+  assert.deepEqual(JSON.parse(JSON.stringify(g.getSpareStaff_())), { people: [] });
+  assert.throws(() => g.importSpareStaff_({ rows: [{ id: "1", name: "x" }] }), /Your name is required/);
+  const a = g.importSpareStaff_({ by: "Store", rows: [{ id: "69144", name: "A", section: "พ่นสี" }, { id: " 66029 ", name: "B" }, { id: "", name: "C" }, { id: "12", name: "" }] });
+  assert.equal(a.added, 2); assert.equal(a.skipped, 2);
+  const b = g.importSpareStaff_({ by: "Store", rows: [{ id: "69144", name: "A2", section: "QC" }, { id: "70001", name: "D" }] });
+  assert.equal(b.added, 1); assert.equal(b.updated, 1); assert.equal(b.total, 3);
+  const people = JSON.parse(JSON.stringify(g.getSpareStaff_().people));
+  assert.deepEqual(people, [{ id: "69144", name: "A2", section: "QC" }, { id: "66029", name: "B", section: "" }, { id: "70001", name: "D", section: "" }]);
+});
