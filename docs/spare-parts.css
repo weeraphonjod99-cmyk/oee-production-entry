@@ -385,3 +385,9 @@ body.sp-is-app .sp-back { display: none; }
 
 .sp-btn[data-act="geo"][hidden], .sp-geo-login[hidden] { display: none; }
 .sp-dialog .sp-row > .sp-btn[data-geo] { max-width: 100%; height: auto; white-space: normal; text-align: left; }
+
+/* Daily issues */
+.sp-daily td.sp-daily-bar { width: 22%; min-width: 80px; }
+.sp-daily-bar i { display: block; height: 8px; border-radius: 4px; background: #65a30d; }
+.sp-daily tr.sp-click { cursor: pointer; }
+@media (max-width: 720px) { .sp-daily td.sp-daily-bar { display: none; } }
