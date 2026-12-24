@@ -32,6 +32,7 @@ window.__JRTL_LANG_PAIRS__ = {p:[
 ["Google Drive","HTTPS"],
 ["Google Sheet มีเครื่องส่งพร้อมกันมาก รอคิวไม่ทัน","Google Sheet was too busy with other machines"],
 ["JRTL Production System · ช็อปซ่อมแม่พิมพ์","Mold repair shop"],
+["JRTL โลโก้บริษัท","company logo"],
 ["JRTL-PS — ใบแจ้งซ่อมบำรุง","PM Work Order"],
 ["KPI ของกลุ่มที่มีเป้า","KPI %"],
 ["MTTR = ผลรวมเวลาซ่อม ÷ ผลรวมจำนวนครั้งซ่อม; MTBF = ผลรวมเวลาผลิตปกติ ÷ ผลรวมจำนวนครั้งซ่อม หน่วยเป็นนาที ค่ารวมเป็นอัตราจากผลรวม ไม่ใช่ค่าเฉลี่ยของแต่ละเครื่อง","Aggregate ratios, not averages of machine ratios."],
