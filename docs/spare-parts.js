@@ -481,13 +481,37 @@
         </tbody></table></details></li>`).join("")}</ol>
         ${list.length > 100 ? `<p class="sp-more">แสดง 100 อันดับแรก จาก ${fmt(list.length)} คน (ดูทั้งหมดใน CSV) / Showing the top 100 of ${fmt(list.length)} people (all in the CSV)</p>` : ""}</section>`
         : `<p class="sp-empty">${st.q ? "ไม่พบการเบิกที่ค้นหา ลองคำอื่นหรือเปลี่ยนช่วงเวลา / No matching issues: try another word or period" : "ไม่มีการเบิกในช่วงนี้ / No issues in this period"}</p>`}
-      ${st.q ? statRecords(from, to) : ""}`;
+      ${st.period === "day" ? "" : statDaily(from, to)}
+      ${st.q || st.period === "day" ? statRecords(from, to) : ""}`;
   }
-  // The issues behind a search, newest first.
+  // Issues day by day over the period, newest first; a day opens that day's issues.
+  function statDaily(from, to) {
+    const days = new Map();
+    statMoves(from, to).forEach((m) => {
+      const d = days.get(m.date) || { date: m.date, times: 0, qty: 0, value: 0, people: new Map(), parts: new Set() };
+      const t = takerOf(m.by), key = t.id || t.name.toLowerCase(), pp = d.people.get(key) || { name: t.name, times: 0 };
+      d.times++; d.qty += m.qty; d.value += m.qty * (m.unitCost || 0); d.parts.add(m.partId);
+      pp.times++; d.people.set(key, pp); days.set(m.date, d);
+    });
+    if (!days.size) return "";
+    const rows = [...days.values()].sort((a, b) => b.date.localeCompare(a.date)), max = Math.max(...rows.map((d) => d.times));
+    const wd = ["อา. / Sun", "จ. / Mon", "อ. / Tue", "พ. / Wed", "พฤ. / Thu", "ศ. / Fri", "ส. / Sat"];
+    return `<section class="sp-card"><h3>การเบิกประจำวัน / Daily issues <small>${fmt(rows.length)} วัน / days · เฉลี่ย / average ${fmt(rows.reduce((n, d) => n + d.times, 0) / rows.length, 1)} ครั้งต่อวัน / per day · กดวันที่เพื่อดูรายการ / Click a day for its issues</small></h3>
+      <div class="sp-scroll"><table class="sp-table sp-daily"><thead><tr><th>วันที่ / Date</th><th class="n">เบิก / Issues</th><th></th><th class="n">ผู้เบิก / People</th><th class="n">จำนวน / Qty</th><th class="n">รายการ / Items</th><th class="n">มูลค่า / Value</th><th>เบิกมากที่สุด / Top taker</th></tr></thead><tbody>
+      ${rows.map((d) => { const top = [...d.people.values()].sort((a, b) => b.times - a.times)[0]; return `<tr class="sp-click" data-act="stat-day" data-date="${d.date}" title="ดูรายการวันนี้ / See this day's issues">
+        <td data-l="วันที่ / Date"><b>${dmy(d.date)}</b> <small>${wd[new Date(`${d.date}T00:00:00`).getDay()]}</small></td>
+        <td class="n" data-l="เบิก / Issues"><b>${fmt(d.times)}</b></td>
+        <td class="sp-daily-bar" aria-hidden="true"><i style="width:${Math.max(3, (d.times / max) * 100)}%"></i></td>
+        <td class="n" data-l="ผู้เบิก / People">${fmt(d.people.size)}</td><td class="n" data-l="จำนวน / Qty">${fmt(d.qty, 3)}</td>
+        <td class="n" data-l="รายการ / Items">${fmt(d.parts.size)}</td><td class="n" data-l="มูลค่า / Value">${baht(d.value)}</td>
+        <td data-l="เบิกมากที่สุด / Top taker">${esc(top.name)} <small>${fmt(top.times)} ครั้ง / times</small></td></tr>`; }).join("")}
+      </tbody></table></div></section>`;
+  }
+  // The issues of a search, or of one day, newest first.
   function statRecords(from, to) {
     const rows = statMoves(from, to).slice().sort((a, b) => (b.date + (b.at || "")).localeCompare(a.date + (a.at || "")));
     if (!rows.length) return "";
-    return `<section class="sp-card"><h3>รายการเบิกที่ค้นหา / Matching issues <small>${fmt(rows.length)} รายการ / records</small></h3>
+    return `<section class="sp-card"><h3>${S.stat.q ? "รายการเบิกที่ค้นหา / Matching issues" : "รายการเบิกวันนี้ / Issues on this day"} <small>${fmt(rows.length)} รายการ / records</small></h3>
       <div class="sp-scroll"><table class="sp-table sp-hist"><thead><tr><th>วันที่ / Date</th><th>ผู้เบิก / Taken by</th><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">จำนวน / Qty</th><th>ใช้กับ / For</th><th>หมายเหตุ / Note</th></tr></thead><tbody>
       ${rows.slice(0, 300).map((m) => { const t = takerOf(m.by), p = partById(m.partId); return `<tr class="sp-click" data-row-id="${esc(m.partId)}" title="กดเพื่อดูอะไหล่ / Click for the part">
         <td data-l="วันที่ / Date">${dmy(m.date)} <small>${esc(String(m.at || "").slice(11, 16))}</small></td>
@@ -499,7 +523,7 @@
   }
   function statCsv() {
     const [from, to] = statRange(S.stat.period, S.stat.anchor);
-    if (clean(S.stat.q)) { exportMoves(statMoves(from, to)); return; }
+    if (clean(S.stat.q) || S.stat.period === "day") { exportMoves(statMoves(from, to)); return; }
     download(`spare-part-takers-${from}-${to}.csv`, [["อันดับ / rank", "ชื่อ / name", "รหัสพนักงาน / employee ID", "ครั้ง / times", "จำนวน / qty", "รายการ / items", "มูลค่า / value", "ล่าสุด / last", "อะไหล่ที่เบิก / parts taken"],
       ...takers(from, to).map((t, i) => [i + 1, t.name, t.id, t.times, t.qty, t.parts.size, t.value, t.last, [...t.parts.values()].map((x) => `${x.code} × ${x.qty}`).join("; ")])]);
   }
@@ -911,7 +935,7 @@
     if (b) { const id = b.dataset.photosFor; dlg().close(); photoDialog(id); }
   }
   function onClick(e) {
-    const b = e.target.closest("button[data-tab], button[data-act]");
+    const b = e.target.closest("button[data-tab], button[data-act], tr[data-act]");
     if (!b) {
       const li = e.target.closest(".sp-rank li[data-id]");
       if (li && li.dataset.id && root.contains(li)) { cardDialog(li.dataset.id); return; }
@@ -948,6 +972,7 @@
       case "stat-step": S.stat.anchor = statStep(S.stat.period, S.stat.anchor, Number(b.dataset.step)); render(); break;
       case "stat-today": S.stat.anchor = today(); render(); break;
       case "stat-csv": statCsv(); break;
+      case "stat-day": S.stat.period = "day"; S.stat.anchor = b.dataset.date; render(); root.querySelector(".sp-stat-nav")?.scrollIntoView({ block: "start", behavior: "smooth" }); break;
       case "labels": printLabels(b.dataset.id ? [partById(b.dataset.id)].filter(Boolean) : stockRows()); break;
       case "po-view": S.po.view = b.dataset.view; render(); break;
       case "po-status-view": S.po.status = b.dataset.st; render(); break;
