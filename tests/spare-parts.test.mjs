@@ -32,6 +32,8 @@ function backend() {
     Utilities: { formatDate: (d) => new Date(d).toISOString().slice(0, 19), getUuid: () => `id-${String(++n).padStart(4, "0")}-xxxxxxxx`,
       DigestAlgorithm: { SHA_256: "sha256" }, computeDigest: (_, text) => [...createHash("sha256").update(text).digest()].map((b) => (b > 127 ? b - 256 : b)) },
     ensureSheetSize() {},
+    // As in Code.gs: the token names the account, an unknown one is refused.
+    requireDieSyncUser_: (token) => { const u = { boss: { username: "boss", displayName: "A", role: "admin" }, worker: { username: "w", displayName: "W", role: "production" } }[token]; if (!u) throw new Error("SYNC_LOGIN_REQUIRED"); return u; },
     getWorkbook: () => ({
       getSheetByName: (name) => sheets[name] || null,
       insertSheet: (name) => (sheets[name] = fakeSheet()),
@@ -285,29 +287,31 @@ test("only die and machine parts need a die or machine number when issued", () =
   assert.throws(() => app.moveSparePart_({ move: { type: "out", partId: press.id, qty: 1, by: "B" } }), /die or machine/);
 });
 
-test("issue area: moves only from inside the radius or a trusted device, settings need the PIN", () => {
+test("issue area: moves only from inside the radius or a trusted device, only administrators change settings", () => {
   const app = backend();
   const part = app.saveSparePart_({ part: { code: "ST-1", name: "Oil", category: "lube", stock: 50 }, by: "A" });
   const out = (extra) => app.moveSparePart_({ move: { type: "out", partId: part.id, qty: 1, by: "S (10001)", ...extra } });
   assert.equal(out({}).part.stock, 49); // off: no position needed
-  assert.throws(() => app.setSpareGeofence_({ on: true, lat: 13.7, lng: 100.5, radius: 300, by: "A" }), /PIN first/);
-  const g = app.setSpareGeofence_({ newPin: "2468", on: true, lat: 13.7, lng: 100.5, radius: 300, by: "A" });
+  assert.throws(() => app.setSpareGeofence_({ on: true, lat: 13.7, lng: 100.5, radius: 300, by: "A" }), /SYNC_LOGIN_REQUIRED/);
+  assert.throws(() => app.setSpareGeofence_({ token: "worker", on: true, lat: 13.7, lng: 100.5, radius: 300 }), /Administrators only/);
+  assert.throws(() => app.setSpareGeofence_({ token: "worker", readOnly: true }), /Administrators only/);
+  const g = app.setSpareGeofence_({ token: "boss", on: true, lat: 13.7, lng: 100.5, radius: 300 });
   assert.equal(g.on, true);
-  assert.deepEqual(JSON.parse(JSON.stringify(app.spareGeoPublic_())), { on: true, radius: 300, hasPin: true, updatedAt: g.updatedAt, updatedBy: "A" });
+  assert.deepEqual(JSON.parse(JSON.stringify(app.spareGeoPublic_())), { on: true, radius: 300, updatedAt: g.updatedAt, updatedBy: "A" });
   assert.throws(() => out({}), /location \(GPS\)/);
   assert.throws(() => out({ lat: 13.72, lng: 100.5, acc: 10 }), /Outside the factory area: 2224 m away/);
   const r = out({ lat: 13.7015, lng: 100.5, acc: 20 });
   assert.equal(r.part.stock, 48); assert.match(r.move.location, /^13\.701500,100\.500000 ±20m · 167m$/);
   assert.equal(app.spareGeoCheck_({ lat: "13.72", lng: "100.5", acc: "5" }).inside, false);
   assert.equal(app.spareGeoCheck_({ lat: "13.7", lng: "100.5" }).inside, true);
-  assert.throws(() => app.setSpareGeofence_({ pin: "1111", on: false, radius: 300, by: "A" }), /Wrong PIN/);
-  assert.throws(() => app.trustSpareDevice_({ pin: "1111", label: "PC", by: "A" }), /Wrong PIN/);
-  const t = app.trustSpareDevice_({ pin: "2468", label: "Store PC", by: "A" });
+  assert.throws(() => app.setSpareGeofence_({ token: "worker", on: false, radius: 300 }), /Administrators only/);
+  assert.throws(() => app.trustSpareDevice_({ token: "worker", label: "PC" }), /Administrators only/);
+  const t = app.trustSpareDevice_({ token: "boss", label: "Store PC" });
   assert.equal(out({ device: t.token }).move.location, "เครื่องที่อนุญาต / Trusted device: Store PC");
   assert.throws(() => out({ device: "nope" }), /location \(GPS\)/);
-  app.trustSpareDevice_({ pin: "2468", remove: t.settings.trusted[0].id, by: "A" });
+  app.trustSpareDevice_({ token: "boss", remove: t.settings.trusted[0].id });
   assert.throws(() => out({ device: t.token }), /location \(GPS\)/);
-  const off = app.setSpareGeofence_({ pin: "2468", on: false, radius: 300, by: "A" });
+  const off = app.setSpareGeofence_({ token: "boss", on: false, radius: 300 });
   assert.equal(off.on, false); assert.equal(off.lat, 13.7);
   assert.equal(out({}).part.stock, 46);
 });

@@ -161,7 +161,7 @@
           <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
           <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="scan">📷 สแกนเบิก / Scan to issue</button><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
           <button type="button" class="sp-alarm" data-act="alarm" hidden></button>
-          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}<a class="sp-btn sp-light" href="${BASE}spare-parts-self.html" target="_blank" rel="noopener">🧑‍🔧 หน้าเบิกด้วยตนเอง / Self-service page</a><button type="button" class="sp-btn sp-light" data-act="self-poster">🖨 ป้าย QR หน้าเบิก / Counter QR poster</button><a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a><button type="button" class="sp-btn sp-light" data-act="geo">📍 พื้นที่เบิก GPS / Issue area</button></div>
+          <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}<a class="sp-btn sp-light" href="${BASE}spare-parts-self.html" target="_blank" rel="noopener">🧑‍🔧 หน้าเบิกด้วยตนเอง / Self-service page</a><button type="button" class="sp-btn sp-light" data-act="self-poster">🖨 ป้าย QR หน้าเบิก / Counter QR poster</button><a class="sp-btn sp-light" href="${BASE}spare-parts-guide.png" target="_blank" rel="noopener">📖 คู่มือเบิก / Issue guide</a><button type="button" class="sp-btn sp-light" data-act="geo" hidden>📍 พื้นที่เบิก GPS / Issue area</button></div>
         </div>
       </div>
       <div class="sp-status" role="status"></div>
@@ -585,21 +585,43 @@
 
   // ---------- dialogs ----------
   const dlg = () => root.querySelector("#sp-dialog");
+  // Only administrators set the area: the button shows for an admin session, and the backend checks the account.
+  const session = () => { try { return JSON.parse(localStorage.getItem("oee-production-session-v1") || "null"); } catch { return null; } };
+  const isAdmin = () => session()?.role === "admin";
+  let adminToken = ""; // from signing in again inside the dialog; kept in memory only
   function geoButton() {
     const b = root?.querySelector('[data-act="geo"]');
+    if (b) b.hidden = !isAdmin();
     if (b) b.innerHTML = `📍 พื้นที่เบิก GPS / Issue area${S.geo?.on ? ` <small class="sp-geo-on">เปิด / on</small>` : ""}`;
   }
   function geoDialog() {
+    if (!isAdmin()) return;
     const g = S.geo || {};
     let admin = null;
+    const send = async (action, payload) => {
+      try { return await rawCall("POST", { action, payload: { ...payload, token: adminToken || session()?.dieSyncToken || "" } }); }
+      catch (e) {
+        if (!/SYNC_LOGIN_REQUIRED/.test(e.message)) throw e;
+        adminToken = ""; form.querySelector(".sp-geo-login").hidden = false; form.elements.adminPass.focus();
+        throw new Error("ยืนยันบัญชี Admin อีกครั้งด้านบน แล้วกดใหม่ / Confirm your admin account above, then try again");
+      }
+    };
+    const signIn = async () => {
+      const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(f(form, "adminPass")));
+      const ans = await rawCall("POST", { action: "signIn", payload: { username: clean(f(form, "adminUser")), passwordHash: [...new Uint8Array(bytes)].map((x) => x.toString(16).padStart(2, "0")).join("") } });
+      if (ans.session?.role !== "admin" || !ans.session?.dieSyncToken) throw new Error("บัญชีนี้ไม่มีสิทธิ์ผู้ดูแล / Not an administrator account");
+      adminToken = ans.session.dieSyncToken; form.elements.adminPass.value = ""; form.querySelector(".sp-geo-login").hidden = true;
+      fill((await send("setSpareGeofence", { readOnly: true })).geo);
+    };
     const trustedHtml = () => admin ? `<div class="wide"><p class="sp-note"><b>เครื่องที่อนุญาตโดยไม่ใช้ GPS / Trusted devices (no GPS needed)</b></p>${admin.trusted.length ? `<ul class="sp-geo-trust">${admin.trusted.map((t) => `<li><span><b>${esc(t.label)}</b> <small>${esc(String(t.at).replace("T", " ").slice(0, 16))} · ${esc(t.by)}</small></span><button type="button" class="sp-btn sm" data-geo-untrust="${esc(t.id)}">ลบ / Remove</button></li>`).join("")}</ul>` : `<p class="sp-note">ยังไม่มี / None yet</p>`}</div>` : "";
     openDialog(`<h3>📍 พื้นที่เบิก (GPS) / Issue area (GPS)</h3>
       <p class="sp-note">เมื่อเปิด การเบิก รับเข้า และตรวจนับ ทำได้เฉพาะในรัศมีรอบโรงงาน ใช้ตำแหน่งจากมือถือ ป้องกันการนำ QR ไปเบิกจากที่อื่น คอมพิวเตอร์ในคลังที่ไม่มี GPS ให้กด "อนุญาตเครื่องนี้" / When on, issues, receipts and counts only work within the radius around the factory, using the phone's location, so a QR label taken elsewhere cannot be used. For a store computer without GPS, press "Trust this device".</p>
       <p class="sp-note">สถานะ / Status: <b>${g.on ? `เปิด รัศมี ${fmt(g.radius)} ม. / On, radius ${fmt(g.radius)} m` : "ปิด / Off"}</b>${g.updatedAt ? ` · ${esc(String(g.updatedAt).replace("T", " ").slice(0, 16))} ${esc(g.updatedBy)}` : ""}</p>
       <div class="sp-fgrid">
-      ${g.hasPin ? field("รหัส PIN ผู้ดูแล / Admin PIN *", `<input name="pin" type="password" inputmode="numeric" autocomplete="off" required autofocus>`) : ""}
-      ${field(g.hasPin ? "เปลี่ยน PIN (ไม่บังคับ) / New PIN (optional)" : "ตั้งรหัส PIN ผู้ดูแล 4–12 หลัก / Set an admin PIN, 4 to 12 digits *", `<input name="newPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4,12}" ${g.hasPin ? "" : "required autofocus"}>`)}
-      ${g.hasPin ? `<div class="wide sp-row"><button type="button" class="sp-btn" data-geo="load">🔓 โหลดค่าที่ตั้งไว้ / Load settings</button></div>` : ""}
+      <div class="wide sp-geo-login" hidden><p class="sp-note"><b>ยืนยันบัญชีผู้ดูแล / Confirm your admin account</b></p><div class="sp-fgrid">
+      ${field("ชื่อผู้ใช้ / Username", `<input name="adminUser" autocomplete="username" value="${esc(session()?.username || "")}">`)}
+      ${field("รหัสผ่าน / Password", `<input name="adminPass" type="password" autocomplete="current-password">`)}
+      <div class="wide sp-row"><button type="button" class="sp-btn" data-geo="login">🔓 ยืนยัน / Confirm</button></div></div></div>
       <label class="sp-check wide sp-geo-switch"><input name="on" type="checkbox" ${g.on ? "checked" : ""}> <span>เปิดใช้การจำกัดพื้นที่ / Turn the issue area on</span></label>
       ${field("ละติจูด / Latitude", `<input name="lat" inputmode="decimal" placeholder="13.xxxxxx">`)}
       ${field("ลองจิจูด / Longitude", `<input name="lng" inputmode="decimal" placeholder="100.xxxxxx">`)}
@@ -608,8 +630,8 @@
       <div class="wide sp-row"><button type="button" class="sp-btn" data-geo="trust">💻 อนุญาตเครื่องนี้ (ไม่ต้องใช้ GPS) / Trust this device (no GPS)</button>${deviceToken() ? `<span class="sp-note">✓ เครื่องนี้ได้รับอนุญาตแล้ว / This device is trusted</span>` : ""}</div>
       <div class="wide sp-geo-list"></div>
       </div>${btns("บันทึก / Save")}`, async (form) => {
-      const ans = await rawCall("POST", { action: "setSpareGeofence", payload: { pin: f(form, "pin"), newPin: f(form, "newPin"), on: form.elements.on.checked, lat: f(form, "lat"), lng: f(form, "lng"), radius: f(form, "radius"), by: by() } });
-      S.geo = { on: ans.geo.on, radius: ans.geo.radius, hasPin: ans.geo.hasPin, updatedAt: ans.geo.updatedAt, updatedBy: ans.geo.updatedBy };
+      const ans = await send("setSpareGeofence", { on: form.elements.on.checked, lat: f(form, "lat"), lng: f(form, "lng"), radius: f(form, "radius") });
+      S.geo = { on: ans.geo.on, radius: ans.geo.radius, updatedAt: ans.geo.updatedAt, updatedBy: ans.geo.updatedBy };
       geoButton();
       toast(ans.geo.on ? `เปิดพื้นที่เบิก รัศมี ${fmt(ans.geo.radius)} ม. / Issue area on, radius ${fmt(ans.geo.radius)} m` : "ปิดพื้นที่เบิก / Issue area off");
     });
@@ -625,23 +647,24 @@
           const pos = await getPos(true);
           form.elements.lat.value = pos.lat.toFixed(6); form.elements.lng.value = pos.lng.toFixed(6);
           here.textContent = `แม่นยำ ±${pos.acc} ม. / accurate to ±${pos.acc} m`;
-        } else if (b.dataset.geo === "load") {
-          const ans = await rawCall("POST", { action: "setSpareGeofence", payload: { pin: f(form, "pin"), readOnly: true, by: by() || "admin" } });
-          fill(ans.geo);
+        } else if (b.dataset.geo === "login") {
+          await signIn();
         } else if (b.dataset.geo === "trust") {
-          if (!g.hasPin) throw new Error("บันทึกการตั้งค่าและ PIN ก่อน / Save the settings and PIN first");
           const label = prompt("ชื่อเครื่องนี้ เช่น คอมคลัง 1 / Name for this device, e.g. Store PC 1", "Store PC");
           if (label == null) return;
-          const ans = await rawCall("POST", { action: "trustSpareDevice", payload: { pin: f(form, "pin"), label, by: by() || "admin" } });
+          const ans = await send("trustSpareDevice", { label });
           try { localStorage.setItem(DEVICE_KEY, ans.token); } catch {}
           fill(ans.settings); toast("อนุญาตเครื่องนี้แล้ว / This device is trusted");
         } else if (b.dataset.geoUntrust) {
-          const ans = await rawCall("POST", { action: "trustSpareDevice", payload: { pin: f(form, "pin"), remove: b.dataset.geoUntrust, by: by() || "admin" } });
+          const ans = await send("trustSpareDevice", { remove: b.dataset.geoUntrust });
           fill(ans.settings);
         }
       } catch (ex) { err.textContent = ex.message; }
       finally { b.disabled = false; }
     };
+    form.onkeydown = (e) => { if (e.key === "Enter" && e.target.closest(".sp-geo-login")) { e.preventDefault(); form.querySelector('[data-geo="login"]').click(); } };
+    // The saved centre, radius and trusted devices.
+    send("setSpareGeofence", { readOnly: true }).then((ans) => { if (!form.querySelector(".sp-geo-list")) return; if (f(form, "lat")) { admin = ans.geo; form.querySelector(".sp-geo-list").innerHTML = trustedHtml(); } else fill(ans.geo); }).catch((ex) => { if (form.querySelector(".sp-geo-login")) err.textContent = ex.message; });
   }
   function openDialog(html, onSubmit) {
     const d = dlg(), form = d.querySelector("form");

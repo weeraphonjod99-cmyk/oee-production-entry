@@ -726,8 +726,8 @@ function setSpareLimits_(payload) {
 // ---------- issue area (GPS) ----------
 // When on, stock can only be changed (issue, receive, count) from inside a circle around the factory, so a part's
 // QR label taken home cannot be used to empty the stock. The page sends the phone's position (lat, lng, accuracy);
-// computers at the store without GPS can be trusted once with the admin PIN. The settings, the centre and the PIN
-// are kept in script properties: the centre is never sent to pages, and changing anything needs the PIN.
+// computers at the store without GPS can be trusted once by an administrator. The settings and the centre are kept in
+// script properties: the centre is only sent to administrators, and only a signed-in administrator can change anything.
 const SPARE_GEO_PROP_ = "SPARE_GEOFENCE";
 function spareGeo_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(SPARE_GEO_PROP_) || "{}") || {}; } catch (e) { return {}; }
@@ -735,13 +735,18 @@ function spareGeo_() {
 function spareGeoSave_(g) { PropertiesService.getScriptProperties().setProperty(SPARE_GEO_PROP_, JSON.stringify(g)); }
 function spareGeoPublic_() {
   const g = spareGeo_();
-  return { on: !!g.on && isFinite(g.lat) && isFinite(g.lng), radius: Number(g.radius || 0), hasPin: !!g.pinHash, updatedAt: g.updatedAt || "", updatedBy: g.updatedBy || "" };
+  return { on: !!g.on && isFinite(g.lat) && isFinite(g.lng), radius: Number(g.radius || 0), updatedAt: g.updatedAt || "", updatedBy: g.updatedBy || "" };
 }
 function spareHash_(text) {
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, "jrtl-spare|" + String(text));
   return bytes.map(function(b) { return ((b < 0 ? b + 256 : b).toString(16)).padStart(2, "0"); }).join("");
 }
-function spareGeoPinOk_(g, pin) { return !!g.pinHash && spareHash_(pin) === g.pinHash; }
+// The administrator behind a sign-in token (Code.gs: signed with the account's password hash, valid 7 days).
+function spareAdmin_(payload) {
+  const user = requireDieSyncUser_(payload && payload.token);
+  if (user.role !== "admin") throw new Error("เฉพาะผู้ดูแลระบบเท่านั้น / Administrators only");
+  return spareText_(user.displayName || user.username, 120);
+}
 // Metres between two points.
 function spareDistance_(lat1, lng1, lat2, lng2) {
   const r = 6371000, rad = Math.PI / 180;
@@ -777,19 +782,14 @@ function spareGeoCheck_(params) {
   const w = spareGeoWhere_(g, params && params.lat, params && params.lng, params && params.acc);
   return { on: true, radius: Number(g.radius || 0), known: w.known, inside: !!w.inside, distance: w.known ? w.distance : null };
 }
-// POST setSpareGeofence { pin, newPin, on, lat, lng, radius, by }. The first save sets the PIN (newPin); after that
-// every change needs the PIN. Returns the settings, with the centre, for the admin who gave the PIN.
+// POST setSpareGeofence { token, on, lat, lng, radius } or { token, readOnly: true }: administrators only.
+// Returns the settings with the centre.
 function setSpareGeofence_(payload) {
   payload = payload || {};
-  const by = spareText_(payload.by, 120);
-  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const by = spareAdmin_(payload);
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const g = spareGeo_();
-    if (g.pinHash && !spareGeoPinOk_(g, payload.pin)) throw new Error("รหัส PIN ไม่ถูกต้อง / Wrong PIN");
-    const newPin = String(payload.newPin == null ? "" : payload.newPin).trim();
-    if (!g.pinHash && !newPin) throw new Error("ตั้งรหัส PIN ผู้ดูแลก่อน / Set an admin PIN first");
-    if (newPin) { if (!/^\d{4,12}$/.test(newPin)) throw new Error("PIN ต้องเป็นตัวเลข 4–12 หลัก / The PIN must be 4 to 12 digits"); g.pinHash = spareHash_(newPin); }
     if (payload.readOnly) return spareGeoAdmin_(g);
     const lat = Number(payload.lat), lng = Number(payload.lng), radius = Number(payload.radius);
     const on = payload.on === true || payload.on === "true";
@@ -804,18 +804,17 @@ function setSpareGeofence_(payload) {
   } finally { lock.releaseLock(); }
 }
 function spareGeoAdmin_(g) {
-  return { on: !!g.on, lat: g.lat, lng: g.lng, radius: Number(g.radius || 0), hasPin: !!g.pinHash, updatedAt: g.updatedAt || "", updatedBy: g.updatedBy || "",
+  return { on: !!g.on, lat: g.lat, lng: g.lng, radius: Number(g.radius || 0), updatedAt: g.updatedAt || "", updatedBy: g.updatedBy || "",
     trusted: (g.trusted || []).map(function(t) { return { id: t.id, label: t.label, at: t.at, by: t.by }; }) };
 }
-// POST trustSpareDevice { pin, label, by } → { token }: this computer may change stock without GPS. remove: id drops one.
+// POST trustSpareDevice { token, label } → { token }: this computer may change stock without GPS. remove: id drops one.
+// Administrators only; the token returned belongs to the computer.
 function trustSpareDevice_(payload) {
   payload = payload || {};
-  const by = spareText_(payload.by, 120);
-  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const by = spareAdmin_(payload);
   const lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     const g = spareGeo_();
-    if (!spareGeoPinOk_(g, payload.pin)) throw new Error("รหัส PIN ไม่ถูกต้อง / Wrong PIN");
     g.trusted = g.trusted || [];
     if (payload.remove) { g.trusted = g.trusted.filter(function(t) { return t.id !== String(payload.remove); }); spareGeoSave_(g); return { removed: true, settings: spareGeoAdmin_(g) }; }
     if (g.trusted.length >= 50) throw new Error("อนุญาตได้ไม่เกิน 50 เครื่อง / At most 50 trusted devices");
