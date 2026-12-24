@@ -3,6 +3,11 @@
 //   ภาษาไทย => English => 中文      # = a number
 // A label without Chinese is shown in English, so add a line here for each new label.
 window.__JRTL_LANG_WORDS__ = String.raw`
+Material code => 物料编码
+Material code (if any) => 物料编码（如有）
+Search MO, part no., material code or name => 搜索 MO 单号、零件号、物料编码或名称
+Differs from the order => 与订单不一致
+An edited round can have one material code only => 修改的一轮只能有一个物料编码
 Loading orders… you can type the MO number => 正在加载生产订单…可直接输入 MO 单号
 Search MO, part no. or name => 搜索 MO 单号、零件号或名称
 This part => 此零件

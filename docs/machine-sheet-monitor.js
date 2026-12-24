@@ -22,7 +22,7 @@
     const date = $("date")?.value, shift = $("shift")?.value;
     if ((!name && !id) || !date || !shift) return;
     const u = new URL("./machine-2h-monitor.html", location.href);
-    u.searchParams.set("v", "mo-20261229");
+    u.searchParams.set("v", "mat-20261229");
     u.searchParams.set("view", "row"); u.searchParams.set("embed", "1");
     if (id) u.searchParams.set("id", id); if (name) u.searchParams.set("name", name);
     u.searchParams.set("date", date); u.searchParams.set("shift", shift);

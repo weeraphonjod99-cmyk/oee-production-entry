@@ -295,7 +295,7 @@
         o.out += num(r.goodQty) + num(r.ngQty); b.byPart.set(k, o);
       }
       // The production order (MO) the employee chose for this output, and its pieces.
-      if (clean(r.moNo)) b.orders.set(clean(r.moNo), (b.orders.get(clean(r.moNo)) || 0) + num(r.goodQty) + num(r.ngQty));
+      if (clean(r.moNo) || clean(r.materialCode)) { const k = `${clean(r.moNo)}|${clean(r.materialCode)}`; b.orders.set(k, (b.orders.get(k) || 0) + num(r.goodQty) + num(r.ngQty)); }
       b.codes[code] = (b.codes[code] || 0) + min;
       // The time the operator entered in this slot (any activity), for the slot's target.
       { let f = SLOTS.onShift(r.startTime, shift), t = SLOTS.onShiftEnd(r.endTime, shift);
@@ -490,10 +490,10 @@
 
   // Production orders of these slots: number, pieces made here, and what Kingdee has ordered and left.
   function ordersHtml(blocks) {
-    const all = new Map(); blocks.forEach((b) => b.orders.forEach((q, mo) => all.set(mo, (all.get(mo) || 0) + q)));
+    const all = new Map(); blocks.forEach((b) => b.orders.forEach((q, k) => all.set(k, (all.get(k) || 0) + q)));
     if (!all.size) return "";
     void window.JRTL_MO.load().catch(() => {}); // at most every 20 minutes, and only when an order is on the screen
-    return `<span class="mon-orders">${[...all].map(([mo, q]) => { const brief = window.JRTL_MO.brief(mo); return `<span title="ใบสั่งผลิต / Production order"><b data-no-lang>${esc(mo)}</b> <i>ทำได้ / Made ${fmt(q)}</i>${brief ? `<small>${brief}</small>` : ""}</span>`; }).join("")}</span>`;
+    return `<span class="mon-orders">${[...all].map(([k, q]) => { const [mo, code] = k.split("|"), brief = window.JRTL_MO.brief(mo); return `<span>${mo ? `<b data-no-lang>${esc(mo)}</b> ` : ""}${code ? `<small>เลขวัสดุ / Material code <span data-no-lang>${esc(code)}</span></small>` : ""}<i>ทำได้ / Made ${fmt(q)}</i>${brief ? `<small>${brief}</small>` : ""}</span>`; }).join("")}</span>`;
   }
 
   // Shift totals per job when the machine made more than one (the machine total adds them up).

@@ -2,8 +2,12 @@
 // part's total and sent again under the same ID, so it adds to the new part's total (made if needed).
 function updateTimeSheetSubmission_(p) {
   p = withProductName_(p || {});
-  // A page opened before the order (MO) field existed does not send it: the round keeps its order.
-  if (p.moNo === undefined) p.moNo = submissionMoNo_(String(p.id || '').trim());
+  // A page opened before the order (MO) or material code field existed does not send it: the round keeps its own.
+  if (p.moNo === undefined || p.materialCode === undefined) {
+    var kept = submissionOrder_(String(p.id || '').trim());
+    if (p.moNo === undefined) p.moNo = kept.moNo;
+    if (p.materialCode === undefined) p.materialCode = kept.materialCode;
+  }
   var r = updateTimeSheetSubmissionInPlace_(p);
   if (r && r.movedRound) return appendLog(Object.assign({}, p, { id: String(p.id || '').trim() }), true);
   return r;

@@ -38,7 +38,7 @@
       if (!data) { const d = await box(); if (d?.orders) use(d); }
       if (data && Date.now() - checkedAt() < EVERY) return;
       const answer = await new Promise((ok, no) => {
-        const w = new Worker("./kingdee-worker.js?v=mo-20261229"), end = (f, x) => { w.terminate(); f(x); };
+        const w = new Worker("./kingdee-worker.js?v=mat-20261229"), end = (f, x) => { w.terminate(); f(x); };
         w.onmessage = (e) => e.data.error ? end(no, new Error(e.data.error)) : end(ok, e.data);
         w.onerror = (e) => end(no, new Error(e.message || "worker"));
         w.postMessage({ light: true, known: data?.mark || "" });
@@ -55,22 +55,29 @@
     const want = partKeys(part);
     return data.orders.filter((o) => o.parts.some((p) => want.includes(p))).sort((a, b) => fits(b, machine) - fits(a, machine) || (b.left > 0) - (a.left > 0) || (a.mo < b.mo ? 1 : -1));
   }
+  const forCode = (code) => { const k = cleanMo(code); return k && data ? data.orders.filter((o) => cleanMo(o.code) === k).sort((a, b) => (b.left > 0) - (a.left > 0) || (a.mo < b.mo ? 1 : -1)) : []; };
+  // Material codes to offer: those ordered for the part, then the others of this machine's line. → [{ code, name, spec }]
+  function codes(part, machine) {
+    if (!data) return [];
+    const list = [...forPart(part, machine), ...data.orders.filter((o) => fits(o, machine))], seen = new Set();
+    return list.filter((o) => o.code && !seen.has(o.code) && seen.add(o.code)).slice(0, 300);
+  }
   // "ordered · left" of an order; "" when Kingdee has no open order with this number.
   const brief = (mo) => { const o = get(mo); return o ? `สั่ง / Ordered ${o.qty ? fmt(o.qty) : "—"} · เหลือ / Left ${o.qty ? fmt(o.left) : "—"}` : ""; };
 
   // ---------- dialog ----------
-  // choose({ part, machine, parts, value }) → { mo, order } (mo "" = none), or null when closed without choosing.
-  function choose({ part = "", machine = "", parts = [], value = "" }) {
+  // choose({ part, code, machine, parts, value }) → { mo, order } (mo "" = none), or null when closed without choosing.
+  function choose({ part = "", code = "", machine = "", parts = [], value = "" }) {
     return new Promise((done) => {
       const dlg = document.createElement("dialog"); dlg.className = "mo-dialog"; let answer = null;
       dlg.innerHTML = `<header><h3>เลือกใบสั่งผลิต / Choose the order</h3><button type="button" data-x aria-label="ปิด / Close">✕</button></header>
         <p class="mo-for"><span data-no-lang>${esc(machine)}${part ? ` · ${esc(part)}` : ""}</span></p>
-        <input type="search" autocomplete="off" placeholder="ค้นหาเลข MO, Part No. หรือชื่องาน / Search MO, part no. or name" aria-label="ค้นหาเลข MO, Part No. หรือชื่องาน / Search MO, part no. or name">
+        <input type="search" autocomplete="off" placeholder="MO, Part No., เลขวัสดุ, ชื่องาน / Search" aria-label="ค้นหาเลข MO, Part No., เลขวัสดุ หรือชื่องาน / Search MO, part no., material code or name">
         <div class="mo-list"></div><footer><button type="button" data-mo="">ไม่ระบุ / None</button><small class="mo-at"></small></footer>`;
       const input = dlg.querySelector("input"), list = dlg.querySelector(".mo-list");
       const seen = new Set(parts.flatMap(partKeys));
       const card = (o) => `<button type="button" class="mo-card${o.mo === cleanMo(value) ? " on" : ""}" data-mo="${esc(o.mo)}"><span class="mo-no"><b data-no-lang>${esc(o.mo)}</b>${o.doc === "Approved" ? "" : "<i>รออนุมัติ / Not approved</i>"}${o.qty && !o.left ? "<i>รายงานครบแล้ว / Fully reported</i>" : ""}</span>
-        <span class="mo-part" data-no-lang><b>${esc(o.spec || o.code)}</b> ${esc(o.name)}</span><small>${esc(dept(o.dept))} · ${dmy(o.day)}</small>
+        <span class="mo-part" data-no-lang><b>${esc(o.spec || o.code)}</b> ${esc(o.name)}</span><small>เลขวัสดุ / Material code <b data-no-lang>${esc(o.code)}</b></small><small>${esc(dept(o.dept))} · ${dmy(o.day)}</small>
         <span class="mo-qty">สั่ง / Ordered <b>${o.qty ? fmt(o.qty) : "—"}</b> · เหลือ / Left <b>${o.qty ? fmt(o.left) : "—"}</b></span></button>`;
       const group = (title, rows) => rows.length ? `<h4>${title}</h4>${rows.map(card).join("")}` : "";
       const draw = () => {
@@ -78,7 +85,7 @@
         dlg.querySelector(".mo-at").textContent = data ? `ข้อมูล Kingdee ณ / Kingdee data as of ${new Date(data.at).toLocaleString("en-GB", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" })}` : "";
         if (!words.length) {
           if (!data) { list.innerHTML = '<p class="mo-empty">กำลังโหลดใบสั่งผลิต… พิมพ์เลข MO เองได้ / Loading orders… you can type the MO number</p>'; return; }
-          const same = forPart(part, machine), has = new Set(same.map((o) => o.mo)), mine = (o) => o.parts.some((p) => seen.has(p));
+          const same = [...new Set([...forCode(code), ...forPart(part, machine)])], has = new Set(same.map((o) => o.mo)), mine = (o) => o.parts.some((p) => seen.has(p));
           const line = data.orders.filter((o) => !has.has(o.mo) && o.left > 0 && fits(o, machine)).sort((a, b) => mine(b) - mine(a) || (a.mo < b.mo ? 1 : -1)).slice(0, 40);
           list.innerHTML = (group("งานนี้ / This part", same.slice(0, 30)) || (part ? '<p class="mo-empty">ไม่พบใบที่เปิดอยู่ของ Part นี้ ค้นหาด้วยเลข MO ได้ / No open order for this part: search by MO number</p>' : "")) + group("ใบอื่นของไลน์นี้ / Other orders of this line", line);
           return;
@@ -98,5 +105,5 @@
       void load().catch(() => { if (!data) list.innerHTML = '<p class="mo-empty">โหลดใบสั่งผลิตไม่ได้ พิมพ์เลข MO เองได้ / Could not load the orders, you can type the MO number</p>'; });
     });
   }
-  window.JRTL_MO = { load, get, brief, choose, forPart, cleanMo, dept, kindOfDept, partKeys, onChange: (f) => watchers.push(f) };
+  window.JRTL_MO = { load, get, forCode, codes, brief, choose, forPart, cleanMo, dept, kindOfDept, partKeys, onChange: (f) => watchers.push(f) };
 })();

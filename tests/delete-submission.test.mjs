@@ -76,7 +76,7 @@ test("an edit that changes the Part No. moves the round to the new part's total"
   const app = backend();
   vm.runInContext(readFileSync(new URL("../google-sheet/PartSpellingCleanup.gs", import.meta.url), "utf8"), app);
   const rows = [iv("r1", "22:00", "00:00", "A", 120, 0)].map((r) => { r[2] = "night"; r[14] = "v1"; return r; });
-  app.submissionMoNo_ = () => "MO-1"; // a page without the order field keeps the round's order
+  app.submissionOrder_ = () => ({ moNo: "MO-1", materialCode: "5001CY00030" }); // a page without the order field keeps the round's order
   app.ensureSheet = () => ({ getDataRange: () => ({ getValues: () => [H, ...rows] }), getRange: () => ({ getDisplayValue: () => "v1" }) });
   const calls = [];
   app.removeSubmissionRows_ = (id, by) => calls.push(["remove", id, by]);
@@ -86,7 +86,7 @@ test("an edit that changes the Part No. moves the round to the new part's total"
     timeIntervals: [{ start: "22:00", end: "00:00", code: "A", minutes: 120, partNo: "P2" }] };
   const out = app.updateTimeSheetSubmission_(edit);
   assert.deepEqual(J(calls), [["remove", "r1", "นายจีรพล (69128)"], ["append", "r1", "P2", 120]]);
-  assert.equal(edit.moNo, "MO-1");
+  assert.equal(edit.moNo, "MO-1"); assert.equal(edit.materialCode, "5001CY00030");
   assert.equal(out.partNo, "P2");
 });
 function J(x) { return JSON.parse(JSON.stringify(x)); }
