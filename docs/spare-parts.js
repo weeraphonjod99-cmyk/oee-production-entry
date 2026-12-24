@@ -123,7 +123,7 @@
         <p class="sp-sub">อะไหล่แม่พิมพ์ เครื่องจักร ไฟฟ้า ลม-ไฮดรอลิก และวัสดุสิ้นเปลือง: รับเข้า เบิกใช้ ตรวจนับ แจ้งเตือนสั่งซื้อ / Die, press, electrical, fluid and consumable parts: receive, issue, count and reorder alerts</p></div></div>
         <div class="sp-head-side">
           <label class="sp-by"><span>ผู้บันทึก / Recorded by</span><input id="sp-by" maxlength="120" autocomplete="name" placeholder="ชื่อ / Name"></label>
-          <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
+          <div class="sp-head-btns"><button type="button" class="sp-btn sp-primary" data-act="scan">📷 สแกนเบิก / Scan to issue</button><button type="button" class="sp-btn sp-primary" data-act="move" data-type="out">− เบิก / Issue</button><button type="button" class="sp-btn sp-good" data-act="move" data-type="in">+ รับเข้า / Receive</button><button type="button" class="sp-btn" data-act="reload" title="โหลดใหม่ / Reload">⟳</button></div>
           <button type="button" class="sp-alarm" data-act="alarm" hidden></button>
           <div class="sp-head-btns sp-app-btns">${standalone ? `<button type="button" class="sp-btn sp-light" data-act="install" hidden>📲 ติดตั้งแอป / Install app</button>` : `<a class="sp-btn sp-light" href="./spare-parts.html" target="_blank" rel="noopener">📲 เปิดแบบแอป / Open as app</a>`}</div>
         </div>
@@ -160,6 +160,7 @@
     if (/^(low|out)$/.test(qs.get("st") || "")) S.st = qs.get("st");
     readCache(); render(); load();
     const todo = qs.get("do");
+    if (todo === "scan") { const pid = qs.get("p") || ""; const open = () => { if (S.loaded) scanDialog(pid); else setTimeout(open, 300); }; open(); }
     if (/^(in|out|count)$/.test(todo || "")) { const open = () => { if (S.loaded) moveDialog(todo); else setTimeout(open, 300); }; open(); }
     if (standalone) setupInstall();
   }
@@ -301,8 +302,9 @@
         <div class="sp-seg" role="group" aria-label="สถานะ / Status">${[["", "ทั้งหมด / All"], ["low", "ต้องสั่ง / Reorder"], ["out", "หมด / Out"]].map(([k, l]) => `<button type="button" data-act="filter" data-st="${k}" aria-pressed="${S.st === k}">${l} <small>${counts[k]}</small></button>`).join("")}</div>
         <label class="sp-check"><input type="checkbox" id="sp-inactive" ${S.showInactive ? "checked" : ""}> แสดงที่ปิดใช้ / Show inactive</label>
         <button type="button" class="sp-btn sp-primary" data-act="edit">+ เพิ่มอะไหล่ / Add part</button>
+        <button type="button" class="sp-btn" data-act="labels" ${rows.length ? "" : "disabled"} title="ป้าย QR ของรายการที่แสดง สูงสุด 300 / QR labels for the parts shown, up to 300">🏷 พิมพ์ป้าย QR / Print QR labels (${fmt(Math.min(rows.length, 300))})</button>
       </div>
-      <p class="sp-count">${rows.length} รายการ · มูลค่า / value ${baht(rows.reduce((s, p) => s + p.stock * p.unitCost, 0))}</p>
+      <p class="sp-count">${rows.length} รายการ / items · มูลค่า / value ${baht(rows.reduce((s, p) => s + p.stock * p.unitCost, 0))}</p>
       ${rows.length ? `<div class="sp-scroll"><table class="sp-table sp-stock"><thead><tr><th>รหัส / Code</th><th>ชื่อ · สเปค / Name · Spec</th><th>หมวด / Category</th><th>ที่เก็บ / Location</th><th class="n">คงเหลือ / Stock</th><th class="n">ต่ำสุด–สูงสุด / Min–Max</th><th class="n">ราคา / Unit cost</th><th>ใช้กับ / Used for</th><th></th></tr></thead><tbody>
       ${rows.slice(0, S.limit).map((p) => `<tr class="st-${status(p)}${p.active ? "" : " inactive"} sp-click" data-row-id="${esc(p.id)}" title="กดเพื่อแก้ไข / Click to edit">
         <td data-l="รหัส / Code"><b>${esc(p.code)}</b></td>
@@ -404,7 +406,7 @@
   const dlg = () => root.querySelector("#sp-dialog");
   function openDialog(html, onSubmit) {
     const d = dlg(), form = d.querySelector("form");
-    form.onclick = null; form.onchange = null;
+    form.onclick = null; form.onchange = null; form.onkeydown = null;
     const needBy = !by() && /value="ok"/.test(html);
     form.innerHTML = html.replace(/(<div class="sp-dbtns">)/, needBy ? `<label class="sp-f sp-byf"><span>ผู้บันทึก (ชื่อคุณ) / Recorded by (your name) *</span><input name="_by" maxlength="120" autocomplete="name" required></label>$1` : "$1") + `<p class="sp-derr" role="alert"></p>`;
     form.onsubmit = async (e) => {
@@ -502,7 +504,7 @@
     const list = S.moves.filter((m) => m.partId === id).slice().reverse();
     openDialog(`<h3>${esc(p.code)} · ${esc(p.name)}</h3>
       <p class="sp-pinfo">${catLabel(p.category)} · ${esc(p.spec)} · 📍 ${esc(p.location) || "–"} · คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)} ${chip(p)}<br>ผู้ขาย / Supplier: ${esc(p.supplier) || "–"} · ใช้กับ / Used for: ${esc(p.usedFor) || "–"}<br><small>แก้ไขล่าสุด / Last change ${esc(String(p.updatedAt).replace("T", " ").slice(0, 16))} · ${esc(p.updatedBy)}</small></p>
-      ${photoStrip(p)}${movesTable(list)}<div class="sp-dbtns"><button type="button" class="sp-btn" data-photos-for="${esc(p.id)}">📷 รูป / Photos</button><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button></div>`, async () => {});
+      ${photoStrip(p)}${movesTable(list)}<div class="sp-dbtns"><button type="button" class="sp-btn" data-act="labels" data-id="${esc(p.id)}">🏷 ป้าย QR / QR label</button><button type="button" class="sp-btn" data-photos-for="${esc(p.id)}">📷 รูป / Photos</button><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button></div>`, async () => {});
   }
   function photoStrip(p) {
     const ids = photosOf(p);
@@ -663,6 +665,8 @@
       case "export-moves-all": exportMoves(S.moves); break;
       case "do-import": doImport(b); break;
       case "alarm": alarmDialog(); break;
+      case "scan": scanDialog(); break;
+      case "labels": printLabels(b.dataset.id ? [partById(b.dataset.id)].filter(Boolean) : stockRows()); break;
       case "po-view": S.po.view = b.dataset.view; render(); break;
       case "po-status-view": S.po.status = b.dataset.st; render(); break;
       case "po-add": { const inp = root.querySelector("#sp-po-add"), p = findPart(inp?.value); if (!p) { toast("ไม่พบรหัสอะไหล่นี้ / Unknown part code"); break; } pickPart(p.id, true); S.po.view = "chosen"; render(); break; }
@@ -971,6 +975,178 @@
   }
   const poShown = () => S.pos.filter((po) => S.po.status === "all" || po.status === S.po.status);
   const poChosenOrShown = () => { const c = poShown().filter((po) => S.po.check.has(po.id)); return c.length ? c : poShown(); };
+
+  // ---------- scan to issue ----------
+  // Scan a part's QR label (phone or PC camera, or a USB barcode scanner that types the code), enter the
+  // employee ID of the person taking it, and save: the issue is a normal "out" move, so stock goes down at once
+  // and the history keeps "name (ID)". A label's QR is a link (spare-parts.html?do=scan&p=<id>), so the phone's
+  // own camera app also opens this form with the part filled in.
+  const BASE = new URL(".", document.currentScript?.src || location.href).href;
+  const scanLink = (p) => `${BASE}spare-parts.html?do=scan&p=${encodeURIComponent(p.id)}`;
+  const loaded = new Map();
+  const loadScript = (file) => {
+    if (!loaded.has(file)) loaded.set(file, new Promise((ok, bad) => { const s = document.createElement("script"); s.src = BASE + file; s.onload = ok; s.onerror = () => { loaded.delete(file); bad(new Error("โหลดไม่ได้ / Could not load")); }; document.head.append(s); }));
+    return loaded.get(file);
+  };
+  const staff = async () => { if (!window.JRTL_STAFF) await loadScript("staff-lookup.js?v=staff-login-20261222").catch(() => {}); return window.JRTL_STAFF; };
+  // A scanned text → part: our QR link, a part id, or a part code.
+  function partFromScan(text) {
+    const t = clean(text);
+    if (!t) return null;
+    try { const u = new URL(t); const id = u.searchParams.get("p") || u.searchParams.get("part"); if (id) return partById(id) || findPart(id); } catch {}
+    return partById(t) || findPart(t);
+  }
+  let camera = null;
+  function stopCamera() { if (camera) { camera.stop(); camera = null; } }
+  async function startCamera(video, onText) {
+    stopCamera();
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("อุปกรณ์นี้เปิดกล้องไม่ได้ พิมพ์รหัสแทน / This device cannot open the camera: type the code instead");
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    let alive = true, timer = 0;
+    camera = { stop() { alive = false; clearTimeout(timer); stream.getTracks().forEach((t) => t.stop()); video.srcObject = null; } };
+    video.srcObject = stream; video.setAttribute("playsinline", ""); await video.play().catch(() => {});
+    let detector = null;
+    try { if ("BarcodeDetector" in window) { const f = await BarcodeDetector.getSupportedFormats(); if (f.includes("qr_code")) detector = new BarcodeDetector({ formats: f.filter((x) => /qr_code|code_128|code_39|ean_13|ean_8|data_matrix/.test(x)) }); } } catch {}
+    if (!detector) await loadScript("vendor/jsQR-1.4.0.js");
+    const cv = document.createElement("canvas"), g = cv.getContext("2d", { willReadFrequently: true });
+    const tick = async () => {
+      if (!alive) return;
+      try {
+        if (video.readyState >= 2 && video.videoWidth) {
+          let text = "";
+          if (detector) { const r = await detector.detect(video); text = r[0]?.rawValue || ""; }
+          else {
+            const k = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+            cv.width = Math.round(video.videoWidth * k); cv.height = Math.round(video.videoHeight * k);
+            g.drawImage(video, 0, 0, cv.width, cv.height);
+            text = window.jsQR?.(g.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: "dontInvert" })?.data || "";
+          }
+          if (text && alive && onText(text) === true) return;
+        }
+      } catch {}
+      timer = setTimeout(tick, 180);
+    };
+    tick();
+  }
+  async function scanDialog(presetId) {
+    const d = dlg(), form = d.querySelector("form");
+    let part = presetId ? partById(presetId) : null, person = null;
+    const keep = scanDialog.keep || { emp: "", refType: "die", refNo: "" };
+    form.onclick = null; form.onchange = null; form.oninput = null;
+    form.innerHTML = `<h3 class="t-out">📷 สแกนเบิกอะไหล่ / Scan to issue</h3>
+      <div class="sp-scan-step" data-step="part">
+        <p class="sp-step"><b>1</b> สแกน QR ที่ป้ายอะไหล่ หรือพิมพ์รหัส / Scan the part's QR label, or type its code</p>
+        <div class="sp-cam"><video muted playsinline></video><span class="sp-cam-frame"></span><button type="button" class="sp-btn sp-good" data-scan-cam>📷 เปิดกล้อง / Open camera</button></div>
+        <div class="sp-row"><input class="sp-input sp-grow" name="code" list="sp-dl-part" autocomplete="off" placeholder="รหัสอะไหล่ หรือยิงบาร์โค้ด / Part code, or use a barcode scanner"><button type="button" class="sp-btn" data-scan-find>ค้นหา / Find</button></div>
+        <p class="sp-scan-part"></p>
+      </div>
+      <div class="sp-scan-step" data-step="who">
+        <p class="sp-step"><b>2</b> ผู้เบิก: รหัสพนักงาน / Taken by: employee ID</p>
+        <div class="sp-row"><input class="sp-input sp-grow" name="emp" inputmode="numeric" autocomplete="off" required placeholder="รหัสพนักงาน / Employee ID" value="${esc(keep.emp)}"><button type="button" class="sp-btn" data-scan-emp title="สแกนบัตรพนักงาน / Scan employee card">📷</button></div>
+        <p class="sp-scan-who"></p>
+        <div class="sp-fgrid">
+          ${field("จำนวนที่เบิก / Quantity *", `<span class="sp-qtybox"><button type="button" class="sp-btn" data-q="-1">−</button><input name="qty" type="number" min="0.001" step="any" required inputmode="decimal" value="1"><button type="button" class="sp-btn" data-q="1">+</button></span>`)}
+          ${field("ใช้กับ / For", `<select name="refType">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}" ${k === keep.refType ? "selected" : ""}>${a} / ${b}</option>`).join("")}</select>`)}
+          ${field("เลขแม่พิมพ์ / เครื่อง / Die or machine no. *", `<input name="refNo" list="sp-dl-die" maxlength="120" required value="${esc(keep.refNo)}">`)}
+          ${field("เหตุผล / Reason", `<select name="reason">${REASONS.out.map((r) => `<option>${esc(r)}</option>`).join("")}</select>`)}
+          ${field("หมายเหตุ / Note", `<input name="note" maxlength="1000">`, true)}
+        </div>
+      </div>
+      <div class="sp-dbtns"><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button><button type="submit" value="ok" class="sp-btn sp-primary">✓ บันทึกเบิก ตัดสต็อก / Save issue, deduct stock</button></div>
+      <p class="sp-derr" role="alert"></p><div class="sp-scan-done"></div>`;
+    const el = (n) => form.elements[n], err = form.querySelector(".sp-derr"), video = form.querySelector("video");
+    const showPart = () => {
+      const box = form.querySelector(".sp-scan-part");
+      form.querySelector('[data-step="who"]').hidden = !part;
+      form.querySelector('button[value="ok"]').disabled = !part;
+      if (!part) { box.innerHTML = ""; return; }
+      el("code").value = part.code;
+      box.innerHTML = `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.code)}</b> · ${esc(part.name)}<br>คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}`;
+      if (!el("refNo").value && part.usedFor) el("refNo").value = part.usedFor.split(/[,;]/)[0].trim();
+      if (part.stock <= 0) err.textContent = "อะไหล่นี้หมดสต็อก เบิกไม่ได้ / This part is out of stock";
+      else err.textContent = "";
+    };
+    const showWho = async () => {
+      const id = clean(el("emp").value), box = form.querySelector(".sp-scan-who");
+      person = null;
+      if (!id) { box.innerHTML = ""; return; }
+      const st = await staff(); await st?.load?.();
+      const p = st?.find(id);
+      if (clean(el("emp").value) !== id) return;
+      if (p) { person = p; const ph = st.photo(p, 96); box.innerHTML = `<span class="sp-who">${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(p.name)}</b> <small>${esc(p.id)}${p.section ? ` · ${esc(p.section)}` : ""}</small></span>`; }
+      else box.innerHTML = `<span class="sp-bad">${st?.ready?.() ? "ไม่พบรหัสพนักงานนี้ / Employee ID not found" : "โหลดรายชื่อพนักงานไม่ได้ จะบันทึกเป็นรหัสอย่างเดียว / Employee list not loaded: the ID alone will be saved"}</span>`;
+    };
+    const setPart = (p) => { part = p; stopCamera(); form.querySelector(".sp-cam").classList.remove("on"); showPart(); if (part) (el("emp").value ? el("qty") : el("emp")).focus(); };
+    const camOn = async (target) => {
+      err.textContent = "";
+      form.querySelector(".sp-cam").classList.add("on");
+      try {
+        await startCamera(video, (text) => {
+          if (target === "emp") { const id = (/\(([^()]+)\)\s*$/.exec(text) || [])[1] || (() => { try { return new URL(text).searchParams.get("id"); } catch { return ""; } })() || text; el("emp").value = clean(id); stopCamera(); form.querySelector(".sp-cam").classList.remove("on"); showWho(); return true; }
+          const p = partFromScan(text);
+          if (p) { navigator.vibrate?.(80); setPart(p); return true; }
+          err.textContent = `ไม่พบอะไหล่จากรหัสที่สแกน / No part for the scanned code: ${text.slice(0, 60)}`;
+          return false;
+        });
+      } catch (e) { form.querySelector(".sp-cam").classList.remove("on"); err.textContent = e.name === "NotAllowedError" ? "ไม่ได้อนุญาตให้ใช้กล้อง / Camera permission was refused" : e.message; }
+    };
+    form.onclick = (e) => {
+      if (e.target.closest("[data-scan-cam]")) camOn("part");
+      else if (e.target.closest("[data-scan-emp]")) camOn("emp");
+      else if (e.target.closest("[data-scan-find]")) { const p = partFromScan(el("code").value); if (p) setPart(p); else err.textContent = "ไม่พบรหัสอะไหล่นี้ / Unknown part code"; }
+      else if (e.target.closest("[data-scan-next]")) { part = null; el("code").value = ""; form.querySelector(".sp-scan-done").innerHTML = ""; showPart(); camOn("part"); }
+      const q = e.target.closest("[data-q]"); if (q) el("qty").value = Math.max(1, num(el("qty").value) + Number(q.dataset.q));
+    };
+    form.onchange = (e) => {
+      if (e.target === el("code")) { const p = partFromScan(el("code").value); if (p) setPart(p); }
+      if (e.target === el("emp")) showWho();
+      if (e.target === el("refType")) el("refNo").setAttribute("list", e.target.value === "machine" ? "sp-dl-machine" : "sp-dl-die");
+    };
+    // A USB barcode scanner types the code and presses Enter.
+    form.onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      if (e.target === el("code")) { e.preventDefault(); const p = partFromScan(el("code").value); if (p) setPart(p); else err.textContent = "ไม่พบรหัสอะไหล่นี้ / Unknown part code"; }
+      else if (e.target === el("emp")) { e.preventDefault(); showWho(); el("qty").focus(); }
+    };
+    form.onsubmit = async (e) => {
+      if (e.submitter?.value === "cancel") { stopCamera(); return; }
+      e.preventDefault();
+      err.textContent = "";
+      if (!part) { err.textContent = "สแกนหรือเลือกอะไหล่ก่อน / Scan or choose a part first"; return; }
+      const id = clean(el("emp").value);
+      if (!id) { err.textContent = "กรุณาใส่รหัสพนักงานผู้เบิก / Enter the employee ID of the person taking it"; el("emp").focus(); return; }
+      if (!person) await showWho();
+      const st = window.JRTL_STAFF;
+      if (!person && st?.ready?.()) { err.textContent = "ไม่พบรหัสพนักงานนี้ / Employee ID not found"; el("emp").focus(); return; }
+      const qty = num(el("qty").value);
+      if (!(qty > 0)) { err.textContent = "จำนวนต้องมากกว่า 0 / Quantity must be more than 0"; return; }
+      if (qty > part.stock) { err.textContent = `สต็อกไม่พอ มี ${fmt(part.stock, 3)} / Not enough stock: ${fmt(part.stock, 3)} left`; return; }
+      const who = person ? `${clean(person.name)} (${clean(person.id)})` : `(${id})`;
+      const btn = form.querySelector('button[value="ok"]'); btn.disabled = true;
+      try {
+        const ans = await call("POST", { action: "moveSparePart", payload: { move: { type: "out", partId: part.id, qty, date: today(), refType: el("refType").value, refNo: el("refNo").value, reason: el("reason").value, note: [clean(el("note").value), "สแกนเบิก / Scan issue"].filter(Boolean).join(" · "), by: who } } });
+        const i = S.parts.findIndex((x) => x.id === ans.part.id); if (i >= 0) S.parts[i] = ans.part;
+        S.moves.push(ans.move); writeCache(); render();
+        scanDialog.keep = { emp: id, refType: el("refType").value, refNo: el("refNo").value };
+        form.querySelector(".sp-scan-done").innerHTML = `<p class="sp-ok">✓ เบิกแล้ว / Issued: <b>${esc(ans.part.code)}</b> × ${fmt(qty, 3)} · ${esc(who)} · คงเหลือ / stock now <b>${fmt(ans.part.stock, 3)}</b> ${esc(ans.part.unit)}</p><button type="button" class="sp-btn sp-good" data-scan-next>📷 สแกนชิ้นถัดไป / Scan the next part</button>`;
+        toast(`เบิก / Issued ${ans.part.code} × ${fmt(qty, 3)} · ${who}`);
+        part = ans.part; el("qty").value = 1; showPart();
+      } catch (ex) { err.textContent = ex.message; }
+      finally { btn.disabled = false; }
+    };
+    if (!d.dataset.scanClose) { d.dataset.scanClose = "1"; d.addEventListener("close", stopCamera); }
+    if (typeof d.showModal === "function") d.showModal(); else d.setAttribute("open", "");
+    showPart(); if (keep.emp) showWho();
+    if (!part) camOn("part");
+  }
+
+  // QR labels for parts: code, name, location and a QR that opens the scan form with the part.
+  async function printLabels(list) {
+    if (!list.length) return;
+    try { await loadScript("vendor/qrcode-generator-1.4.4.js"); } catch (e) { toast(e.message); return; }
+    const svg = (text) => { const q = window.qrcode(0, "M"); q.addData(text, "Byte"); q.make(); return q.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); };
+    printHtml(`<section class="sp-labels">${list.slice(0, 300).map((p) => `<div class="sp-label">${svg(scanLink(p))}<div><b>${esc(p.code)}</b><span>${esc(p.name)}</span>${p.location ? `<small>📍 ${esc(p.location)}</small>` : ""}<small class="hint">สแกนเพื่อเบิก / Scan to issue</small></div></div>`).join("")}</section>`);
+  }
 
   // ---------- start ----------
   window.__JRTL_SPARE_PARTS__ = { csvToParts, status, reorderQty, urgentList };

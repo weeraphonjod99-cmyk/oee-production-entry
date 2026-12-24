@@ -1908,4 +1908,34 @@ Die No. / Part No. / ชื่อชิ้นงาน => Die No. / Part No. / p
 — ไม่ระบุ => None — => 不指定 —
 ไม่ระบุ => None => 不指定
 company logo => 公司标志
+Enter the employee ID of the person taking it => 请输入领用人的工号
+stock now => 现有库存
+stock => 库存
+Quantity must be more than 0 => 数量必须大于 0
+Quantity * => 数量 *
+Save issue, deduct stock => 保存领用，扣减库存
+QR label => 二维码标签
+QR labels for the parts shown, up to 300 => 所显示备件的二维码标签，最多 300 个
+Taken by: employee ID => 领用人：工号
+Part code, or use a barcode scanner => 备件编号，或使用条码扫描枪
+Scan the part's QR label, or type its code => 扫描备件二维码标签，或输入编号
+Scan the next part => 扫描下一个备件
+Scan employee card => 扫描员工卡
+Scan or choose a part first => 请先扫描或选择备件
+Scan to issue => 扫码领用
+Scan issue => 扫码领用
+This part is out of stock => 该备件无库存
+This device cannot open the camera: type the code instead => 此设备无法打开相机：请改为输入编号
+Issued => 已领用
+Open camera => 打开相机
+Employee list not loaded: the ID alone will be saved => 员工名单未加载：仅保存工号
+No part for the scanned code => 扫描的编号没有对应备件
+Camera permission was refused => 相机权限被拒绝
+Print QR labels (@) => 打印二维码标签（@）
+Not enough stock: @ left => 库存不足：剩余 @
+Issued @ × @ => 已领用 @ × @
+Find => 查找
+For => 用于
+Die => 模具
+Every part is above its minimum => 所有备件均高于最低库存
 `;
