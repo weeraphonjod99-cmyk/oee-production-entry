@@ -3,6 +3,12 @@
 //   ภาษาไทย => English => 中文      # = a number
 // A label without Chinese is shown in English, so add a line here for each new label.
 window.__JRTL_LANG_WORDS__ = String.raw`
+Install the orders app => 安装订单跟踪应用
+Install on this device => 安装到本设备
+Scan with a phone to open and install => 用手机扫码打开并安装
+Computer => 电脑
+Open in Chrome or Edge, menu ⋮, then “Install app” => 用 Chrome 或 Edge 打开，点击菜单 ⋮，选择“安装应用”
+Open in Safari, tap Share, then “Add to Home Screen” => 用 Safari 打开，点击分享，选择“添加到主屏幕”
 2-hour monitor => 2小时监控
 Loading… => 加载中…
 Not loaded => 未加载
