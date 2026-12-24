@@ -166,15 +166,16 @@ test("photos are added to Drive, kept when the part is edited, and removed to th
   assert.throws(() => app.saveSparePartPhotos_({ partId: part.id, add: [{ data: "data:image/png;base64,AAAA" }], by: "A" }), /Invalid photo/);
 });
 
-test("an older sheet without the photo column gets the new header", () => {
+test("an older sheet without the photo and limit columns gets the new header", () => {
   const app = backend();
   app.saveSparePart_({ part: punch, by: "A" });
   const sheet = app.sheets["อะไหล่ / Spare parts"];
-  sheet.rows[0] = sheet.rows[0].slice(0, -1);
-  sheet.rows[1] = sheet.rows[1].slice(0, -1);
+  sheet.rows[0] = sheet.rows[0].slice(0, -3);
+  sheet.rows[1] = sheet.rows[1].slice(0, -3);
   const parts = app.getSpareParts_({}).parts;
-  assert.equal(sheet.rows[0].at(-1), "photoIds");
+  assert.deepEqual(sheet.rows[0].slice(-3), ["photoIds", "issueLimit", "limitPeriod"]);
   assert.deepEqual([...parts[0].photoIds], []);
+  assert.equal(parts[0].issueLimit, 0); assert.equal(parts[0].limitPeriod, "day");
 });
 
 test("without Google Drive permission photos are kept in the sheet, read back and removed", () => {
@@ -241,4 +242,31 @@ test("store staff: import adds and updates by ID, skips bad rows, and lists id, 
   assert.equal(b.added, 1); assert.equal(b.updated, 1); assert.equal(b.total, 3);
   const people = JSON.parse(JSON.stringify(g.getSpareStaff_().people));
   assert.deepEqual(people, [{ id: "69144", name: "A2", section: "QC" }, { id: "66029", name: "B", section: "" }, { id: "70001", name: "D", section: "" }]);
+});
+
+test("issue limit: per employee and period, over-limit needs an approver, bulk set and kept on CSV import", () => {
+  const app = backend();
+  const part = app.saveSparePart_({ part: { ...punch, stock: 100, issueLimit: 2, limitPeriod: "day" }, by: "A" });
+  assert.equal(part.issueLimit, 2); assert.equal(part.limitPeriod, "day");
+  const out = (qty, by, date, extra = {}) => app.moveSparePart_({ move: { type: "out", partId: part.id, qty, by, refNo: "D1", date, ...extra } });
+  out(1, "Somchai (10001)", "2026-12-24");
+  out(1, "Somchai (10001)", "2026-12-24");
+  assert.throws(() => out(1, "Somchai (10001)", "2026-12-24"), /Over the issue limit for PN-6X40: 2 per day, already taken 2, 0 left/);
+  out(2, "Other (10002)", "2026-12-24");               // another person has their own limit
+  out(2, "Somchai (10001)", "2026-12-25");             // next day starts again
+  out(5, "Store keeper", "2026-12-24");                // no employee ID: no limit
+  const r = out(1, "Somchai (10001)", "2026-12-25", { approvedBy: "Leader", note: "urgent" });
+  assert.match(r.move.note, /^urgent · .*Over-limit approved by: Leader$/);
+  // week window is Monday to Sunday
+  app.setSpareLimits_({ ids: [part.id], issueLimit: 3, limitPeriod: "week", by: "A" });
+  assert.deepEqual([...app.spareLimitWindow_("2026-12-24", "week")], ["2026-12-21", "2026-12-27"]);
+  assert.deepEqual([...app.spareLimitWindow_("2026-02-10", "month")], ["2026-02-01", "2026-02-28"]);
+  assert.throws(() => out(1, "Somchai (10001)", "2026-12-27"), /3 per week, already taken 5/);
+  out(1, "Somchai (10001)", "2026-12-28");
+  // a CSV import without limit columns keeps the limit
+  app.importSpareParts_({ by: "A", rows: [{ ...punch, name: "Punch renamed" }] });
+  const kept = app.getSpareParts_({}).parts[0];
+  assert.equal(kept.issueLimit, 3); assert.equal(kept.limitPeriod, "week"); assert.equal(kept.name, "Punch renamed");
+  app.setSpareLimits_({ ids: [part.id], issueLimit: 0, by: "A" });
+  assert.equal(app.getSpareParts_({}).parts[0].issueLimit, 0);
 });

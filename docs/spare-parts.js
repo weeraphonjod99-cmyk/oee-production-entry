@@ -58,7 +58,7 @@
 
   const S = { parts: [], moves: [], loaded: false, loading: false, error: "", notReady: false, savedAt: "", tab: "overview",
     q: "", cat: "", st: "", showInactive: false, limit: 300, trackDays: 90, trackView: (() => { try { return localStorage.getItem("jrtl-sp-track-view") || "least"; } catch { return "least"; } })(), hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [],
-    pos: [], po: { sel: new Map(), view: "urgent", q: "", status: "open", check: new Set() } };
+    pos: [], po: { sel: new Map(), view: "urgent", q: "", status: "open", check: new Set() }, stat: { period: "month", anchor: today() } };
   let root = null;
 
   // ---------- data ----------
@@ -134,6 +134,7 @@
         <button type="button" data-tab="stock">คลังอะไหล่ / Stock</button>
         <button type="button" data-tab="po">สั่งซื้อ / Purchase orders</button>
         <button type="button" data-tab="history">ประวัติเข้า-ออก / History</button>
+        <button type="button" data-tab="stat">สถิติผู้เบิก / Top takers</button>
         <button type="button" data-tab="import">นำเข้า-ส่งออก / Import · Export</button>
       </nav>
       <div class="sp-body"></div>
@@ -182,7 +183,7 @@
     const body = root.querySelector(".sp-body");
     const keep = document.activeElement && body.contains(document.activeElement) ? { id: document.activeElement.id, pos: document.activeElement.selectionStart } : null;
     if (!S.loaded && !S.error) body.innerHTML = `<p class="sp-empty">กำลังโหลด… / Loading…</p>`;
-    else body.innerHTML = { overview: viewOverview, stock: viewStock, po: viewPO, history: viewHistory, import: viewImport }[S.tab]();
+    else body.innerHTML = { overview: viewOverview, stock: viewStock, po: viewPO, history: viewHistory, stat: viewStat, import: viewImport }[S.tab]();
     if (keep?.id) { const el = body.querySelector(`#${keep.id}`); if (el) { el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch {} } }
     fillLists();
     updateAlarm();
@@ -284,6 +285,43 @@
   }
   const chip = (p) => { const s = status(p); return `<span class="sp-chip ${s}">${STATUS[s][0]} / ${STATUS[s][1]}</span>`; };
   const chipLamp = (p) => chip(p) + (status(p) === "ok" ? "" : ` ${lamp(p)}`);
+  // ---------- issue limits ----------
+  // A part may allow at most issueLimit per person (employee ID in "name (ID)") per day, week or month.
+  // The backend enforces it; these show what is left before the issue is sent.
+  const PERIODS = { day: ["วัน", "day"], week: ["สัปดาห์", "week"], month: ["เดือน", "month"] };
+  const personOf = (by) => ((/\(([0-9A-Za-z-]{2,20})\)\s*$/.exec(String(by || "")) || [])[1] || "").toUpperCase();
+  function limitWindow(date, period) {
+    if (period === "month") return [date.slice(0, 8) + "01", date.slice(0, 8) + String(new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).getUTCDate()).padStart(2, "0")];
+    if (period === "week") { const back = (new Date(date + "T00:00:00Z").getUTCDay() + 6) % 7, from = addDays(date, -back); return [from, addDays(from, 6)]; }
+    return [date, date];
+  }
+  const hasLimit = (p) => p && p.issueLimit > 0;
+  function limitUsed(p, person, date = today()) {
+    if (!hasLimit(p) || !person) return 0;
+    const [a, b] = limitWindow(date, p.limitPeriod);
+    return S.moves.reduce((n, m) => n + (m.type === "out" && m.partId === p.id && m.date >= a && m.date <= b && personOf(m.by) === String(person).toUpperCase() ? m.qty : 0), 0);
+  }
+  const limitLeft = (p, person, date) => (hasLimit(p) && person ? Math.max(0, Math.round((p.issueLimit - limitUsed(p, person, date)) * 1000) / 1000) : Infinity);
+  const limitTh = (p) => `${fmt(p.issueLimit, 3)} ต่อ${PERIODS[p.limitPeriod]?.[0] || "วัน"}`, limitEn = (p) => `${fmt(p.issueLimit, 3)} per ${PERIODS[p.limitPeriod]?.[1] || "day"}`;
+  const limitText = (p) => (hasLimit(p) ? `${limitTh(p)} / ${limitEn(p)}` : "");
+  const limitChip = (p) => (hasLimit(p) ? `<small class="sp-limit" title="ขีดจำกัดการเบิกต่อคน / Issue limit per person">⛔ ${limitText(p)}</small>` : "");
+  function limitsDialog(list) {
+    const ids = list.map((p) => p.id).slice(0, 5000);
+    openDialog(`<h3>⛔ ขีดจำกัดการเบิกต่อคน / Issue limit per person</h3>
+      <p class="sp-note">ใช้กับ ${fmt(ids.length)} รายการที่แสดงอยู่ในคลังอะไหล่ (กรองด้วยค้นหาหรือหมวดก่อน) / Applies to the ${fmt(ids.length)} parts shown in Stock (filter with search or category first)</p>
+      <div class="sp-fgrid">
+        ${field("เบิกได้สูงสุดต่อคน (0 = ไม่จำกัด) / Most one person may take (0 = no limit)", `<input name="issueLimit" type="number" min="0" step="any" required value="1" autofocus>`)}
+        ${field("ต่อ / Per", `<select name="limitPeriod">${Object.entries(PERIODS).map(([k, [a, b]]) => `<option value="${k}">${a} / ${b}</option>`).join("")}</select>`)}
+      </div>
+      <p class="sp-note">นับตามรหัสพนักงานของผู้เบิก (สแกนเบิก และหน้าเบิกด้วยตนเอง) เกินขีดจำกัดต้องมีผู้อนุมัติในหน้าสแกนเบิก / Counted by the taker's employee ID (scan to issue and the self-service page); going over needs an approver in Scan to issue</p>
+      ${btns("บันทึก / Save")}`, async (form) => {
+      const ans = await call("POST", { action: "setSpareLimits", payload: { ids, issueLimit: num(f(form, "issueLimit")), limitPeriod: f(form, "limitPeriod"), by: by() } });
+      const map = new Map(ans.parts.map((p) => [p.id, p]));
+      S.parts = S.parts.map((p) => map.get(p.id) || p); writeCache();
+      toast(`ตั้งขีดจำกัดแล้ว ${fmt(ans.changed)} รายการ / Limit set on ${fmt(ans.changed)} parts`);
+    });
+  }
+
   function group(list, key) { const m = new Map(); list.forEach((x) => { const k = key(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
 
   // ---------- stock ----------
@@ -304,12 +342,13 @@
         <label class="sp-check"><input type="checkbox" id="sp-inactive" ${S.showInactive ? "checked" : ""}> แสดงที่ปิดใช้ / Show inactive</label>
         <button type="button" class="sp-btn sp-primary" data-act="edit">+ เพิ่มอะไหล่ / Add part</button>
         <button type="button" class="sp-btn" data-act="labels" ${rows.length ? "" : "disabled"} title="ป้าย QR ของรายการที่แสดง สูงสุด 300 / QR labels for the parts shown, up to 300">🏷 พิมพ์ป้าย QR / Print QR labels (${fmt(Math.min(rows.length, 300))})</button>
+        <button type="button" class="sp-btn" data-act="limits" ${rows.length ? "" : "disabled"} title="ขีดจำกัดการเบิกต่อคน ของรายการที่แสดง / Issue limit per person for the parts shown">⛔ ขีดจำกัดการเบิก / Issue limit (${fmt(rows.length)})</button>
       </div>
       <p class="sp-count">${rows.length} รายการ / items · มูลค่า / value ${baht(rows.reduce((s, p) => s + p.stock * p.unitCost, 0))}</p>
       ${rows.length ? `<div class="sp-scroll"><table class="sp-table sp-stock"><thead><tr><th>รหัส / Code</th><th>ชื่อ · สเปค / Name · Spec</th><th>หมวด / Category</th><th>ที่เก็บ / Location</th><th class="n">คงเหลือ / Stock</th><th class="n">ต่ำสุด–สูงสุด / Min–Max</th><th class="n">ราคา / Unit cost</th><th>ใช้กับ / Used for</th><th></th></tr></thead><tbody>
       ${rows.slice(0, S.limit).map((p) => `<tr class="st-${status(p)}${p.active ? "" : " inactive"} sp-click" data-row-id="${esc(p.id)}" title="กดเพื่อแก้ไข / Click to edit">
         <td data-l="รหัส / Code"><b>${esc(p.code)}</b></td>
-        <td data-l="ชื่อ / Name">${photosOf(p).length ? `<img class="sp-thumb" ${imgAttr(photosOf(p)[0], 120)} alt="" loading="lazy">` : ""}${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
+        <td data-l="ชื่อ / Name">${photosOf(p).length ? `<img class="sp-thumb" ${imgAttr(photosOf(p)[0], 120)} alt="" loading="lazy">` : ""}${esc(p.name)}${p.spec ? `<small>${esc(p.spec)}</small>` : ""}${limitChip(p)}${p.active ? "" : `<small class="sp-off">ปิดใช้งาน / Inactive</small>`}</td>
         <td data-l="หมวด / Category"><span class="sp-cat c-${esc(p.category)}">${esc(cat(p.category)[0])}<small>${esc(cat(p.category)[1])}</small></span></td>
         <td data-l="ที่เก็บ / Location">${esc(p.location) || "–"}</td>
         <td class="n" data-l="คงเหลือ / Stock"><b class="sp-qty">${fmt(p.stock, 3)}</b> <small>${esc(p.unit)}</small>${gauge(p)}${chipLamp(p)}</td>
@@ -322,6 +361,79 @@
   function gauge(p) {
     const top = p.maxStock || p.minStock * 2 || p.stock || 1;
     return `<span class="sp-gauge" aria-hidden="true"><i class="${status(p)}" style="width:${Math.min(100, (p.stock / top) * 100)}%"></i>${p.minStock ? `<u style="left:${Math.min(100, (p.minStock / top) * 100)}%"></u>` : ""}</span>`;
+  }
+
+  // ---------- top takers ----------
+  // Who took the most in a day, week (Monday to Sunday), month, quarter or year. The taker is the move's "by":
+  // "name (ID)" from Scan to issue and the self-service page, otherwise the name recorded.
+  const STAT_PERIODS = { day: ["วัน", "Day"], week: ["สัปดาห์", "Week"], month: ["เดือน", "Month"], quarter: ["ไตรมาส", "Quarter"], year: ["ปี", "Year"] };
+  const dmyOf = (d) => d.split("-").reverse().join("/");
+  const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+  function statRange(period, a) {
+    const y = +a.slice(0, 4), m = +a.slice(5, 7);
+    if (period === "day") return [a, a, dmyOf(a)];
+    if (period === "week") { const [f, t] = limitWindow(a, "week"); return [f, t, `${dmyOf(f)} – ${dmyOf(t)}`]; }
+    if (period === "month") return [`${a.slice(0, 7)}-01`, `${a.slice(0, 7)}-${lastDay(y, m)}`, `${String(m).padStart(2, "0")}/${y}`];
+    if (period === "quarter") { const q = Math.floor((m - 1) / 3), m1 = q * 3 + 1, m3 = m1 + 2, mm = (x) => String(x).padStart(2, "0"); return [`${y}-${mm(m1)}-01`, `${y}-${mm(m3)}-${lastDay(y, m3)}`, `Q${q + 1} ${y}`]; }
+    return [`${y}-01-01`, `${y}-12-31`, String(y)];
+  }
+  function statStep(period, a, step) {
+    if (period === "day") return addDays(a, step);
+    if (period === "week") return addDays(a, step * 7);
+    const months = { month: 1, quarter: 3, year: 12 }[period] * step, y = +a.slice(0, 4), m = +a.slice(5, 7) - 1 + months;
+    const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12 + 1;
+    return `${yy}-${String(mm).padStart(2, "0")}-01`;
+  }
+  function takers(from, to) {
+    const map = new Map();
+    S.moves.forEach((m) => {
+      if (m.type !== "out" || m.date < from || m.date > to) return;
+      const id = personOf(m.by), name = clean(String(m.by || "").replace(/\s*\([^()]*\)\s*$/, "")) || clean(m.by) || "–";
+      const key = id || name.toLowerCase();
+      const t = map.get(key) || { id, name, times: 0, qty: 0, value: 0, last: "", parts: new Map() };
+      t.times++; t.qty += m.qty; t.value += m.qty * (m.unitCost || 0); if (m.date > t.last) t.last = m.date;
+      const p = partById(m.partId), x = t.parts.get(m.partId) || { code: m.code, name: m.name, unit: p?.unit || "", qty: 0, times: 0 };
+      x.qty += m.qty; x.times++; t.parts.set(m.partId, x); map.set(key, t);
+    });
+    return [...map.values()].sort((a, b) => b.times - a.times || b.qty - a.qty || a.name.localeCompare(b.name));
+  }
+  function viewStat() {
+    const st = S.stat, [from, to, label] = statRange(st.period, st.anchor), list = takers(from, to);
+    const times = list.reduce((n, t) => n + t.times, 0), qty = list.reduce((n, t) => n + t.qty, 0), value = list.reduce((n, t) => n + t.value, 0);
+    const top = list[0], max = top?.times || 1, oldest = S.moves.reduce((d, m) => (!d || m.date < d ? m.date : d), "");
+    return `
+      <div class="sp-filters">
+        <div class="sp-seg" role="group" aria-label="ช่วงเวลา / Period">${Object.entries(STAT_PERIODS).map(([k, [a, b]]) => `<button type="button" data-act="stat-period" data-period="${k}" aria-pressed="${st.period === k}">${a} / ${b}</button>`).join("")}</div>
+        <span class="sp-row sp-stat-nav"><button type="button" class="sp-btn" data-act="stat-step" data-step="-1" title="ก่อนหน้า / Previous">◀</button><b class="sp-stat-label">${esc(label)}</b><button type="button" class="sp-btn" data-act="stat-step" data-step="1" title="ถัดไป / Next">▶</button><button type="button" class="sp-btn" data-act="stat-today">ปัจจุบัน / Now</button></span>
+        <button type="button" class="sp-btn" data-act="stat-csv" ${list.length ? "" : "disabled"}>⬇ CSV</button>
+      </div>
+      <div class="sp-tiles sp-stat-kpis">
+        <div class="sp-tile"><span>เบิกทั้งหมด / Issues</span><b>${fmt(times)} <small>ครั้ง / times</small></b></div>
+        <div class="sp-tile"><span>ผู้เบิก / People</span><b>${fmt(list.length)} <small>คน / people</small></b></div>
+        <div class="sp-tile"><span>จำนวนรวม / Total qty</span><b>${fmt(qty, 3)}</b></div>
+        <div class="sp-tile"><span>มูลค่า / Value</span><b>${baht(value)}</b></div>
+        <div class="sp-tile"><span>เบิกมากที่สุด / Top taker</span><b class="sp-tk-top">${top ? `${esc(top.name)}${top.id ? ` <small>${esc(top.id)}</small>` : ""}` : "–"}</b></div>
+      </div>
+      ${oldest && from < oldest ? `<p class="sp-note">ข้อมูลที่โหลดเริ่มที่ / Loaded data starts on ${dmyOf(oldest)}</p>` : ""}
+      ${list.length ? `<section class="sp-card"><h3>อันดับผู้เบิก / Ranking <small>${esc(label)} · กดชื่อเพื่อดูรายการ / Click a name for the parts</small></h3>
+        <ol class="sp-takers">${list.slice(0, 100).map((t, i) => `<li><details><summary>
+          <span class="sp-rk${i < 3 ? ` top${i + 1}` : ""}">${i + 1}</span>
+          <span class="sp-tk-name"><b>${esc(t.name)}</b>${t.id ? ` <small>${esc(t.id)}</small>` : ""}<small>ล่าสุด / last ${dmyOf(t.last)}</small></span>
+          <span class="sp-tk-bar" aria-hidden="true"><i style="width:${Math.max(2, (t.times / max) * 100)}%"></i></span>
+          <span class="sp-tk-n"><b>${fmt(t.times)}</b> <small>ครั้ง / times</small></span>
+          <span class="sp-tk-n"><b>${fmt(t.qty, 3)}</b> <small>ชิ้น / qty</small></span>
+          <span class="sp-tk-n"><b>${fmt(t.parts.size)}</b> <small>รายการ / items</small></span>
+        </summary>
+        <table class="sp-table sp-tk-parts"><thead><tr><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">ครั้ง / Times</th><th class="n">จำนวน / Qty</th></tr></thead><tbody>
+        ${[...t.parts.values()].sort((a, b) => b.qty - a.qty).map((x) => `<tr><td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td class="n">${fmt(x.times)}</td><td class="n">${fmt(x.qty, 3)} <small>${esc(x.unit)}</small></td></tr>`).join("")}
+        </tbody></table></details></li>`).join("")}</ol>
+        ${list.length > 100 ? `<p class="sp-more">แสดง 100 อันดับแรก จาก ${fmt(list.length)} คน (ดูทั้งหมดใน CSV) / Showing the top 100 of ${fmt(list.length)} people (all in the CSV)</p>` : ""}</section>`
+        : `<p class="sp-empty">ไม่มีการเบิกในช่วงนี้ / No issues in this period</p>`}`;
+  }
+  function statCsv() {
+    const [from, to] = statRange(S.stat.period, S.stat.anchor);
+    download(`spare-part-takers-${from}-${to}.csv`, [["อันดับ / rank", "ชื่อ / name", "รหัสพนักงาน / employee ID", "ครั้ง / times", "จำนวน / qty", "รายการ / items", "มูลค่า / value", "ล่าสุด / last", "อะไหล่ที่เบิก / parts taken"],
+      ...takers(from, to).map((t, i) => [i + 1, t.name, t.id, t.times, t.qty, t.parts.size, t.value, t.last, [...t.parts.values()].map((x) => `${x.code} × ${x.qty}`).join("; ")])]);
   }
 
   // ---------- history ----------
@@ -443,6 +555,7 @@
       ${p ? field("คงเหลือ / Stock", `<input value="${fmt(p.stock, 3)} (เปลี่ยนด้วย รับ/เบิก/นับ / change with In/Out/Count)" disabled>`) : field("สต็อกเริ่มต้น / Opening stock", `<input name="stock" type="number" min="0" step="any" value="0">`)}
       ${field("จุดสั่งซื้อ (ต่ำสุด) / Reorder point (min)", `<input name="minStock" type="number" min="0" step="any" value="${v("minStock", 0)}">`)}
       ${field("สต็อกสูงสุด / Max stock", `<input name="maxStock" type="number" min="0" step="any" value="${v("maxStock", 0)}">`)}
+      ${field("ขีดจำกัดการเบิกต่อคน (0 = ไม่จำกัด) / Issue limit per person (0 = none)", `<span class="sp-row"><input name="issueLimit" type="number" min="0" step="any" value="${v("issueLimit", 0)}"><select name="limitPeriod" aria-label="ต่อ / Per">${Object.entries(PERIODS).map(([k, [a, b]]) => `<option value="${k}" ${(p?.limitPeriod || "day") === k ? "selected" : ""}>ต่อ${a} / per ${b}</option>`).join("")}</select></span>`)}
       ${field("ราคาต่อหน่วย (บาท) / Unit cost (THB)", `<input name="unitCost" type="number" min="0" step="any" value="${v("unitCost", 0)}">`)}
       ${field("ผู้ขาย / Supplier", `<input name="supplier" list="sp-dl-supplier" maxlength="120" value="${v("supplier")}">`)}
       ${field("ระยะรอของ (วัน) / Lead time (days)", `<input name="leadDays" type="number" min="0" step="1" value="${v("leadDays", 0)}">`)}
@@ -452,6 +565,7 @@
       ${p ? `<label class="sp-check wide"><input type="checkbox" name="inactive" ${p.active ? "" : "checked"}> ปิดใช้งาน (ไม่ใช้แล้ว) / Inactive (no longer used)</label>` : ""}
       </div>${btns("บันทึก / Save")}`, async (form) => {
       const part = Object.fromEntries(FIELDS.map((k) => [k, f(form, k)]));
+      part.issueLimit = f(form, "issueLimit"); part.limitPeriod = f(form, "limitPeriod");
       if (p) { part.id = p.id; part.active = !form.elements.inactive.checked; }
       const ans = await call("POST", { action: "saveSparePart", payload: { part, by: by() } });
       const i = S.parts.findIndex((x) => x.id === ans.part.id);
@@ -668,6 +782,11 @@
       case "alarm": alarmDialog(); break;
       case "scan": scanDialog(); break;
       case "self-poster": selfPoster(); break;
+      case "limits": limitsDialog(stockRows()); break;
+      case "stat-period": S.stat.period = b.dataset.period; render(); break;
+      case "stat-step": S.stat.anchor = statStep(S.stat.period, S.stat.anchor, Number(b.dataset.step)); render(); break;
+      case "stat-today": S.stat.anchor = today(); render(); break;
+      case "stat-csv": statCsv(); break;
       case "labels": printLabels(b.dataset.id ? [partById(b.dataset.id)].filter(Boolean) : stockRows()); break;
       case "po-view": S.po.view = b.dataset.view; render(); break;
       case "po-status-view": S.po.status = b.dataset.st; render(); break;
@@ -1066,6 +1185,7 @@
           ${field("เลขแม่พิมพ์ / เครื่อง / Die or machine no. *", `<input name="refNo" list="sp-dl-die" maxlength="120" required value="${esc(keep.refNo)}">`)}
           ${field("เหตุผล / Reason", `<select name="reason">${REASONS.out.map((r) => `<option>${esc(r)}</option>`).join("")}</select>`)}
           ${field("หมายเหตุ / Note", `<input name="note" maxlength="1000">`, true)}
+          <label class="sp-f wide sp-approve" hidden><span>ผู้อนุมัติเกินขีดจำกัด (หัวหน้า) / Over-limit approved by (leader) *</span><input name="approvedBy" maxlength="120" autocomplete="off"></label>
         </div>
       </div>
       <div class="sp-dbtns"><button type="submit" value="cancel" class="sp-btn" formnovalidate>ปิด / Close</button><button type="submit" value="ok" class="sp-btn sp-primary">✓ บันทึกเบิก ตัดสต็อก / Save issue, deduct stock</button></div>
@@ -1077,7 +1197,8 @@
       form.querySelector('button[value="ok"]').disabled = !part;
       if (!part) { box.innerHTML = ""; return; }
       el("code").value = part.code;
-      box.innerHTML = `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.code)}</b> · ${esc(part.name)}<br>คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}`;
+      box.innerHTML = `${photosOf(part).length ? `<img class="sp-thumb lg" ${imgAttr(photosOf(part)[0], 200)} alt="">` : ""}<b>${esc(part.code)}</b> · ${esc(part.name)}<br>คงเหลือ / stock <b>${fmt(part.stock, 3)}</b> ${esc(part.unit)} ${chip(part)}${part.location ? ` · 📍 ${esc(part.location)}` : ""}${limitChip(part)}`;
+      form.querySelector(".sp-approve").hidden = true; el("approvedBy").value = "";
       if (!el("refNo").value && part.usedFor) el("refNo").value = part.usedFor.split(/[,;]/)[0].trim();
       if (part.stock <= 0) err.textContent = "อะไหล่นี้หมดสต็อก เบิกไม่ได้ / This part is out of stock";
       else err.textContent = "";
@@ -1136,17 +1257,24 @@
       const qty = num(el("qty").value);
       if (!(qty > 0)) { err.textContent = "จำนวนต้องมากกว่า 0 / Quantity must be more than 0"; return; }
       if (qty > part.stock) { err.textContent = `สต็อกไม่พอ มี ${fmt(part.stock, 3)} / Not enough stock: ${fmt(part.stock, 3)} left`; return; }
+      const left = limitLeft(part, person ? person.id : id);
+      const approvedBy = clean(el("approvedBy").value);
+      if (qty > left && !approvedBy) {
+        form.querySelector(".sp-approve").hidden = false; el("approvedBy").focus();
+        err.textContent = `เกินขีดจำกัดการเบิก ${limitTh(part)} เบิกได้อีก ${fmt(left, 3)} ใส่ชื่อผู้อนุมัติเพื่อเบิกเกิน / Over the issue limit of ${limitEn(part)}: ${fmt(left, 3)} left. Enter an approver to go over it`;
+        return;
+      }
       const who = person ? `${clean(person.name)} (${clean(person.id)})` : `(${id})`;
       const btn = form.querySelector('button[value="ok"]'); btn.disabled = true;
       try {
-        const ans = await call("POST", { action: "moveSparePart", payload: { move: { type: "out", partId: part.id, qty, date: today(), refType: el("refType").value, refNo: el("refNo").value, reason: el("reason").value, note: [clean(el("note").value), "สแกนเบิก / Scan issue"].filter(Boolean).join(" · "), by: who } } });
+        const ans = await call("POST", { action: "moveSparePart", payload: { move: { type: "out", partId: part.id, qty, date: today(), refType: el("refType").value, refNo: el("refNo").value, reason: el("reason").value, note: [clean(el("note").value), "สแกนเบิก / Scan issue"].filter(Boolean).join(" · "), by: who, approvedBy } } });
         const i = S.parts.findIndex((x) => x.id === ans.part.id); if (i >= 0) S.parts[i] = ans.part;
         S.moves.push(ans.move); writeCache(); render();
         scanDialog.keep = { emp: id, refType: el("refType").value, refNo: el("refNo").value };
         form.querySelector(".sp-scan-done").innerHTML = `<p class="sp-ok">✓ เบิกแล้ว / Issued: <b>${esc(ans.part.code)}</b> × ${fmt(qty, 3)} · ${esc(who)} · คงเหลือ / stock now <b>${fmt(ans.part.stock, 3)}</b> ${esc(ans.part.unit)}</p><button type="button" class="sp-btn sp-good" data-scan-next>📷 สแกนชิ้นถัดไป / Scan the next part</button>`;
         toast(`เบิก / Issued ${ans.part.code} × ${fmt(qty, 3)} · ${who}`);
         part = ans.part; el("qty").value = 1; showPart();
-      } catch (ex) { err.textContent = ex.message; }
+      } catch (ex) { err.textContent = ex.message; if (/issue limit/.test(ex.message)) { form.querySelector(".sp-approve").hidden = false; el("approvedBy").focus(); } }
       finally { btn.disabled = false; }
     };
     if (!d.dataset.scanClose) { d.dataset.scanClose = "1"; d.addEventListener("close", stopCamera); }
@@ -1209,9 +1337,15 @@
     if (q) list = active().filter((p) => `${p.code} ${p.name} ${p.spec} ${p.usedFor} ${p.location}`.toUpperCase().includes(q)).slice(0, 60);
     else list = [...use.entries()].sort((a, b) => b[1].times - a[1].times).map(([id]) => partById(id)).filter((p) => p?.active).slice(0, 24);
     const inBasket = (id) => SF.basket.get(id)?.qty || 0;
+    const takeBtn = (p) => {
+      if (p.stock <= 0) return `<span class="sp-chip out">หมด / Out</span>`;
+      if (selfCap(p) <= 0 && !inBasket(p.id)) return `<span class="sp-chip out" title="${esc(limitText(p))}">ครบขีดจำกัด / Limit reached</span>`;
+      return `<button type="button" class="sp-btn sp-primary" data-sf="add" data-id="${esc(p.id)}" ${inBasket(p.id) >= selfCap(p) ? "disabled" : ""}>${inBasket(p.id) ? `✓ ${fmt(inBasket(p.id), 3)} · +1` : "+ เบิก / Take"}</button>`;
+    };
+    const leftText = (p) => (hasLimit(p) ? `<small class="sp-limit">⛔ ${limitText(p)} · เบิกได้อีก / left <b>${fmt(Math.max(0, limitLeft(p, SF.who.id)), 3)}</b></small>` : "");
     const card = (p) => `<article class="sp-self-item${p.stock <= 0 ? " empty" : ""}">${photosOf(p).length ? `<img class="sp-self-ph" ${imgAttr(photosOf(p)[0], 240)} alt="">` : `<span class="sp-self-ph none">⚙</span>`}
-        <div><b>${esc(p.code)}</b><span>${esc(p.name)}</span><small>${esc(p.spec)}${p.location ? ` · 📍 ${esc(p.location)}` : ""}</small><small>คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)}</small></div>
-        ${p.stock > 0 ? `<button type="button" class="sp-btn sp-primary" data-sf="add" data-id="${esc(p.id)}">${inBasket(p.id) ? `✓ ${fmt(inBasket(p.id), 3)} · +1` : "+ เบิก / Take"}</button>` : `<span class="sp-chip out">หมด / Out</span>`}</article>`;
+        <div><b>${esc(p.code)}</b><span>${esc(p.name)}</span><small>${esc(p.spec)}${p.location ? ` · 📍 ${esc(p.location)}` : ""}</small><small>คงเหลือ / stock <b>${fmt(p.stock, 3)}</b> ${esc(p.unit)}</small>${leftText(p)}</div>
+        ${takeBtn(p)}</article>`;
     const lines = [...SF.basket.entries()].map(([id, l]) => ({ p: partById(id), ...l })).filter((l) => l.p);
     return `<section class="sp-card"><h3>2 · ค้นหาอะไหล่ที่ต้องการ / Find the parts you need</h3>
         <div class="sp-cam"><video muted playsinline></video><span class="sp-cam-frame"></span></div>
@@ -1219,7 +1353,7 @@
         <p class="sp-note">${q ? `พบ / Found ${fmt(list.length)}${list.length === 60 ? "+" : ""}` : "ที่เบิกบ่อย / Often taken"}</p>
         ${list.length ? `<div class="sp-self-grid">${list.map(card).join("")}</div>` : `<p class="sp-empty">${q ? "ไม่พบ ลองคำอื่น / Nothing found: try another word" : "พิมพ์เพื่อค้นหา / Type to search"}</p>`}</section>
       <section class="sp-card sp-self-basket"><h3>3 · รายการที่จะเบิก / Your basket <small>${fmt(lines.length)} รายการ / items</small></h3>
-        ${lines.length ? `<ul>${lines.map((l) => `<li><span><b>${esc(l.p.code)}</b> ${esc(l.p.name)}<small>มี / in stock ${fmt(l.p.stock, 3)} ${esc(l.p.unit)}</small></span><span class="sp-qtybox"><button type="button" class="sp-btn" data-sf="minus" data-id="${esc(l.p.id)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-sf-qty="${esc(l.p.id)}" value="${l.qty}"><button type="button" class="sp-btn" data-sf="plus" data-id="${esc(l.p.id)}">+</button></span><button type="button" class="sp-btn sm" data-sf="del" data-id="${esc(l.p.id)}" title="เอาออก / Remove">✕</button></li>`).join("")}</ul>
+        ${lines.length ? `<ul>${lines.map((l) => `<li><span><b>${esc(l.p.code)}</b> ${esc(l.p.name)}<small>มี / in stock ${fmt(l.p.stock, 3)} ${esc(l.p.unit)}</small>${leftText(l.p)}</span><span class="sp-qtybox"><button type="button" class="sp-btn" data-sf="minus" data-id="${esc(l.p.id)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-sf-qty="${esc(l.p.id)}" value="${l.qty}"><button type="button" class="sp-btn" data-sf="plus" data-id="${esc(l.p.id)}">+</button></span><button type="button" class="sp-btn sm" data-sf="del" data-id="${esc(l.p.id)}" title="เอาออก / Remove">✕</button></li>`).join("")}</ul>
         <div class="sp-fgrid">
           ${field("ใช้กับ / For", `<select id="sf-reftype">${Object.entries(REF).map(([k, [a, b]]) => `<option value="${k}" ${k === SF.refType ? "selected" : ""}>${a} / ${b}</option>`).join("")}</select>`)}
           ${field("เลขแม่พิมพ์ / เครื่อง / Die or machine no. *", `<input id="sf-refno" list="${SF.refType === "machine" ? "sp-dl-machine" : "sp-dl-die"}" maxlength="120" value="${esc(SF.refNo)}">`)}
@@ -1240,10 +1374,12 @@
     SF.done = null; selfTouch(); render();
     root.querySelector("#sf-q")?.focus();
   }
+  // Most this person may take of a part now: the stock, and what their issue limit leaves.
+  const selfCap = (p) => Math.max(0, Math.min(p.stock, limitLeft(p, SF.who?.id)));
   function selfAdd(p, n = 1) {
     if (!p || p.stock <= 0) return;
     const l = SF.basket.get(p.id) || { qty: 0 };
-    l.qty = Math.min(p.stock, (l.qty || 0) + n);
+    l.qty = Math.min(selfCap(p), (l.qty || 0) + n);
     if (l.qty <= 0) SF.basket.delete(p.id); else SF.basket.set(p.id, l);
     if (!SF.refNo && p.usedFor) SF.refNo = p.usedFor.split(/[,;]/)[0].trim();
   }
@@ -1254,6 +1390,8 @@
     if (!clean(SF.refNo)) { SF.err = "กรุณาใส่เลขแม่พิมพ์หรือเครื่อง / Enter the die or machine number"; render(); root.querySelector("#sf-refno")?.focus(); return; }
     const over = lines.find((l) => l.qty > l.p.stock);
     if (over) { SF.err = `สต็อกไม่พอ / Not enough stock: ${over.p.code} (${fmt(over.p.stock, 3)})`; render(); return; }
+    const capped = lines.find((l) => l.qty > selfCap(l.p));
+    if (capped) { SF.err = `เกินขีดจำกัดการเบิก ${capped.p.code} (${limitTh(capped.p)}) / Over the issue limit: ${capped.p.code} (${limitEn(capped.p)})`; render(); return; }
     SF.busy = true; render();
     const who = `${SF.who.name} (${SF.who.id})`, done = [];
     for (const l of lines) {
@@ -1299,7 +1437,7 @@
     if (t.id === "sf-reftype") { SF.refType = t.value; root.querySelector("#sf-refno")?.setAttribute("list", t.value === "machine" ? "sp-dl-machine" : "sp-dl-die"); return; }
     if (t.id === "sf-refno") { SF.refNo = t.value; return; }
     if (t.id === "sf-reason") { SF.reason = t.value; return; }
-    if (t.dataset.sfQty && e.type === "change") { const p = partById(t.dataset.sfQty); const v = Math.max(0, Math.min(p?.stock || 0, num(t.value))); if (v > 0) SF.basket.set(t.dataset.sfQty, { qty: v }); else SF.basket.delete(t.dataset.sfQty); render(); }
+    if (t.dataset.sfQty && e.type === "change") { const p = partById(t.dataset.sfQty); const v = Math.max(0, Math.min(p ? selfCap(p) : 0, num(t.value))); if (v > 0) SF.basket.set(t.dataset.sfQty, { qty: v }); else SF.basket.delete(t.dataset.sfQty); render(); }
   }
   // Poster for the store counter: a big QR to the self-service page.
   async function selfPoster() {

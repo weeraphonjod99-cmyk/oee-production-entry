@@ -342,3 +342,33 @@ body.sp-is-app .sp-back { display: none; }
 .sp-poster ol { display: table; text-align: left; font-size: 18px; line-height: 1.8; margin: 16px auto; }
 .sp-poster .url { font-size: 11px; color: #555; }
 @media (max-width: 600px) { .sp-self-basket { max-height: 42vh; overflow: auto; overscroll-behavior: contain; padding-top: 10px; } .sp-self-grid { grid-template-columns: 1fr; } .sp-self-basket li { grid-template-columns: 1fr auto; } .sp-self-basket li > span:first-child { grid-column: 1 / -1; } }
+
+/* Issue limits */
+.sp-limit { display: block; color: #9a3412; font-size: 12px; font-weight: 700; }
+.sp-approve span { color: #9a3412; }
+.sp-approve input { border-color: #f59e0b; background: #fffbeb; }
+
+/* Top takers */
+.sp-stat-nav { align-items: center; gap: 6px; }
+.sp-stat-label { min-width: 150px; text-align: center; font-size: 16px; color: var(--sp-navy); }
+.sp-stat-kpis .sp-tile small { font-size: 12px; font-weight: 600; color: var(--sp-muted); }
+.sp-tk-top { font-size: 17px !important; line-height: 1.25; }
+.sp-takers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sp-takers details { border: 1px solid var(--sp-line); border-radius: 11px; background: #fff; }
+.sp-takers details[open] { border-color: #bef264; box-shadow: 0 2px 10px rgba(54, 83, 20, .08); }
+.sp-takers summary { display: grid; grid-template-columns: 36px minmax(160px, 1.3fr) minmax(80px, 2fr) repeat(3, minmax(70px, auto)); gap: 12px; align-items: center; padding: 9px 12px; cursor: pointer; list-style: none; }
+.sp-takers summary::-webkit-details-marker { display: none; }
+.sp-rk { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #eef3f8; font-weight: 800; color: var(--sp-navy); }
+.sp-rk.top1 { background: #facc15; color: #422006; } .sp-rk.top2 { background: #d1d5db; color: #1f2937; } .sp-rk.top3 { background: #f59e0b; color: #fff; }
+.sp-tk-name { display: flex; flex-direction: column; min-width: 0; }
+.sp-tk-name small { color: var(--sp-muted); font-size: 12px; }
+.sp-tk-bar { height: 10px; border-radius: 5px; background: #f1f5f9; overflow: hidden; }
+.sp-tk-bar i { display: block; height: 100%; border-radius: 5px; background: #65a30d; }
+.sp-tk-n { text-align: right; white-space: nowrap; }
+.sp-tk-n small { color: var(--sp-muted); font-size: 11px; }
+.sp-tk-parts { margin: 0 12px 12px; width: calc(100% - 24px); }
+@media (max-width: 700px) {
+  .sp-takers summary { grid-template-columns: 32px 1fr auto; }
+  .sp-tk-bar { grid-column: 2 / -1; grid-row: 2; }
+  .sp-tk-n:nth-of-type(n+5) { display: none; }
+}

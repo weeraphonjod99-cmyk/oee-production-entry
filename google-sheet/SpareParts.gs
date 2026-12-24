@@ -21,7 +21,10 @@ const SPARE_MOVE_SHEET_ = "อะไหล่เข้า-ออก / Spare part
 const SPARE_PART_HEADERS_ = [
   "id", "code", "name", "category", "spec", "unit", "location", "stock", "minStock", "maxStock",
   "unitCost", "supplier", "leadDays", "usedFor", "note", "active", "createdAt", "updatedAt", "updatedBy", "photoIds",
+  "issueLimit", "limitPeriod",
 ];
+// Issue limit: at most issueLimit per person (employee ID in the move's "name (ID)") in one day, week or month.
+const SPARE_LIMIT_PERIODS_ = ["day", "week", "month"];
 const SPARE_MOVE_HEADERS_ = [
   "id", "at", "date", "type", "partId", "code", "name", "qty", "stockBefore", "stockAfter",
   "refType", "refNo", "reason", "by", "note", "unitCost",
@@ -82,6 +85,7 @@ function sparePartOut_(r) {
     unitCost: Number(r.unitCost || 0), supplier: r.supplier, leadDays: Number(r.leadDays || 0), usedFor: r.usedFor,
     note: r.note, active: r.active !== "false", createdAt: r.createdAt, updatedAt: r.updatedAt, updatedBy: r.updatedBy,
     photoIds: String(r.photoIds || "").split("\n").filter(String),
+    issueLimit: Number(r.issueLimit || 0), limitPeriod: SPARE_LIMIT_PERIODS_.indexOf(String(r.limitPeriod)) >= 0 ? String(r.limitPeriod) : "day",
   };
 }
 function spareMoveOut_(r) {
@@ -121,6 +125,9 @@ function spareCleanPart_(p, old) {
     leadDays: spareNum_(p.leadDays, "ระยะเวลาสั่งซื้อ / Lead time"), usedFor: spareText_(p.usedFor, 500),
     note: spareText_(p.note, 1000), active: p.active === false || p.active === "false" ? "false" : "true",
     stock: old ? Number(old.stock || 0) : spareNum_(p.stock, "สต็อกเริ่มต้น / Opening stock"),
+    // Not sent (CSV import, older pages): keep what the part had.
+    issueLimit: p.issueLimit == null || p.issueLimit === "" ? Number(old && old.issueLimit || 0) : spareNum_(p.issueLimit, "ขีดจำกัดการเบิก / Issue limit"),
+    limitPeriod: SPARE_LIMIT_PERIODS_.indexOf(String(p.limitPeriod)) >= 0 ? String(p.limitPeriod) : (old && SPARE_LIMIT_PERIODS_.indexOf(String(old.limitPeriod)) >= 0 ? String(old.limitPeriod) : "day"),
   };
 }
 
@@ -342,6 +349,15 @@ function moveSparePart_(payload) {
     if (type === "count") after = qty;
     after = Math.round(after * 1000) / 1000;
     const now = spareNow_();
+    let note = spareText_(m.note, 1000);
+    if (type === "out") {
+      const over = spareLimitCheck_(part, by, date || now.slice(0, 10), qty);
+      if (over) {
+        const approvedBy = spareText_(m.approvedBy, 120);
+        if (!approvedBy) throw new Error(over.message);
+        note = spareText_((note ? note + " · " : "") + "อนุมัติเกินขีดจำกัดโดย / Over-limit approved by: " + approvedBy, 1000);
+      }
+    }
     let unitCost = Number(part.unitCost || 0);
     if (type === "in" && String(m.unitCost == null ? "" : m.unitCost).trim() !== "") {
       unitCost = spareNum_(m.unitCost, "ราคาต่อหน่วย / Unit cost");
@@ -355,7 +371,7 @@ function moveSparePart_(payload) {
       id: spareId_(), at: now, date: date || now.slice(0, 10), type: type, partId: part.id, code: part.code, name: part.name,
       qty: type === "count" ? Math.round((after - before) * 1000) / 1000 : qty, stockBefore: before, stockAfter: after,
       refType: type === "out" ? refType : "", refNo: type === "out" ? refNo : spareText_(m.refNo, 120),
-      reason: spareText_(m.reason, 200), by: by, note: spareText_(m.note, 1000), unitCost: unitCost,
+      reason: spareText_(m.reason, 200), by: by, note: note, unitCost: unitCost,
     };
     spareAppendMove_(spareMoveSheet_(), move);
     return { part: sparePartOut_(part), move: spareMoveOut_(move) };
@@ -634,5 +650,70 @@ function importSpareStaff_(payload) {
       sheet.getRange(2, 1, rows.length, SPARE_STAFF_HEADERS_.length).setValues(spareRowsOf_(rows, SPARE_STAFF_HEADERS_));
     }
     return { added: added, updated: updated, skipped: skipped, total: rows.length };
+  });
+}
+
+// ---------- issue limits ----------
+// Employee ID of a move's "by" ("name (ID)"), or "" when the move names no employee (then no limit applies).
+function spareLimitPerson_(by) {
+  const m = /\(([0-9A-Za-z-]{2,20})\)\s*$/.exec(String(by || ""));
+  return m ? m[1].toUpperCase() : "";
+}
+// First and last date (yyyy-MM-dd) of the day, the Monday-to-Sunday week or the month holding `date`.
+function spareLimitWindow_(date, period) {
+  if (period === "month") {
+    const y = +date.slice(0, 4), mo = +date.slice(5, 7);
+    const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    return [date.slice(0, 8) + "01", date.slice(0, 8) + String(last).padStart(2, "0")];
+  }
+  if (period === "week") {
+    const d = new Date(date + "T00:00:00Z"), back = (d.getUTCDay() + 6) % 7;
+    const from = new Date(d.getTime() - back * 86400000), to = new Date(from.getTime() + 6 * 86400000);
+    return [from.toISOString().slice(0, 10), to.toISOString().slice(0, 10)];
+  }
+  return [date, date];
+}
+const SPARE_PERIOD_WORDS_ = { day: ["วัน", "day"], week: ["สัปดาห์", "week"], month: ["เดือน", "month"] };
+// null when the issue fits the part's limit, else { limit, used, left, message }.
+function spareLimitCheck_(part, by, date, qty) {
+  const limit = Number(part.issueLimit || 0), person = spareLimitPerson_(by);
+  if (!(limit > 0) || !person) return null;
+  const period = SPARE_LIMIT_PERIODS_.indexOf(String(part.limitPeriod)) >= 0 ? String(part.limitPeriod) : "day";
+  const win = spareLimitWindow_(date, period);
+  let used = 0;
+  spareRows_(spareMoveSheet_(), SPARE_MOVE_HEADERS_).forEach(function(m) {
+    if (m.type === "out" && m.partId === part.id && m.date >= win[0] && m.date <= win[1] && spareLimitPerson_(m.by) === person) used += Number(m.qty || 0);
+  });
+  used = Math.round(used * 1000) / 1000;
+  if (used + qty <= limit + 1e-9) return null;
+  const left = Math.max(0, Math.round((limit - used) * 1000) / 1000), w = SPARE_PERIOD_WORDS_[period];
+  return { limit: limit, used: used, left: left,
+    message: "เกินขีดจำกัดการเบิก " + part.code + ": " + limit + " ต่อ" + w[0] + " เบิกไปแล้ว " + used + " เบิกได้อีก " + left +
+      " / Over the issue limit for " + part.code + ": " + limit + " per " + w[1] + ", already taken " + used + ", " + left + " left" };
+}
+
+// Same limit for many parts at once (the parts shown in Stock). issueLimit 0 removes the limit.
+function setSpareLimits_(payload) {
+  payload = payload || {};
+  const by = spareText_(payload.by, 120);
+  if (!by) throw new Error("กรุณาใส่ชื่อผู้บันทึก / Your name is required");
+  const ids = Array.isArray(payload.ids) ? payload.ids.map(String) : [];
+  if (!ids.length) throw new Error("ไม่มีรายการ / No parts chosen");
+  if (ids.length > 5000) throw new Error("ครั้งละไม่เกิน 5000 รายการ / At most 5000 parts at a time");
+  const limit = spareNum_(payload.issueLimit, "ขีดจำกัดการเบิก / Issue limit");
+  const period = SPARE_LIMIT_PERIODS_.indexOf(String(payload.limitPeriod)) >= 0 ? String(payload.limitPeriod) : "day";
+  return spareWithLock_(function() {
+    const sheet = sparePartSheet_();
+    const rows = spareRows_(sheet, SPARE_PART_HEADERS_);
+    const want = {};
+    ids.forEach(function(id) { want[id] = true; });
+    const now = spareNow_();
+    let changed = 0;
+    rows.forEach(function(r) {
+      if (!want[r.id]) return;
+      r.issueLimit = limit; r.limitPeriod = period; r.updatedAt = now; r.updatedBy = by; changed++;
+    });
+    if (rows.length) sheet.getRange(2, 1, rows.length, SPARE_PART_HEADERS_.length).setValues(spareRowsOf_(rows, SPARE_PART_HEADERS_));
+    return { changed: changed, parts: rows.filter(function(r) { return want[r.id]; }).map(sparePartOut_) };
   });
 }
