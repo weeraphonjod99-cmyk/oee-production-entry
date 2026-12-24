@@ -8,8 +8,8 @@
   "lang": "th",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f2f6ee",
-  "theme_color": "#3f6212",
+  "background_color": "#eef6fd",
+  "theme_color": "#2b7fd6",
   "icons": [
     {
       "src": "spare-parts-icon-192.png",
