@@ -58,7 +58,7 @@
 
   const S = { parts: [], moves: [], loaded: false, loading: false, error: "", notReady: false, savedAt: "", tab: "overview",
     q: "", cat: "", st: "", showInactive: false, limit: 300, trackDays: 90, trackView: (() => { try { return localStorage.getItem("jrtl-sp-track-view") || "least"; } catch { return "least"; } })(), hq: "", htype: "", hfrom: addDays(today(), -30), hto: today(), dies: [], machines: [],
-    pos: [], po: { sel: new Map(), view: "urgent", q: "", status: "open", check: new Set() }, stat: { period: "month", anchor: today() } };
+    pos: [], po: { sel: new Map(), view: "urgent", q: "", status: "open", check: new Set() }, stat: { period: "month", anchor: today(), q: "" } };
   let root = null;
 
   // ---------- data ----------
@@ -384,13 +384,28 @@
     const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12 + 1;
     return `${yy}-${String(mm).padStart(2, "0")}-01`;
   }
+  // The taker of a move: "name (ID)", or "ID name" as typed in Recorded by. The same ID is one person whatever
+  // the spelling of the name; the name shown is the one written most often.
+  function takerOf(by) {
+    const text = clean(by);
+    let id = personOf(text), name = clean(text.replace(/\s*\([^()]*\)\s*$/, ""));
+    const lead = /^([0-9]{4,6})\s+(.+)$/.exec(name);
+    if (!id && lead) { id = lead[1]; name = clean(lead[2]); }
+    return { id, name: name || text || "–" };
+  }
+  const statMatch = (m, q) => { if (!q) return true; const t = takerOf(m.by); return [t.name, t.id, m.code, m.name, m.refNo, m.note].join(" ").toLowerCase().includes(q); };
+  function statMoves(from, to) {
+    const q = clean(S.stat.q).toLowerCase();
+    return S.moves.filter((m) => m.type === "out" && m.date >= from && m.date <= to && statMatch(m, q));
+  }
   function takers(from, to) {
     const map = new Map();
-    S.moves.forEach((m) => {
-      if (m.type !== "out" || m.date < from || m.date > to) return;
-      const id = personOf(m.by), name = clean(String(m.by || "").replace(/\s*\([^()]*\)\s*$/, "")) || clean(m.by) || "–";
+    statMoves(from, to).forEach((m) => {
+      const { id, name } = takerOf(m.by);
       const key = id || name.toLowerCase();
-      const t = map.get(key) || { id, name, times: 0, qty: 0, value: 0, last: "", parts: new Map() };
+      const t = map.get(key) || { id, name, names: new Map(), times: 0, qty: 0, value: 0, last: "", parts: new Map() };
+      t.names.set(name, (t.names.get(name) || 0) + 1);
+      t.name = [...t.names.entries()].sort((a, b) => b[1] - a[1])[0][0];
       t.times++; t.qty += m.qty; t.value += m.qty * (m.unitCost || 0); if (m.date > t.last) t.last = m.date;
       const p = partById(m.partId), x = t.parts.get(m.partId) || { code: m.code, name: m.name, unit: p?.unit || "", qty: 0, times: 0 };
       x.qty += m.qty; x.times++; t.parts.set(m.partId, x); map.set(key, t);
@@ -406,6 +421,7 @@
         <div class="sp-seg" role="group" aria-label="ช่วงเวลา / Period">${Object.entries(STAT_PERIODS).map(([k, [a, b]]) => `<button type="button" data-act="stat-period" data-period="${k}" aria-pressed="${st.period === k}">${a} / ${b}</button>`).join("")}</div>
         <span class="sp-row sp-stat-nav"><button type="button" class="sp-btn" data-act="stat-step" data-step="-1" title="ก่อนหน้า / Previous">◀</button><b class="sp-stat-label">${esc(label)}</b><button type="button" class="sp-btn" data-act="stat-step" data-step="1" title="ถัดไป / Next">▶</button><button type="button" class="sp-btn" data-act="stat-today">ปัจจุบัน / Now</button></span>
         <button type="button" class="sp-btn" data-act="stat-csv" ${list.length ? "" : "disabled"}>⬇ CSV</button>
+        <label class="sp-search"><span>ค้นหาการเบิก / Search issues</span><input id="sp-sq" type="search" value="${esc(st.q)}" placeholder="ชื่อ รหัสพนักงาน รหัสหรือชื่ออะไหล่ / Name, employee ID, part code or name"></label>
       </div>
       <div class="sp-tiles sp-stat-kpis">
         <div class="sp-tile"><span>เบิกทั้งหมด / Issues</span><b>${fmt(times)} <small>ครั้ง / times</small></b></div>
@@ -428,10 +444,26 @@
         ${[...t.parts.values()].sort((a, b) => b.qty - a.qty).map((x) => `<tr><td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td class="n">${fmt(x.times)}</td><td class="n">${fmt(x.qty, 3)} <small>${esc(x.unit)}</small></td></tr>`).join("")}
         </tbody></table></details></li>`).join("")}</ol>
         ${list.length > 100 ? `<p class="sp-more">แสดง 100 อันดับแรก จาก ${fmt(list.length)} คน (ดูทั้งหมดใน CSV) / Showing the top 100 of ${fmt(list.length)} people (all in the CSV)</p>` : ""}</section>`
-        : `<p class="sp-empty">ไม่มีการเบิกในช่วงนี้ / No issues in this period</p>`}`;
+        : `<p class="sp-empty">${st.q ? "ไม่พบการเบิกที่ค้นหา ลองคำอื่นหรือเปลี่ยนช่วงเวลา / No matching issues: try another word or period" : "ไม่มีการเบิกในช่วงนี้ / No issues in this period"}</p>`}
+      ${st.q ? statRecords(from, to) : ""}`;
+  }
+  // The issues behind a search, newest first.
+  function statRecords(from, to) {
+    const rows = statMoves(from, to).slice().sort((a, b) => (b.date + (b.at || "")).localeCompare(a.date + (a.at || "")));
+    if (!rows.length) return "";
+    return `<section class="sp-card"><h3>รายการเบิกที่ค้นหา / Matching issues <small>${fmt(rows.length)} รายการ / records</small></h3>
+      <div class="sp-scroll"><table class="sp-table sp-hist"><thead><tr><th>วันที่ / Date</th><th>ผู้เบิก / Taken by</th><th>รหัส / Code</th><th>ชื่อ / Name</th><th class="n">จำนวน / Qty</th><th>ใช้กับ / For</th><th>หมายเหตุ / Note</th></tr></thead><tbody>
+      ${rows.slice(0, 300).map((m) => { const t = takerOf(m.by), p = partById(m.partId); return `<tr class="sp-click" data-row-id="${esc(m.partId)}" title="กดเพื่อดูอะไหล่ / Click for the part">
+        <td data-l="วันที่ / Date">${dmy(m.date)} <small>${esc(String(m.at || "").slice(11, 16))}</small></td>
+        <td data-l="ผู้เบิก / Taken by"><b>${esc(t.name)}</b>${t.id ? ` <small>${esc(t.id)}</small>` : ""}</td>
+        <td data-l="รหัส / Code"><b>${esc(m.code)}</b></td><td data-l="ชื่อ / Name">${esc(m.name || p?.name || "")}</td>
+        <td class="n" data-l="จำนวน / Qty">${fmt(m.qty, 3)} <small>${esc(p?.unit || "")}</small></td>
+        <td data-l="ใช้กับ / For">${esc(m.refNo || "–")}</td><td data-l="หมายเหตุ / Note"><small>${esc(m.note || "")}</small></td></tr>`; }).join("")}
+      </tbody></table></div>${rows.length > 300 ? `<p class="sp-more">แสดง 300 รายการล่าสุด จาก ${fmt(rows.length)} (ดูทั้งหมดใน CSV) / Showing the latest 300 of ${fmt(rows.length)} (all in the CSV)</p>` : ""}</section>`;
   }
   function statCsv() {
     const [from, to] = statRange(S.stat.period, S.stat.anchor);
+    if (clean(S.stat.q)) { exportMoves(statMoves(from, to)); return; }
     download(`spare-part-takers-${from}-${to}.csv`, [["อันดับ / rank", "ชื่อ / name", "รหัสพนักงาน / employee ID", "ครั้ง / times", "จำนวน / qty", "รายการ / items", "มูลค่า / value", "ล่าสุด / last", "อะไหล่ที่เบิก / parts taken"],
       ...takers(from, to).map((t, i) => [i + 1, t.name, t.id, t.times, t.qty, t.parts.size, t.value, t.last, [...t.parts.values()].map((x) => `${x.code} × ${x.qty}`).join("; ")])]);
   }
@@ -823,6 +855,7 @@
     const map = { "sp-q": "q", "sp-cat": "cat", "sp-hq": "hq", "sp-htype": "htype", "sp-hfrom": "hfrom", "sp-hto": "hto" };
     if (map[id]) { if (S[map[id]] === t.value) return; S[map[id]] = t.value; S.limit = 300; render(); return; }
     if (id === "sp-inactive") { S.showInactive = t.checked; render(); return; }
+    if (id === "sp-sq") { if (S.stat.q === t.value) return; S.stat.q = t.value; render(); return; }
     if (id === "sp-po-q") { if (S.po.q === t.value) return; S.po.q = t.value; render(); return; }
     if (t.dataset.poPick && e.type === "change") { pickPart(t.dataset.poPick, t.checked); render(); return; }
     if (t.dataset.poCheck && e.type === "change") { if (t.checked) S.po.check.add(t.dataset.poCheck); else S.po.check.delete(t.dataset.poCheck); render(); return; }
