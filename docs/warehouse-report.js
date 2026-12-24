@@ -27,7 +27,7 @@
   }
   async function fetchDay(date) {
     const [d, n] = await Promise.all(["day", "night"].map((shift) => get({ action: "shiftActivity", date, shift })));
-    const rows = [["day", d], ["night", n]].flatMap(([shift, a]) => (a.blocks || []).map((r) => ({ shift, machine: clean(r.machineName), part: clean(r.partNo).replace(/\s*-\s*/g, "-"), name: clean(r.productName), step: clean(r.step) || "-", good: num(r.goodQty), ng: num(r.ngQty), test: num(r.testQty), mo: clean(r.moNo), at: String(r.submittedAt || "") })));
+    const rows = [["day", d], ["night", n]].flatMap(([shift, a]) => (a.blocks || []).map((r) => ({ shift, machine: clean(r.machineName), part: clean(r.partNo).replace(/\s*-\s*/g, "-"), name: clean(r.productName), step: clean(r.step) || "-", good: num(r.goodQty), ng: num(r.ngQty), test: num(r.testQty), mo: clean(r.moNo), code: clean(r.materialCode), at: String(r.submittedAt || "") })));
     if (rows.length) return { date, rows, old: false };
     // Days before the 2-hour time sheet: the daily totals of the production log (no step).
     const p = await get({ action: "productionDaily", from: date, to: date });
@@ -46,8 +46,8 @@
       p.spell.set(r.part || "—", (p.spell.get(r.part || "—") || 0) + q);
       if (r.name && key(r.name) !== k) p.names.set(r.name, (p.names.get(r.name) || 0) + q);
       const lk = `${r.machine}|${r.step}`;
-      if (!p.lines.has(lk)) p.lines.set(lk, { machine: r.machine, step: r.step, kind: stepKind(r.step), group: groupOf(r.machine), day: 0, night: 0, good: 0, ng: 0, test: 0, orders: new Set() });
-      const l = p.lines.get(lk); if (r.mo) l.orders.add(r.mo); l[r.shift] += r.good; l.good += r.good; l.ng += r.ng; l.test += r.test;
+      if (!p.lines.has(lk)) p.lines.set(lk, { machine: r.machine, step: r.step, kind: stepKind(r.step), group: groupOf(r.machine), day: 0, night: 0, good: 0, ng: 0, test: 0, orders: new Set(), codes: new Set() });
+      const l = p.lines.get(lk); if (r.mo) l.orders.add(r.mo); if (r.code) l.codes.add(r.code); l[r.shift] += r.good; l.good += r.good; l.ng += r.ng; l.test += r.test;
     }
     const top = (m) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
     const list = [...parts.values()].map((p) => ({ part: top(p.spell), name: top(p.names), lines: [...p.lines.values()].sort((a, b) => a.group - b.group || a.step.localeCompare(b.step, "en", { numeric: true }) || a.machine.localeCompare(b.machine, "en", { numeric: true })) }))
@@ -80,7 +80,7 @@
     $("w-table").innerHTML = !list.length ? `<p class="rp-hint">ไม่มียอดผลิตตามที่เลือก / No output for this selection</p>`
       : `<table class="wh-t"><thead><tr><th>#</th><th>Part No. / ชื่องาน · Part</th><th>เครื่อง / Machine</th><th>ขั้นตอน / Step</th><th class="n">กลางวัน<br>Day</th><th class="n">กลางคืน<br>Night</th><th class="n">ดีรวม<br>Good</th><th class="n">เสีย<br>NG</th><th class="n">ทดลอง<br>Trial</th></tr></thead>${list.map((p, i) => {
         const sum = canSum(p.lines), rows = p.lines.length + (sum ? 1 : 0);
-        return `<tbody>${p.lines.map((l, n) => `<tr>${n ? "" : `<td class="no" rowspan="${rows}">${i + 1}</td><td class="part" rowspan="${rows}"><b>${esc(p.part)}</b><small>${esc(p.name || "—")}</small></td>`}<td class="mach">${esc(l.machine)}<small>${GROUPS[l.group]}</small>${l.orders.size ? `<small class="wh-mo">ใบสั่งผลิต / Order <b data-no-lang>${[...l.orders].map(esc).join(", ")}</b></small>` : ""}</td><td class="step"><i class="lb">ขั้นตอน / Step</i>${stepHtml(l)}</td>${cells(l)}</tr>`).join("")}${sum ? `<tr class="sub"><td class="mach" colspan="2">รวมทุกเครื่อง / All machines</td>${cells(total(p.lines))}</tr>` : ""}</tbody>`;
+        return `<tbody>${p.lines.map((l, n) => `<tr>${n ? "" : `<td class="no" rowspan="${rows}">${i + 1}</td><td class="part" rowspan="${rows}"><b>${esc(p.part)}</b><small>${esc(p.name || "—")}</small></td>`}<td class="mach">${esc(l.machine)}<small>${GROUPS[l.group]}</small>${l.orders.size ? `<small class="wh-mo">ใบสั่งผลิต / Order <b data-no-lang>${[...l.orders].map(esc).join(", ")}</b></small>` : ""}${l.codes.size ? `<small class="wh-code">เลขวัสดุ / Material code <b data-no-lang>${[...l.codes].map(esc).join(", ")}</b></small>` : ""}</td><td class="step"><i class="lb">ขั้นตอน / Step</i>${stepHtml(l)}</td>${cells(l)}</tr>`).join("")}${sum ? `<tr class="sub"><td class="mach" colspan="2">รวมทุกเครื่อง / All machines</td>${cells(total(p.lines))}</tr>` : ""}</tbody>`;
       }).join("")}</table>`;
     $("w-idle").hidden = !idle.length;
     $("w-idle").innerHTML = `เครื่องที่มีบันทึกแต่ไม่มียอด / Machines with records but no output: <b>${idle.map(esc).join(", ")}</b>`;
@@ -124,9 +124,9 @@
     const { list } = shown(), T = (v, s = 0) => `<c t="inlineStr" s="${s}"><is><t xml:space="preserve">${esc(v)}</t></is></c>`, N = (v) => `<c s="2"><v>${v}</v></c>`;
     const kind = { last: "ขั้นสุดท้าย / Last step", wip: "ระหว่างผลิต / In process", "": "" };
     const rows = [[T("ยอดผลิตรายวันสำหรับคลังสินค้า / Daily output for warehouse", 3)], [T(`วันที่ผลิต / Production date ${dmy(data.date)}`, 3)], [],
-      ["ลำดับ / No.", "Part No.", "ชื่องาน / Part name", "เครื่อง / Machine", "กระบวนการ / Process", "ขั้นตอน / Step", "สถานะขั้นตอน / Step status", "งานดี กลางวัน / Good day", "งานดี กลางคืน / Good night", "งานดีรวม / Good total", "งานเสีย / NG", "ทดลอง / Trial", "ใบสั่งผลิต / Order (MO)"].map((x) => T(x, 1)),
-      ...list.flatMap((p, i) => p.lines.map((l) => [N(i + 1), T(p.part), T(p.name), T(l.machine), T(GROUPS[l.group]), T(l.step), T(kind[l.kind]), N(l.day), N(l.night), N(l.good), N(l.ng), N(l.test), T([...l.orders].join(", "))]))];
-    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[8, 24, 30, 20, 20, 14, 24, 14, 14, 14, 12, 12, 26].map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.join("")}</row>`).join("")}</sheetData><autoFilter ref="A4:M${rows.length}"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`;
+      ["ลำดับ / No.", "Part No.", "ชื่องาน / Part name", "เครื่อง / Machine", "กระบวนการ / Process", "ขั้นตอน / Step", "สถานะขั้นตอน / Step status", "งานดี กลางวัน / Good day", "งานดี กลางคืน / Good night", "งานดีรวม / Good total", "งานเสีย / NG", "ทดลอง / Trial", "ใบสั่งผลิต / Order (MO)", "เลขวัสดุ / Material code"].map((x) => T(x, 1)),
+      ...list.flatMap((p, i) => p.lines.map((l) => [N(i + 1), T(p.part), T(p.name), T(l.machine), T(GROUPS[l.group]), T(l.step), T(kind[l.kind]), N(l.day), N(l.night), N(l.good), N(l.ng), N(l.test), T([...l.orders].join(", ")), T([...l.codes].join(", "))]))];
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[8, 24, 30, 20, 20, 14, 24, 14, 14, 14, 12, 12, 26, 20].map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.join("")}</row>`).join("")}</sheetData><autoFilter ref="A4:N${rows.length}"/><pageSetup paperSize="9" orientation="landscape" fitToHeight="0"/></worksheet>`;
     const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', M = "http://schemas.openxmlformats.org", R = `${M}/officeDocument/2006/relationships`, P = `${M}/package/2006`, CT = "application/vnd.openxmlformats-officedocument.spreadsheetml";
     return zip([
       ["[Content_Types].xml", `${X}<Types xmlns="${P}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${CT}.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${CT}.styles+xml"/></Types>`],

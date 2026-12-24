@@ -14,10 +14,10 @@ test("block rows keep their order in the last column; none stays empty", () => {
   let saved; const range = { setNumberFormat() { return this; }, setValues(v) { saved = v; } };
   app.ensureShiftBlockSheet_ = () => ({ getLastRow: () => 1, getRange: () => range });
   const H = vm.runInContext("SHIFT_BLOCK_HEADERS", app), row = [{ code: "A", minutes: 120, machineSpeed: 110, goodQty: 1, ngQty: 0, testQty: 0 }];
-  assert.equal(H[H.length - 1], "moNo"); assert.equal(H[H.length - 2], "toolingNo");
-  app.appendShiftBlockRows_("s1", { moNo: " mo-20261217-005258 " }, row);
-  assert.equal(saved[0].length, H.length); assert.equal(saved[0][H.length - 1], "MO-20261217-005258");
-  app.appendShiftBlockRows_("s2", {}, row); assert.equal(saved[0][H.length - 1], "");
+  assert.deepEqual(plain(H.slice(-3)), ["toolingNo", "moNo", "materialCode"]);
+  app.appendShiftBlockRows_("s1", { moNo: " mo-20261217-005258 ", materialCode: "5001cy00030 " }, row);
+  assert.equal(saved[0].length, H.length); assert.deepEqual(plain(saved[0].slice(-2)), ["MO-20261217-005258", "5001CY00030"]);
+  app.appendShiftBlockRows_("s2", {}, row); assert.deepEqual(plain(saved[0].slice(-2)), ["", ""]);
 });
 
 test("output is added up per order, day, shift, machine and part", () => {
@@ -40,6 +40,8 @@ test("orders are matched to a part, this machine's line first", async () => {
   assert.deepEqual(plain(win.JRTL_MO.forPart("75170145", "10# OCP-260 T").map((o) => o.mo.slice(-4))), ["5258", "3838", "4481"]);
   assert.equal(win.JRTL_MO.get(" mo-20261217-005258").left, 2300);
   assert.equal(win.JRTL_MO.brief("MO-1"), "");
+  assert.deepEqual(plain(win.JRTL_MO.codes("75170145", "10# OCP-260 T").map((o) => o.code)), ["5", "6"]);
+  assert.equal(win.JRTL_MO.forCode("5")[0].mo, "MO-20261217-005258");
 });
 
 test("the light order list leaves out closed orders", () => {

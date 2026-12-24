@@ -137,7 +137,7 @@
   function ask(known) {
     if (wait) return wait;
     return (wait = new Promise((ok, no) => {
-      worker ||= new Worker("./kingdee-worker.js?v=mo-20261229");
+      worker ||= new Worker("./kingdee-worker.js?v=mat-20261229");
       worker.onmessage = (e) => e.data.error ? no(new Error(e.data.error)) : ok(e.data);
       worker.onerror = (e) => { worker.terminate(); worker = null; no(new Error(e.message || "worker")); };
       worker.postMessage({ known });

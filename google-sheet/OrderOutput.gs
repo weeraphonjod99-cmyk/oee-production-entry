@@ -32,11 +32,12 @@ function cleanMoNo_(value) {
   return String(value == null ? "" : value).replace(/\s+/g, "").toUpperCase().slice(0, 40);
 }
 
-// The order a sent round was entered for ("" when none).
-function submissionMoNo_(id) {
-  const sheet = timeSheetSheet_(SHIFT_BLOCK_SHEET), at = SHIFT_BLOCK_HEADERS.indexOf("moNo") + 1;
-  if (!id || !sheet || sheet.getLastRow() < 2 || sheet.getLastColumn() < at) return "";
-  const n = sheet.getLastRow() - 1, ids = sheet.getRange(2, 1, n, 1).getDisplayValues(), mos = sheet.getRange(2, at, n, 1).getDisplayValues();
-  for (let i = 0; i < n; i += 1) if (String(ids[i][0]) === String(id) && mos[i][0]) return cleanMoNo_(mos[i][0]);
-  return "";
+// The order and material code a sent round was entered for ("" when none).
+function submissionOrder_(id) {
+  const none = { moNo: "", materialCode: "" }, sheet = timeSheetSheet_(SHIFT_BLOCK_SHEET), at = SHIFT_BLOCK_HEADERS.indexOf("moNo") + 1;
+  if (!id || !sheet || sheet.getLastRow() < 2 || sheet.getLastColumn() < at) return none;
+  const n = sheet.getLastRow() - 1, width = Math.min(2, sheet.getLastColumn() - at + 1);
+  const ids = sheet.getRange(2, 1, n, 1).getDisplayValues(), cells = sheet.getRange(2, at, n, width).getDisplayValues();
+  for (let i = 0; i < n; i += 1) if (String(ids[i][0]) === String(id) && (cells[i][0] || cells[i][1])) return { moNo: cleanMoNo_(cells[i][0]), materialCode: cleanMoNo_(cells[i][1]) };
+  return none;
 }
