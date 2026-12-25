@@ -213,6 +213,11 @@
     const tab = qs.get("tab");
     if (tab && /^(overview|stock|po|history|req|stat|import)$/.test(tab)) S.tab = tab;
     if (/^(low|out)$/.test(qs.get("st") || "")) S.st = qs.get("st");
+    // A part label scanned with a phone camera by someone who is not an admin: take them to the self-service page
+    // with that part in the basket, instead of the admin sign-in.
+    if (qs.get("do") === "scan" && qs.get("p") && !isAdmin() && /spare-parts\.html$/.test(location.pathname)) {
+      location.replace(`${BASE}spare-parts-self.html?p=${encodeURIComponent(qs.get("p"))}`); return;
+    }
     readCache(); render(); load();
     const todo = qs.get("do");
     const rq = qs.get("req");
@@ -1666,6 +1671,9 @@
     root.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "sf-emp") { e.preventDefault(); selfLookup(e.target.value); } });
     ["pointerdown", "keydown"].forEach((t) => root.addEventListener(t, selfTouch, { passive: true }));
     staff().then((st) => st?.load?.()); loadStoreStaff();
+    // Opened from a part label (?p=ID): that part goes in the basket once the list is in.
+    const pick = new URLSearchParams(location.search).get("p");
+    if (pick) { const add = () => { if (!S.loaded) return setTimeout(add, 300); const p = partFromScan(pick); if (p && p.stock > 0) { selfAdd(p); render(); } else if (p) toast(`${p.code} หมด / Out of stock`); history.replaceState(null, "", location.pathname); }; add(); }
     render(); load();
   }
   function selfHtml() {
