@@ -438,3 +438,11 @@ body.sp-is-app .sp-back { display: none; }
 .sp-btn:not(.sp-primary):not(.sp-good):not(.sp-light):hover { border-color: #2b7fd6; }
 .sp-tile { border-left-color: #2b7fd6; }
 .sp-card { border-color: #d6e6f6; box-shadow: 0 2px 8px rgba(30, 80, 140, .04); }
+
+/* Requester faces on requests */
+.sp-req-who { display: inline-flex; align-items: center; gap: 10px; }
+.sp-req-who > span:last-child { display: flex; flex-direction: column; line-height: 1.25; }
+.sp-face { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: #dbeafe; color: #1d5fa8; font-weight: 800; font-size: 18px; border: 2px solid #fff; box-shadow: 0 0 0 1px #b9d1e9; }
+.sp-face.big { width: 96px; height: 96px; font-size: 36px; }
+.sp-face img { width: 100%; height: 100%; object-fit: cover; }
+.sp-scan-who .sp-req-who b { font-size: 1.15em; }

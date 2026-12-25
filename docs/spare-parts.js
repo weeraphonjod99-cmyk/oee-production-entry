@@ -242,6 +242,7 @@
     if (S.needAdmin) { body.innerHTML = viewAdminLogin(); fillLists(); return; }
     if (!S.loaded && !S.error) body.innerHTML = `<p class="sp-empty">กำลังโหลด… / Loading…</p>`;
     else body.innerHTML = { overview: viewOverview, stock: viewStock, po: viewPO, history: viewHistory, req: viewReq, stat: viewStat, import: viewImport }[S.tab]();
+    if (S.tab === "req") fillFaces(body);
     const nOpen = openReqs().length, badge = root.querySelector(".sp-tabn");
     if (badge) { badge.hidden = !nOpen; badge.textContent = nOpen; }
     if (keep?.id) { const el = body.querySelector(`#${keep.id}`); if (el) { el.focus(); try { el.setSelectionRange(keep.pos, keep.pos); } catch {} } }
@@ -762,6 +763,7 @@
     form.onclick = null; form.onchange = null; form.onkeydown = null;
     const needBy = !by() && /value="ok"/.test(html);
     form.innerHTML = html.replace(/(<div class="sp-dbtns">)/, needBy ? `<label class="sp-f sp-byf"><span>ผู้บันทึก (ชื่อคุณ) / Recorded by (your name) *</span><input name="_by" maxlength="120" autocomplete="name" required></label>$1` : "$1") + `<p class="sp-derr" role="alert"></p>`;
+    fillFaces(form);
     form.onsubmit = async (e) => {
       if (e.submitter?.value === "cancel") return;
       e.preventDefault();
@@ -1376,12 +1378,29 @@
     .then((a) => new Map((a.people || []).map((p) => [clean(p.id), p])))
     .catch(() => { storeStaff = null; return new Map(); }));
   // One lookup for both lists: { person: {id, name, section, photo} | null, ready: a list was loaded }.
+  // A name with no letters ("0", "12") is a broken entry: treated as no name.
+  const realName = (n) => (/[A-Za-z\u0E00-\u0E7F\u4E00-\u9FFF]/.test(clean(n)) ? clean(n) : "");
+  // A round face for a person: their photo from the people system, filled in after render; initials meanwhile.
+  const face = (id, name, big) => `<span class="sp-face${big ? " big" : ""}" data-face="${esc(clean(id))}" aria-hidden="true">${esc((realName(name) || "?").replace(/^(นาย|นางสาว|นาง|น\.ส\.|Mr\.?|Mrs\.?|Ms\.?)\s*/i, "").slice(0, 1))}</span>`;
+  async function fillFaces(scope) {
+    const els = [...(scope || root).querySelectorAll("[data-face]:not([data-done])")];
+    if (!els.length) return;
+    const st = await staff(); await st?.load?.();
+    els.forEach((el) => {
+      el.dataset.done = "1";
+      const p = st?.find(el.dataset.face), src = p && st.photo(p, el.classList.contains("big") ? 240 : 96);
+      if (!src) return;
+      const img = new Image(); img.alt = ""; img.referrerPolicy = "no-referrer";
+      img.onload = () => { el.textContent = ""; el.appendChild(img); el.classList.add("has"); };
+      img.src = src;
+    });
+  }
   async function findEmp(id) {
     const [st, extra] = await Promise.all([staff().then(async (st) => { await st?.load?.(); return st; }), loadStoreStaff()]);
     const p = st?.find(id);
-    if (p) return { person: { id: clean(p.id), name: clean(p.name), section: clean(p.section), photo: st.photo(p, 96) }, ready: true };
+    if (p && realName(p.name)) return { person: { id: clean(p.id), name: realName(p.name), section: clean(p.section), photo: st.photo(p, 96) }, ready: true };
     const q = extra.get(clean(id));
-    if (q) return { person: { id: clean(q.id), name: clean(q.name), section: clean(q.section), photo: "" }, ready: true };
+    if (q && realName(q.name)) return { person: { id: clean(q.id), name: realName(q.name), section: clean(q.section), photo: "" }, ready: true };
     return { person: null, ready: !!st?.ready?.() || extra.size > 0 };
   }
   // A scanned text → request id: our request QR link, or a request number typed in (R261224-001).
@@ -1394,7 +1413,7 @@
   function viewReq() {
     const open = openReqs().slice().sort((a, b) => String(a.at).localeCompare(String(b.at)));
     const shut = (S.requests || []).filter((r) => r.status !== "open").sort((a, b) => String(b.doneAt || b.at).localeCompare(String(a.doneAt || a.at))).slice(0, 200);
-    const who = (r) => { const t = takerOf(r.by); return `<b>${esc(t.name)}</b>${t.id ? ` <small>${esc(t.id)}</small>` : ""}`; };
+    const who = (r) => { const t = takerOf(r.by); return `<span class="sp-req-who">${face(t.id, t.name)}<span><b>${esc(realName(t.name) || "—")}</b>${t.id ? ` <small>${esc(t.id)}</small>` : ""}</span></span>`; };
     const items = (r, given) => r.lines.map((l) => `${esc(l.code)} × ${fmt(given && l.given != null ? l.given : l.qty, 3)}`).join(", ");
     return `<div class="sp-filters"><button type="button" class="sp-btn sp-primary" data-act="scan">📷 สแกน QR คำขอ / Scan a request QR</button>
         <span class="sp-note">พนักงานขอเบิกจากหน้าเบิกด้วยตนเอง ได้ QR มาให้สแกน ถ่ายรูปตอนจ่ายของ แล้วระบบตัดสต็อก / Employees ask on the self-service page and bring a QR: scan it, take a photo of the hand-over, and stock is deducted</span></div>
@@ -1420,7 +1439,7 @@
     }
     let photo = null;
     openDialog(`<h3 class="t-out">📦 จ่ายของตามคำขอ / Hand out request <b>${esc(r.no)}</b></h3>
-      <p class="sp-scan-who"><span class="sp-who"><b>${esc(t.name)}</b> <small>${esc(t.id)}</small></span> <small>${esc(String(r.at).replace("T", " ").slice(0, 16))}${r.refNo ? ` · ใช้กับ / For ${esc(r.refNo)}` : ""}${r.reason ? ` · ${esc(r.reason)}` : ""}</small> ${holdLeft(r)}</p>
+      <p class="sp-scan-who"><span class="sp-who sp-req-who">${face(t.id, t.name, true)}<span><b>${esc(realName(t.name) || "—")}</b> <small>${esc(t.id)}</small></span></span> <small>${esc(String(r.at).replace("T", " ").slice(0, 16))}${r.refNo ? ` · ใช้กับ / For ${esc(r.refNo)}` : ""}${r.reason ? ` · ${esc(r.reason)}` : ""}</small> ${holdLeft(r)}</p>
       <div class="sp-scroll"><table class="sp-table"><thead><tr><th>อะไหล่ / Part</th><th>ที่เก็บ / Location</th><th class="n">คงเหลือ / Stock</th><th class="n">ขอ / Asked</th><th class="n">จ่ายจริง / Give</th></tr></thead><tbody>
       ${r.lines.map((l) => { const p = partById(l.partId); return `<tr><td data-l="อะไหล่ / Part"><b>${esc(l.code)}</b><br><small>${esc(l.name)}</small></td><td data-l="ที่เก็บ / Location">${esc(p?.location || l.location || "–")}</td><td class="n" data-l="คงเหลือ / Stock">${p ? fmt(p.stock, 3) : "–"} <small>${esc(l.unit || "")}</small></td><td class="n" data-l="ขอ / Asked">${fmt(l.qty, 3)}</td>
         <td class="n" data-l="จ่ายจริง / Give"><input class="sp-input sp-req-give" type="number" min="0" max="${l.qty}" step="any" inputmode="decimal" name="give-${esc(l.partId)}" value="${l.qty}"></td></tr>`; }).join("")}
