@@ -975,16 +975,22 @@ if (body.action === "deleteTimeSheetReport") {
     if (body.action === "signIn") {
       return jsonResponse({ ok: true, session: signInUser(body.payload || {}) });
     }
+    // Accounts are changed only by a signed-in administrator (user-admin-token.js sends the sign-in token);
+    // anyone signed in may change their own password.
     if (body.action === "createUser") {
+      requireUserAdmin_(body.payload, false);
       return jsonResponse({ ok: true, users: createAppUser(body.payload || {}) });
     }
     if (body.action === "updateUser") {
+      requireUserAdmin_(body.payload, false);
       return jsonResponse({ ok: true, users: updateAppUser(body.payload || {}) });
     }
     if (body.action === "changePassword") {
+      requireUserAdmin_(body.payload, true);
       return jsonResponse({ ok: true, users: changeAppUserPassword(body.payload || {}) });
     }
     if (body.action === "deleteUser") {
+      requireUserAdmin_(body.payload, false);
       return jsonResponse({ ok: true, users: deleteAppUser(body.payload || {}) });
     }
     return jsonResponse({ ok: false, error: "Unknown action" });
@@ -6815,6 +6821,16 @@ function issueDieSyncToken_(user) {
  if(!secret){secret=Utilities.getUuid()+Utilities.getUuid();props.setProperty('DIE_SYNC_SECRET',secret);}
  var body=Utilities.base64EncodeWebSafe(JSON.stringify({u:user.username,e:Date.now()+7*86400000}));
  return body+'.'+Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body,secret+user.passwordHash));
+}
+// The signed-in administrator behind payload.token, for account changes. ownOk: a user may act on their own account.
+function requireUserAdmin_(payload, ownOk) {
+  payload = payload || {};
+  let user;
+  try { user = requireDieSyncUser_(payload.token); }
+  catch (e) { throw new Error("กรุณาออกจากระบบแล้วเข้าใหม่ด้วยบัญชีผู้ดูแล / Sign out and sign in again with an administrator account"); }
+  if (user.role === "admin") return user;
+  if (ownOk && user.username === normalizeUsername(payload.username)) return user;
+  throw new Error("เฉพาะผู้ดูแลระบบเท่านั้น / Administrators only");
 }
 function requireDieSyncUser_(token){
  var parts=String(token||'').split('.'),body;
