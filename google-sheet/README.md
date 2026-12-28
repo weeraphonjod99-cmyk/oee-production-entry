@@ -58,6 +58,12 @@ Then put the Web app URL in `.env.local`:
 VITE_APPS_SCRIPT_URL=https://script.google.com/macros/s/xxxx/exec
 ```
 
+## งานคลังสินค้า / Warehouse work
+
+`WarehouseWork.gs` เก็บข้อมูลของ `docs/warehouse-work.html` ในแท็บ `คลัง-งาน / Warehouse jobs` และ
+`คลัง-บันทึกเวลา / Warehouse log` (สร้างเองเมื่อใช้ครั้งแรก) /
+stores the data of `docs/warehouse-work.html` in these two tabs, made on first use.
+
 ## Manual fallback
 
 1. Create a Google Sheet.

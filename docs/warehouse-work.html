@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f2a44"><title>งานคลังสินค้า / Warehouse work · JRTL-PS</title><script src="./lang.js?v=lang-20261229s"></script><link rel="stylesheet" href="./repair-entry.css?v=repair-20261214"><link rel="stylesheet" href="./warehouse-work.css?v=whw-20261228"></head>
+<body>
+<main class="ww-login" id="w-login" hidden>
+  <form class="rp-panel" id="w-login-form" novalidate>
+    <h1>งานคลังสินค้า / Warehouse work</h1>
+    <label class="rp-field"><span>รหัสพนักงาน / Employee ID</span><input id="w-id" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
+    <button type="submit" class="rp-btn rp-btn-primary rp-big" id="w-go">เข้าใช้งาน / Sign in</button>
+    <p class="rp-status-msg" id="w-login-msg" role="status"></p>
+    <a class="rp-btn" href="./">← หน้าหลัก / Home</a>
+  </form>
+</main>
+<main class="rp ww" id="w-app" hidden>
+  <header class="rp-top">
+    <div><p class="rp-eyebrow">JRTL PRODUCTION · คลังสินค้า / WAREHOUSE</p><h1>งานคลังสินค้า / Warehouse work</h1><p class="ww-user"><span id="w-user" data-no-lang></span> <button type="button" id="w-out">เปลี่ยนคน / Change person</button></p></div>
+    <nav class="rp-top-links"><button type="button" class="rp-btn rp-btn-light" id="w-reload">รีเฟรช / Refresh</button><a class="rp-btn rp-btn-light" href="./">← หน้าหลัก / Home</a></nav>
+  </header>
+  <nav class="ww-tabs" id="w-tabs"><button type="button" data-tab="work">บันทึกงาน / Record work</button><button type="button" data-tab="control">ควบคุมงาน / Job control</button><button type="button" data-tab="stats">สถิติ / Statistics</button></nav>
+  <p class="rp-status-msg" id="w-msg" role="status"></p>
+
+  <section id="t-work">
+    <div class="ww-start"><button type="button" class="rp-btn rp-btn-primary rp-big" data-do="start">▶ เริ่มงานใหม่ / Start new work</button><button type="button" class="rp-btn rp-big" data-do="past">ลงบันทึกย้อนหลัง / Add finished work</button></div>
+    <div class="rp-panel"><h2>กำลังทำอยู่ / Working now</h2><div id="w-running" class="ww-cards"></div></div>
+    <div class="rp-panel"><h2>งานรอทำ / Waiting jobs</h2><div id="w-waiting" class="ww-cards"></div></div>
+    <div class="rp-panel"><h2>บันทึกล่าสุด วันนี้และเมื่อวาน / Latest records, today and yesterday</h2><div id="w-recent"></div></div>
+  </section>
+
+  <section id="t-control" hidden>
+    <div class="ww-kpis" id="c-kpis"></div>
+    <div class="rp-panel">
+      <div class="ww-row"><button type="button" class="rp-btn rp-btn-primary" data-do="new">+ เปิดงาน / New job</button>
+        <label class="rp-field ww-grow"><span>ค้นหา Part, MO, ลูกค้า, เลขเอกสาร, คน / Search part, order, customer, document, person</span><input type="search" id="c-find" autocomplete="off"></label>
+        <label class="rp-field"><span>ประเภทงาน / Type of work</span><select id="c-type"></select></label></div>
+      <div class="ww-chips" id="c-chips"></div>
+    </div>
+    <div class="ww-cards" id="c-jobs"></div>
+    <div class="rp-panel"><h2>คนในคลังตอนนี้ / Warehouse people now</h2><div id="c-people"></div></div>
+  </section>
+
+  <section id="t-stats" hidden>
+    <div class="rp-panel"><div class="ww-row">
+      <label class="rp-field"><span>ตั้งแต่ / From</span><input type="date" id="s-from"></label>
+      <label class="rp-field"><span>ถึง / To</span><input type="date" id="s-to"></label>
+      <button type="button" class="rp-btn" data-days="7">7 วัน / 7 days</button><button type="button" class="rp-btn" data-days="30">30 วัน / 30 days</button>
+      <label class="rp-field"><span>ประเภทงาน / Type of work</span><select id="s-type"></select></label>
+      <button type="button" class="rp-btn" id="s-excel">ดาวน์โหลด Excel / Download Excel</button>
+    </div></div>
+    <div id="s-body"></div>
+  </section>
+</main>
+<dialog class="ww-dlg" id="w-dlg"></dialog>
+<script src="./staff-lookup.js?v=whw-20261228" defer></script><script src="./xlsx-lite.js?v=orders-20261226" defer></script><script src="./mo-orders.js?v=mat-20261229" defer></script>
+<script src="./warehouse-work.js?v=whw-20261228" defer></script></body></html>
