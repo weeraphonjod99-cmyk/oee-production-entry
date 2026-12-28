@@ -446,3 +446,55 @@ body.sp-is-app .sp-back { display: none; }
 .sp-face.big { width: 96px; height: 96px; font-size: 36px; }
 .sp-face img { width: 100%; height: 100%; object-fit: cover; }
 .sp-scan-who .sp-req-who b { font-size: 1.15em; }
+
+/* Compact, grouped header and tabs (store page) */
+.sp:not(.sp-self) .sp-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; gap: 10px 18px; padding: 12px 16px; }
+.sp:not(.sp-self) .sp-head > .sp-brand { gap: 12px; min-width: 0; }
+.sp:not(.sp-self) .sp-logo { width: 52px; height: 52px; border-radius: 12px; }
+.sp:not(.sp-self) .sp-logo img { width: 40px; }
+.sp:not(.sp-self) .sp-head h2 { font-size: clamp(17px, 1.7vw, 21px); margin: 2px 0; }
+.sp:not(.sp-self) .sp-head .sp-sub { font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sp:not(.sp-self) .sp-head-side { min-width: 0; gap: 7px; }
+.sp:not(.sp-self) .sp-by { flex-direction: row; align-items: center; gap: 8px; white-space: nowrap; }
+.sp:not(.sp-self) .sp-by input { flex: 1; min-width: 0; padding: 6px 10px; font-size: 14px; }
+.sp:not(.sp-self) .sp-head-btns .sp-btn { padding: 7px 10px; font-size: 13px; }
+.sp:not(.sp-self) .sp-alarm { padding: 6px 10px; font-size: 13px; }
+.sp:not(.sp-self) .sp-app-btns { align-items: center; gap: 5px; padding-top: 7px; border-top: 1px dashed #b9d1e9; }
+.sp:not(.sp-self) .sp-app-btns .sp-btn { flex: 0 1 auto; padding: 4px 9px; font-size: 12px; font-weight: 600; border-radius: 999px; }
+.sp-grp { font-size: 11px; font-weight: 700; color: #5d758c; margin-right: 2px; white-space: nowrap; }
+.sp:not(.sp-self) .sp-status { margin: 6px 2px; }
+.sp:not(.sp-self) .sp-tabs { flex-wrap: wrap; overflow: visible; gap: 4px; padding: 4px; border: 1px solid #d6e6f6; border-radius: 12px; background: #fff; margin-bottom: 12px; }
+.sp:not(.sp-self) .sp-tabs button { padding: 6px 12px; margin: 0; border: 0; border-radius: 9px; font-size: 13px; }
+.sp:not(.sp-self) .sp-tabs button[aria-selected="true"] { background: #1d5fa8; color: #fff; }
+.sp:not(.sp-self) .sp-tabs button[aria-selected="true"] .sp-tabn { background: #fff; color: #d0202e; }
+.sp:not(.sp-self) .sp-tabs button:not([aria-selected="true"]):hover { background: #eaf3fd; }
+.sp:not(.sp-self) .sp-tile { padding: 9px 12px; gap: 2px; }
+.sp:not(.sp-self) .sp-tile b { font-size: 20px; }
+@media (max-width: 900px) {
+  .sp:not(.sp-self) .sp-head { grid-template-columns: 1fr; }
+  .sp:not(.sp-self) .sp-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .sp:not(.sp-self) .sp-tabs::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 600px) {
+  .sp:not(.sp-self) .sp-head { padding: 10px 12px; gap: 8px; }
+  .sp:not(.sp-self) .sp-logo { width: 42px; height: 42px; border-radius: 10px; }
+  .sp:not(.sp-self) .sp-logo img { width: 32px; }
+  .sp:not(.sp-self) .sp-head h2 { font-size: 16px; }
+  .sp:not(.sp-self) .sp-head .sp-sub { display: none; }
+  .sp:not(.sp-self) .sp-by > span { font-size: 11px; }
+  .sp:not(.sp-self) .sp-head-btns:not(.sp-app-btns) { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 5px; }
+  .sp:not(.sp-self) .sp-head-btns:not(.sp-app-btns) .sp-btn { white-space: normal; line-height: 1.2; font-size: 12px; padding: 6px 4px; min-height: 40px; }
+  .sp:not(.sp-self) .sp-app-btns { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .sp:not(.sp-self) .sp-app-btns::-webkit-scrollbar { display: none; }
+  .sp:not(.sp-self) .sp-app-btns .sp-btn { flex: none; }
+  .sp:not(.sp-self) .sp-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .sp:not(.sp-self) .sp-tile { padding: 7px 8px; }
+  .sp:not(.sp-self) .sp-tile span { font-size: 11px; line-height: 1.25; }
+  .sp:not(.sp-self) .sp-tile b { font-size: 17px; }
+}
+@media (max-width: 600px) {
+  .sp:not(.sp-self) .sp-views { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .sp:not(.sp-self) .sp-views::-webkit-scrollbar { display: none; }
+  .sp:not(.sp-self) .sp-views button { flex: none; padding: 6px 10px; font-size: 12.5px; }
+  .sp:not(.sp-self) .sp-track-head h3 { font-size: 15px; }
+}
