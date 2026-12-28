@@ -713,6 +713,10 @@ function doGet(e) {
     if (action === "spareMine") {
       return jsonResponse(Object.assign({ ok: true }, getSpareMine_(e.parameter || {})));
     }
+    if (action === "warehouseWork") {
+      const wp = e.parameter || {};
+      return jsonResponse(cachedRead_("whwork_" + [wp.from, wp.to].map(encodeURIComponent).join("_").slice(0, 60), 60, function() { return getWarehouseWork_(wp); }));
+    }
     if (action === "partTagTemplates") {
       return jsonResponse({ ok: true, templates: getPartTagTemplates_() });
     }
@@ -910,6 +914,7 @@ function doPost(e) {
     if (body.action === "importSpareParts") return jsonResponse(Object.assign({ ok: true }, importSpareParts_(body.payload || {})));
     if (body.action === "setEmployeeHidden") return jsonResponse({ ok: true, hidden: setEmployeeHidden_(body.payload || {}) });
     if (body.action === "saveStopPhoto") return jsonResponse({ ok: true, photo: saveStopPhoto_(body.payload || {}) });
+    if (Object.prototype.hasOwnProperty.call(WH_ACTIONS_, body.action)) return jsonResponse(warehouseWorkAction_(body.action, body.payload));
     if (body.action === "createPartTags") return jsonResponse({ ok: true, tags: createPartTags_(body.payload || {}) });
     if (body.action === "updatePartTag") return jsonResponse({ ok: true, tag: updatePartTag_(body.payload || {}) });
     if (body.action === "savePartTagTemplate") return jsonResponse({ ok: true, template: savePartTagTemplate_(body.payload || {}) });

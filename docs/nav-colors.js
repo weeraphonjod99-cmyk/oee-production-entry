@@ -4,6 +4,7 @@
 (function () {
   "use strict";
   const COLORS = [
+    [/งานคลังสินค้า|warehouse work/i, "#0e7490"],
     [/คลัง|warehouse/i, "#0f766e"],
     [/ออเดอร์|production orders/i, "#7c3aed"],
     [/ใบแท็ก|part tags/i, "#be185d"],

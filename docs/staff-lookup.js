@@ -32,6 +32,7 @@
   window.JRTL_STAFF = {
     load, label, idFromLabel, photo,
     ready: () => list.length > 0,
+    all: () => list.slice(),
     find: (id) => byId.get(clean(id).toLowerCase()) || null,
   };
 })();
