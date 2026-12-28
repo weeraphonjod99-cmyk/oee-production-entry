@@ -5281,9 +5281,35 @@ function getKpiStepKeys(step) {
   });
 }
 
+// A report sent from the web is kept twice: in the log tab and in the machine's OEE tab. The OEE tab holds later
+// corrections, so its row is the one that counts. Same rule as docs/log-reconcile.js: change both together.
+function dropMirroredLogs_(logs) {
+  const clean = (value) => String(value == null ? "" : value).toUpperCase().replace(/[^0-9A-Z]/g, "");
+  const isSheet = (log) => log.source === "excel-seed" || /^legacy-/.test(String(log.id));
+  const num = (value) => Number(value) || 0;
+  const shiftOf = (value) => (/^(夜|night|ดึก)$/i.test(String(value || "").trim()) ? "n" : "d");
+  const place = (log) => [log.date, shiftOf(log.shift), clean(log.machineId || log.machineName)].join("|");
+  const samePart = (a, b) => { const x = clean(a.partNo), y = clean(b.partNo); return x === y || (Math.min(x.length, y.length) >= 6 && (x.endsWith(y) || y.endsWith(x))) || (Math.min(x.length, y.length) >= 8 && (x.startsWith(y) || y.startsWith(x))); };
+  const sheetRows = {}, claimed = new Set(), mirrored = new Set();
+  logs.forEach((log) => { if (isSheet(log)) (sheetRows[place(log)] = sheetRows[place(log)] || []).push(log); });
+  const web = logs.filter((log) => !isSheet(log) && sheetRows[place(log)]);
+  // The same submission: same sending time and part, or the same output.
+  web.forEach((log) => {
+    const twin = sheetRows[place(log)].find((row) => !claimed.has(row) && (
+      (log.submittedAt && row.submittedAt === log.submittedAt && samePart(row, log)) ||
+      (num(log.goodQty) > 0 && num(row.goodQty) === num(log.goodQty) && num(row.ngQty) === num(log.ngQty))));
+    if (twin) { claimed.add(twin); mirrored.add(log); }
+  });
+  // The rest: a sheet row of the same part that no submission has claimed holds the corrected figures.
+  web.forEach((log) => {
+    if (!mirrored.has(log) && sheetRows[place(log)].some((row) => !claimed.has(row) && samePart(row, log) && (num(row.goodQty) > 0 || num(row.normalMinutes) > 0))) mirrored.add(log);
+  });
+  return logs.filter((log) => !mirrored.has(log));
+}
+
 function dedupeKpiLogs(rawLogs, capacityLookup) {
   const map = {};
-  rawLogs.forEach(function(raw) {
+  dropMirroredLogs_(rawLogs).forEach(function(raw) {
     const log = normalizeKpiLog(raw, capacityLookup);
     if (!log.date || !log.machineId || !log.partKey) return;
     const key = [
@@ -5293,6 +5319,8 @@ function dedupeKpiLogs(rawLogs, capacityLookup) {
       log.productKey,
       log.partKey,
       log.stepKey,
+      // Two different OEE rows of one part in a shift are two runs; the same row twice is a copy.
+      raw.source === "excel-seed" ? [log.goodQty, log.ngQty, log.normalMinutes].join("/") : "",
     ].join("|");
     map[key] = map[key] ? preferKpiLog(map[key], log) : log;
   });
@@ -5892,7 +5920,7 @@ function buildKpiNotesRows(refreshedAt, rawCount, usedCount, duplicateRowsRemove
     ["Raw rows downloaded", rawCount],
     ["Rows used after duplicate preference", usedCount],
     ["Duplicate rows removed", duplicateRowsRemoved],
-    ["Duplicate rule", "Same date + shift/start + machine + product + part + step keeps google-sheet/latest over excel-seed."],
+    ["Duplicate rule", "A web report and its row in the machine's OEE tab count once, with the OEE tab's figures. Identical OEE rows count once."],
     ["Refreshed at", refreshedAt],
   ];
 }

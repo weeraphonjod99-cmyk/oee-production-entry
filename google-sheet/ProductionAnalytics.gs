@@ -12,7 +12,7 @@
 // peopleRows come from the time sheet (who sent each slot): output = good + NG of that person's rows, target =
 // their production (A) minutes × the target rate of the matching log row (its targetQty ÷ its run minutes).
 
-const PRODUCTION_DAILY_CACHE_KEY_ = "productionDaily:v6-people";
+const PRODUCTION_DAILY_CACHE_KEY_ = "productionDaily:v7-once";
 const PRODUCTION_DAILY_CACHE_SECONDS_ = 30 * 60;
 const PRODUCTION_DAILY_CHUNK_ = 90000;
 
