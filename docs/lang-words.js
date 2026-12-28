@@ -2247,4 +2247,5 @@ Die parts need the die number => 模具零件必须填写模具编号
 Say what it is for => 请说明领用用途
 What is it for * => 领用用途 *
 die parts => 模具零件
+Tools => 工具
 `;
